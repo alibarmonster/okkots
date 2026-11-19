@@ -105,6 +105,10 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     /// @notice Address whose EIP-712 signatures authorize claims.
     address public trustedSigner;
 
+    /// @notice When true, `depositGift` rejects new deposits; claims and
+    ///         refunds stay open so pausing never traps funds.
+    bool public depositsPaused;
+
     mapping(address => ApprovedToken) private _approvedTokens;
     mapping(bytes32 => Gift) private _gifts;
     mapping(address => uint256) public depositNonce;
@@ -130,6 +134,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     );
 
     event GiftClaimed(bytes32 indexed giftId, address indexed recipient, uint256 nftTokenId);
+    event GiftRefunded(bytes32 indexed giftId, address indexed sender);
 
     constructor() Ownable(msg.sender) EIP712("okkots StonkGift", "1") {}
 
@@ -162,6 +167,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     /// @return giftId Unique per (chain, contract, sender, nonce), so two
     ///         identical deposits in one block never collide.
     function depositGift(DepositParams calldata p) external returns (bytes32 giftId) {
+        if (depositsPaused) revert DepositsPaused();
         if (!_approvedTokens[p.token].enabled) revert TokenNotApproved();
         if (p.amount == 0) revert AmountZero();
 
@@ -245,6 +251,16 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         emit TrustedSignerChanged(signer);
     }
 
+    /// @notice Blocks new deposits. Claims and refunds stay open. Owner only.
+    function pause() external onlyOwner {
+        depositsPaused = true;
+    }
+
+    /// @notice Reopens deposits after `pause`. Owner only.
+    function unpause() external onlyOwner {
+        depositsPaused = false;
+    }
+
     /// @notice EIP-712 domain separator for this chain and contract.
     /// @return Domain separator the trusted signer hashes claims under.
     function DOMAIN_SEPARATOR() public view returns (bytes32) {
@@ -321,6 +337,24 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         if (ECDSA.recover(hashMilestoneClaimAuth(auth), signature) != trustedSigner) revert InvalidSignature();
 
         _payout(auth.giftId, gift, auth.recipient);
+    }
+
+    /// @notice Returns a PENDING gift's raw units to its sender once the
+    ///         claim window has closed at `expiryTimestamp`.
+    /// @dev The window opens exactly where claims close — claim requires
+    ///      `now < expiry`, refund requires `now >= expiry` — so the two can
+    ///      never race for one gift. Deliberately ignores `depositsPaused`:
+    ///      pausing deposits must never trap funds.
+    /// @param giftId Id of the gift to refund.
+    function refundExpiredGift(bytes32 giftId) external {
+        Gift storage gift = _gifts[giftId];
+        if (gift.status != GiftStatus.PENDING) revert GiftNotPending();
+        if (gift.sender != msg.sender) revert NotSender();
+        if (block.timestamp < gift.expiryTimestamp) revert NotYetExpired();
+
+        gift.status = GiftStatus.REFUNDED;
+        SafeERC20.safeTransfer(IERC20(gift.token), gift.sender, gift.amount);
+        emit GiftRefunded(giftId, gift.sender);
     }
 
     /// @dev Settles a fully authorized claim: policy gate, status flip,

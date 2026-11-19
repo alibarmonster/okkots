@@ -65,4 +65,7 @@ interface StonkGiftErrors {
 
     /// @dev Tokens received differ from the requested amount (fee-on-transfer).
     error AmountMismatch();
+
+    /// @dev Deposit attempted while the owner paused deposits.
+    error DepositsPaused();
 }
