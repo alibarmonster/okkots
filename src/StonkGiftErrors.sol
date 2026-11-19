@@ -74,4 +74,13 @@ interface StonkGiftErrors {
 
     /// @dev `mint` called by an address other than the escrow.
     error NotMinter();
+
+    /// @dev Pot already claimed or otherwise not open for the operation.
+    error PotNotPending();
+
+    /// @dev Ninth distinct contributor; a pot lists at most eight.
+    error PotFull();
+
+    /// @dev Refund requested with no live contribution recorded.
+    error NotContributor();
 }

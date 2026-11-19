@@ -12,6 +12,7 @@ import {AggregatorV3Interface} from "./interfaces/AggregatorV3Interface.sol";
 import {IB20} from "./interfaces/IB20.sol";
 import {HandleLib} from "./libraries/HandleLib.sol";
 import {StonkGiftErrors} from "./StonkGiftErrors.sol";
+import {StonkGiftNFT} from "./StonkGiftNFT.sol";
 
 /// @title Escrow holding every StonkGift deposit, pot and payout.
 /// @notice Owns the approved-token registry and gift custody. Deposits
@@ -31,6 +32,12 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         MILESTONE
     }
 
+    /// @notice Lifecycle of a pot; leaves PENDING exactly once, at claim.
+    enum PotStatus {
+        PENDING,
+        CLAIMED
+    }
+
     /// @notice Lifecycle of a gift; leaves PENDING at most once.
     enum GiftStatus {
         PENDING,
@@ -38,7 +45,9 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         REFUNDED
     }
 
-    /// @notice One deposited gift, in raw token units.
+    /// @notice One deposited gift, in raw token units. The capped display
+    ///         strings ride along because the receipt NFT renders them at
+    ///         claim time.
     struct Gift {
         address sender;
         address token;
@@ -51,6 +60,10 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         GiftStatus status;
         bytes32 milestoneHash;
         bytes32 handleHash;
+        string platform;
+        string handle;
+        string cardTheme;
+        string message;
     }
 
     /// @notice Signed authorization for one TIME claim; the recipient is
@@ -97,10 +110,42 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         uint256 maxCostBasisUSD;
     }
 
+    /// @notice One contributor's live stake in a pot, in raw token units.
+    ///         `amount` drops to zero the moment the stake is refunded, so
+    ///         the record itself is the replay guard.
+    struct Contribution {
+        address sender;
+        uint256 amount;
+        uint256 costBasisUSD;
+        uint64 priceUpdatedAt;
+        bool refunded;
+    }
+
+    /// @notice A shared pot paying one handle against one signed milestone.
+    ///         Carries the capped platform and handle strings and the
+    ///         bounded contributor list so the claim receipt can render
+    ///         them without a second lookup.
+    struct Pot {
+        address token;
+        bytes32 handleHash;
+        bytes32 milestoneHash;
+        uint64 expiry;
+        PotStatus status;
+        uint256 total;
+        string platform;
+        string handle;
+        address[] contributors;
+    }
+
     uint256 internal constant MAX_MESSAGE_LENGTH = 280;
     uint256 internal constant MAX_PLATFORM_LENGTH = 16;
     uint256 internal constant MAX_THEME_LENGTH = 32;
     uint256 internal constant MIN_CLAIM_WINDOW = 24 hours;
+    uint256 internal constant MAX_POT_CONTRIBUTORS = 8;
+
+    /// @notice Tag mixing pot ids apart from gift ids, which hash the same
+    ///         field types otherwise.
+    bytes32 private constant POT_ID_TAG = keccak256("StonkGiftPot");
 
     /// @notice Address whose EIP-712 signatures authorize claims.
     address public trustedSigner;
@@ -110,14 +155,17 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     bool public depositsPaused;
 
     /// @notice Soulbound receipt contract, set at runtime so deployments
-    ///         and tests can wire their own NFT instance.
-    /// @dev ponytail: payouts still emit a placeholder token id; the mint
-    ///      call lands with the shared-pot payout work that needs it.
+    ///         and tests can wire their own NFT instance. Claims mint one
+    ///         receipt per gift or pot; unset means payouts skip minting.
     address public nft;
 
     mapping(address => ApprovedToken) private _approvedTokens;
     mapping(bytes32 => Gift) private _gifts;
     mapping(address => uint256) public depositNonce;
+
+    mapping(bytes32 => Pot) private _pots;
+    mapping(bytes32 => mapping(address => Contribution)) private _contributions;
+    mapping(address => uint256) public potNonce;
 
     event ApprovedTokenSet(address indexed token, bool enabled, address feed, bytes32 policyId);
     event TrustedSignerChanged(address indexed signer);
@@ -185,27 +233,11 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         if (p.expiryTimestamp <= p.unlockTimestamp) revert UnlockAfterExpiry();
         if (p.expiryTimestamp < block.timestamp + MIN_CLAIM_WINDOW) revert ExpiryTooSoon();
 
-        uint256 costBasisUSD;
-        uint64 priceUpdatedAt;
-        {
-            address feed = _approvedTokens[p.token].feed;
-            (, int256 answer,, uint256 updatedAt,) = AggregatorV3Interface(feed).latestRoundData();
-            // casting to 'uint256' is safe because feed answers are positive prices
-            // forge-lint: disable-next-line(unsafe-typecast)
-            costBasisUSD = uint256(answer);
-            // casting to 'uint64' is safe because feed round timestamps fit in uint64 until year 2554
-            // forge-lint: disable-next-line(unsafe-typecast)
-            priceUpdatedAt = uint64(updatedAt);
-        }
+        (uint256 costBasisUSD, uint64 priceUpdatedAt) = _currentCostBasis(p.token);
         // zero means the sender skips the slippage guard
         if (p.maxCostBasisUSD != 0 && costBasisUSD > p.maxCostBasisUSD) revert PriceMoved();
 
-        {
-            IB20 b20 = IB20(p.token);
-            uint256 balanceBefore = b20.balanceOf(address(this));
-            SafeERC20.safeTransferFrom(IERC20(p.token), msg.sender, address(this), p.amount);
-            if (b20.balanceOf(address(this)) - balanceBefore != p.amount) revert AmountMismatch();
-        }
+        _pullExact(p.token, p.amount);
 
         giftId = keccak256(abi.encode(address(this), block.chainid, msg.sender, depositNonce[msg.sender]));
         ++depositNonce[msg.sender];
@@ -222,6 +254,10 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         gift.status = GiftStatus.PENDING;
         gift.milestoneHash = p.milestoneHash;
         gift.handleHash = handleHash;
+        gift.platform = p.platform;
+        gift.handle = p.handle;
+        gift.cardTheme = p.cardTheme;
+        gift.message = p.message;
 
         _recordGift(giftId, p);
     }
@@ -382,23 +418,258 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     }
 
     /// @dev Settles a fully authorized claim: policy gate, status flip,
-    ///      transfer and receipt event. Shared by both claim paths so payout
+    ///      transfer and receipt. Shared by both claim paths so payout
     ///      rules cannot drift between them.
     /// @param giftId Id of the PENDING gift being settled.
     /// @param gift Storage pointer into `_gifts`.
     /// @param recipient Payout address bound in the signed authorization.
     function _payout(bytes32 giftId, Gift storage gift, address recipient) private {
-        IB20 b20 = IB20(gift.token);
-        bytes32 policyId = _approvedTokens[gift.token].policyId;
-        if (b20.policyExists(policyId) && !b20.isAuthorized(policyId, recipient)) {
-            revert RecipientNotAuthorized(recipient);
-        }
+        _requireAuthorizedRecipient(gift.token, recipient);
 
         gift.status = GiftStatus.CLAIMED;
         SafeERC20.safeTransfer(IERC20(gift.token), recipient, gift.amount);
-        // ponytail: nftTokenId is a placeholder until the soulbound receipt
-        // (StonkGiftNFT) and its minter wiring land; they replace this emit.
-        emit GiftClaimed(giftId, recipient, 0);
+        uint256 tokenId = _mintReceipt(
+            gift.token,
+            giftId,
+            recipient,
+            gift.amount,
+            gift.costBasisUSD,
+            gift.platform,
+            gift.handle,
+            gift.cardTheme,
+            gift.message
+        );
+        emit GiftClaimed(giftId, recipient, tokenId);
+    }
+
+    /// @notice Opens a shared pot paying one handle against one signed
+    ///         milestone. Moves no funds; contributors arrive via `contribute`.
+    /// @dev The 24 h minimum window matches `depositGift`, and pot ids hash a
+    ///      dedicated tag so they can never collide with gift ids.
+    /// @param token Approved B20 token the pot collects.
+    /// @param platform Platform of the recipient handle, at most 16 bytes.
+    /// @param handle Recipient handle; ASCII, no `@`, at most 32 bytes.
+    /// @param milestoneHash Milestone the trusted signer must attest at claim.
+    /// @param expiry Claim deadline; per-contributor refunds stay open after.
+    /// @return potId Unique per (chain, contract, creator, nonce).
+    function createPot(
+        address token,
+        string calldata platform,
+        string calldata handle,
+        bytes32 milestoneHash,
+        uint64 expiry
+    ) external returns (bytes32 potId) {
+        if (!_approvedTokens[token].enabled) revert TokenNotApproved();
+        if (bytes(platform).length > MAX_PLATFORM_LENGTH) revert PlatformTooLong();
+        bytes32 handleHash = HandleLib.hash(platform, handle);
+        if (expiry < block.timestamp + MIN_CLAIM_WINDOW) revert ExpiryTooSoon();
+
+        potId = keccak256(abi.encode(POT_ID_TAG, address(this), block.chainid, msg.sender, potNonce[msg.sender]));
+        ++potNonce[msg.sender];
+
+        Pot storage pot = _pots[potId];
+        pot.token = token;
+        pot.handleHash = handleHash;
+        pot.milestoneHash = milestoneHash;
+        pot.expiry = expiry;
+        pot.status = PotStatus.PENDING;
+        pot.platform = platform;
+        pot.handle = handle;
+    }
+
+    /// @notice Live contribution record for one pot and contributor; all
+    ///         fields zero when `contributor` never joined or was refunded.
+    /// @param potId Pot to inspect.
+    /// @param contributor Address whose stake is read.
+    /// @return Contribution record with the raw `amount` still at stake.
+    function contributions(bytes32 potId, address contributor) external view returns (Contribution memory) {
+        return _contributions[potId][contributor];
+    }
+
+    /// @notice Joins a pot with `amount` raw units, capturing the feed
+    ///         answer as this contribution's cost basis.
+    /// @dev Same pause, approval, slippage and fee-on-transfer guards as
+    ///      `depositGift`; the per-contributor record keeps refunds exact.
+    /// @param potId Pot to join.
+    /// @param amount Raw units to stake.
+    /// @param maxCostBasisUSD Feed guard; zero skips the check.
+    function contribute(bytes32 potId, uint256 amount, uint256 maxCostBasisUSD) external {
+        Pot storage pot = _pots[potId];
+        if (depositsPaused) revert DepositsPaused();
+        if (pot.status != PotStatus.PENDING) revert PotNotPending();
+        if (!_approvedTokens[pot.token].enabled) revert TokenNotApproved();
+        if (block.timestamp >= pot.expiry) revert Expired();
+        if (amount == 0) revert AmountZero();
+
+        address[] storage list = pot.contributors;
+        bool listed;
+        for (uint256 i; i < list.length; ++i) {
+            if (list[i] == msg.sender) {
+                listed = true;
+                break;
+            }
+        }
+        if (!listed) {
+            if (list.length == MAX_POT_CONTRIBUTORS) revert PotFull();
+            list.push(msg.sender);
+        }
+
+        (uint256 costBasisUSD, uint64 priceUpdatedAt) = _currentCostBasis(pot.token);
+        if (maxCostBasisUSD != 0 && costBasisUSD > maxCostBasisUSD) revert PriceMoved();
+        _pullExact(pot.token, amount);
+
+        Contribution storage c = _contributions[potId][msg.sender];
+        c.sender = msg.sender;
+        c.amount += amount;
+        c.costBasisUSD = costBasisUSD;
+        c.priceUpdatedAt = priceUpdatedAt;
+        c.refunded = false;
+        pot.total += amount;
+    }
+
+    /// @notice Pays a PENDING pot's whole balance to the recipient bound in
+    ///         `auth`'s signature, minting one receipt for the pot.
+    /// @dev Checks mirror `claimMilestoneGift`: status, deadline, window,
+    ///      binding, signature, then the policy gate. The pot id rides in
+    ///      the auth's `giftId` field, so a signature is bound to one pot.
+    /// @param potId Pot being claimed.
+    /// @param auth Authorization signed by the trusted signer.
+    /// @param signature EIP-712 signature over `hashMilestoneClaimAuth(auth)`.
+    function claimPot(bytes32 potId, MilestoneClaimAuth calldata auth, bytes calldata signature) external {
+        Pot storage pot = _pots[potId];
+        if (pot.status != PotStatus.PENDING) revert PotNotPending();
+        if (block.timestamp > auth.deadline) revert Expired();
+        if (block.timestamp >= pot.expiry) revert Expired();
+        if (auth.giftId != potId || auth.handleHash != pot.handleHash || auth.milestoneHash != pot.milestoneHash) {
+            revert InvalidSignature();
+        }
+        if (ECDSA.recover(hashMilestoneClaimAuth(auth), signature) != trustedSigner) revert InvalidSignature();
+
+        _requireAuthorizedRecipient(pot.token, auth.recipient);
+
+        pot.status = PotStatus.CLAIMED;
+        uint256 payout = pot.total;
+        SafeERC20.safeTransfer(IERC20(pot.token), auth.recipient, payout);
+        _mintReceipt(
+            pot.token, potId, auth.recipient, payout, _weightedCostBasis(potId), pot.platform, pot.handle, "", ""
+        );
+    }
+
+    /// @notice Returns the caller's live contribution from a PENDING pot.
+    /// @dev The named contributor must be the caller, so nobody can pull
+    ///      another supporter's stake out as a grief. Works before or after
+    ///      expiry while the pot stays PENDING; the zeroed record blocks a
+    ///      second refund.
+    /// @param potId Pot the caller contributed to.
+    /// @param contributor Must equal `msg.sender`.
+    function refundContribution(bytes32 potId, address contributor) external {
+        if (contributor != msg.sender) revert NotSender();
+        Pot storage pot = _pots[potId];
+        if (pot.status != PotStatus.PENDING) revert PotNotPending();
+        Contribution storage c = _contributions[potId][contributor];
+        if (c.amount == 0) revert NotContributor();
+
+        uint256 refundAmount = c.amount;
+        c.amount = 0;
+        c.refunded = true;
+        pot.total -= refundAmount;
+        SafeERC20.safeTransfer(IERC20(pot.token), contributor, refundAmount);
+    }
+
+    /// @notice Raw units currently held for `potId`.
+    /// @param potId Pot to total.
+    /// @return total Sum of the pot's live contributions.
+    function potTotal(bytes32 potId) external view returns (uint256) {
+        return _pots[potId].total;
+    }
+
+    /// @dev Amount-weighted average of the live contributions' captured cost
+    ///      bases for the pot receipt. Zero when the pot holds nothing.
+    function _weightedCostBasis(bytes32 potId) private view returns (uint256) {
+        Pot storage pot = _pots[potId];
+        if (pot.total == 0) return 0;
+        uint256 weightedSum;
+        address[] storage list = pot.contributors;
+        for (uint256 i; i < list.length; ++i) {
+            Contribution storage c = _contributions[potId][list[i]];
+            weightedSum += c.costBasisUSD * c.amount;
+        }
+        return weightedSum / pot.total;
+    }
+
+    /// @dev Current feed answer and round time for `token`'s aggregator.
+    function _currentCostBasis(address token) private view returns (uint256 costBasisUSD, uint64 priceUpdatedAt) {
+        (, int256 answer,, uint256 updatedAt,) = AggregatorV3Interface(_approvedTokens[token].feed).latestRoundData();
+        // casting to 'uint256' is safe because feed answers are positive prices
+        // forge-lint: disable-next-line(unsafe-typecast)
+        costBasisUSD = uint256(answer);
+        // casting to 'uint64' is safe because feed round timestamps fit in uint64 until year 2554
+        // forge-lint: disable-next-line(unsafe-typecast)
+        priceUpdatedAt = uint64(updatedAt);
+    }
+
+    /// @dev Pulls `amount` from the caller, rejecting fee-on-transfer tokens
+    ///      by comparing the escrow balance delta.
+    function _pullExact(address token, uint256 amount) private {
+        IB20 b20 = IB20(token);
+        uint256 balanceBefore = b20.balanceOf(address(this));
+        SafeERC20.safeTransferFrom(IERC20(token), msg.sender, address(this), amount);
+        if (b20.balanceOf(address(this)) - balanceBefore != amount) revert AmountMismatch();
+    }
+
+    /// @dev Payout gate shared by gift and pot claims: when the token carries
+    ///      a policy id, the payout recipient must be authorized under it.
+    ///      A token without a policy id is unrestricted.
+    function _requireAuthorizedRecipient(address token, address recipient) private view {
+        IB20 b20 = IB20(token);
+        bytes32 policyId = _approvedTokens[token].policyId;
+        if (b20.policyExists(policyId) && !b20.isAuthorized(policyId, recipient)) {
+            revert RecipientNotAuthorized(recipient);
+        }
+    }
+
+    /// @dev Mints the claim receipt when an NFT contract is wired, freezing
+    ///      the UI multiplier at payout time. Returns zero when `nft` is
+    ///      unset so unwired deployments keep the placeholder id in
+    ///      `GiftClaimed`.
+    /// @param token B20 token the payout moved.
+    /// @param id Escrow id (gift or pot) the receipt proves.
+    /// @param recipient Receipt owner; the payout address.
+    /// @param rawAmount Raw units paid out.
+    /// @param costBasisUSD 8-decimal cost basis the card renders.
+    /// @param platform Platform of the claim identity.
+    /// @param handle Handle of the claim identity.
+    /// @param cardTheme Card theme; pots pass the empty string.
+    /// @param message Gift message; pots pass the empty string.
+    function _mintReceipt(
+        address token,
+        bytes32 id,
+        address recipient,
+        uint256 rawAmount,
+        uint256 costBasisUSD,
+        string memory platform,
+        string memory handle,
+        string memory cardTheme,
+        string memory message
+    ) private returns (uint256 tokenId) {
+        if (nft == address(0)) return 0;
+        tokenId = StonkGiftNFT(nft)
+            .mint(
+                recipient,
+                id,
+                StonkGiftNFT.GiftMeta({
+                    platform: platform,
+                    handle: handle,
+                    cardTheme: cardTheme,
+                    message: message,
+                    rawAmount: rawAmount,
+                    multiplierWad: IB20(token).uiMultiplier(),
+                    costBasisUSD: costBasisUSD,
+                    // casting to 'uint64' is safe because block timestamps fit in uint64 until year 2554
+                    // forge-lint: disable-next-line(unsafe-typecast)
+                    claimedAt: uint64(block.timestamp)
+                })
+            );
     }
 
     /// @dev Owner failures revert with the system's own selector instead of
