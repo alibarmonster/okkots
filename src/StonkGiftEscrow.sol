@@ -109,6 +109,12 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     ///         refunds stay open so pausing never traps funds.
     bool public depositsPaused;
 
+    /// @notice Soulbound receipt contract, set at runtime so deployments
+    ///         and tests can wire their own NFT instance.
+    /// @dev ponytail: payouts still emit a placeholder token id; the mint
+    ///      call lands with the shared-pot payout work that needs it.
+    address public nft;
+
     mapping(address => ApprovedToken) private _approvedTokens;
     mapping(bytes32 => Gift) private _gifts;
     mapping(address => uint256) public depositNonce;
@@ -259,6 +265,24 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     /// @notice Reopens deposits after `pause`. Owner only.
     function unpause() external onlyOwner {
         depositsPaused = false;
+    }
+
+    /// @notice Sets the soulbound receipt contract payouts mint from.
+    ///         Owner only.
+    /// @param nft_ StonkGiftNFT address; its immutable minter must be this
+    ///        escrow or the first mint reverts.
+    function setNft(address nft_) external onlyOwner {
+        nft = nft_;
+    }
+
+    /// @notice Replaces the price feed backing an approved token. Owner only.
+    /// @dev Rejects unapproved tokens so a registry entry can never point at
+    ///      a feed no deposit can reach.
+    /// @param token Approved B20 token whose feed changes.
+    /// @param feed New Chainlink-style aggregator for `token`.
+    function setFeed(address token, address feed) external onlyOwner {
+        if (!_approvedTokens[token].enabled) revert TokenNotApproved();
+        _approvedTokens[token].feed = feed;
     }
 
     /// @notice EIP-712 domain separator for this chain and contract.
