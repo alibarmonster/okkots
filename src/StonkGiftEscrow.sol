@@ -5,6 +5,8 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
+import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 
 import {AggregatorV3Interface} from "./interfaces/AggregatorV3Interface.sol";
 import {IB20} from "./interfaces/IB20.sol";
@@ -13,9 +15,9 @@ import {StonkGiftErrors} from "./StonkGiftErrors.sol";
 
 /// @title Escrow holding every StonkGift deposit, pot and payout.
 /// @notice Owns the approved-token registry and gift custody. Deposits
-///         capture a cost basis from the token's feed; claims and refunds
-///         land on this contract in later tasks.
-contract StonkGiftEscrow is Ownable2Step, StonkGiftErrors {
+///         capture a cost basis from the token's feed; TIME claims pay out
+///         against an EIP-712 authorization signed by the trusted signer.
+contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     /// @notice Feed and policy configuration for one B20 token.
     struct ApprovedToken {
         bool enabled;
@@ -50,6 +52,19 @@ contract StonkGiftEscrow is Ownable2Step, StonkGiftErrors {
         bytes32 milestoneHash;
         bytes32 handleHash;
     }
+
+    /// @notice Signed authorization for one TIME claim; the recipient is
+    ///         bound inside the digest, so a relayer cannot redirect payout.
+    struct ClaimAuth {
+        bytes32 giftId;
+        bytes32 handleHash;
+        address recipient;
+        uint256 deadline;
+    }
+
+    /// @notice EIP-712 typehash for `ClaimAuth`.
+    bytes32 public constant CLAIM_TYPEHASH =
+        keccak256("ClaimAuth(bytes32 giftId,bytes32 handleHash,address recipient,uint256 deadline)");
 
     /// @notice Everything `depositGift` needs; strings are capped per field.
     struct DepositParams {
@@ -98,7 +113,9 @@ contract StonkGiftEscrow is Ownable2Step, StonkGiftErrors {
         string message
     );
 
-    constructor() Ownable(msg.sender) {}
+    event GiftClaimed(bytes32 indexed giftId, address indexed recipient, uint256 nftTokenId);
+
+    constructor() Ownable(msg.sender) EIP712("okkots StonkGift", "1") {}
 
     /// @notice Registry entry for `token`; all fields zero when unregistered.
     function approvedToken(address token) public view returns (ApprovedToken memory) {
@@ -210,6 +227,53 @@ contract StonkGiftEscrow is Ownable2Step, StonkGiftErrors {
     function setTrustedSigner(address signer) external onlyOwner {
         trustedSigner = signer;
         emit TrustedSignerChanged(signer);
+    }
+
+    /// @notice EIP-712 domain separator for this chain and contract.
+    /// @return Domain separator the trusted signer hashes claims under.
+    function DOMAIN_SEPARATOR() public view returns (bytes32) {
+        return _domainSeparatorV4();
+    }
+
+    /// @notice EIP-712 digest of `auth`, exposed so the trusted signer and
+    ///         the tests produce the exact bytes `claimGift` recovers from.
+    /// @param auth Claim authorization to hash.
+    /// @return Typed-data digest of `auth`.
+    function hashClaimAuth(ClaimAuth calldata auth) public view returns (bytes32) {
+        return _hashTypedDataV4(
+            keccak256(abi.encode(CLAIM_TYPEHASH, auth.giftId, auth.handleHash, auth.recipient, auth.deadline))
+        );
+    }
+
+    /// @notice Pays a PENDING TIME gift to the recipient bound in `auth`'s
+    ///         signature. Anyone may submit — relayer, paymaster, recipient.
+    /// @dev Checks run in plan order: status, deadline, claim window,
+    ///      handle binding, signature recovery, then the token's transfer
+    ///      policy gate — all before funds move.
+    /// @param auth Authorization signed by the trusted signer.
+    /// @param signature EIP-712 signature over `hashClaimAuth(auth)`.
+    function claimGift(ClaimAuth calldata auth, bytes calldata signature) external {
+        Gift storage gift = _gifts[auth.giftId];
+        if (gift.status != GiftStatus.PENDING) revert GiftNotPending();
+        if (block.timestamp > auth.deadline) revert Expired();
+        if (block.timestamp >= gift.expiryTimestamp) revert Expired();
+        if (gift.unlockType != UnlockType.TIME || block.timestamp < gift.unlockTimestamp) revert TooEarly();
+        if (auth.handleHash != gift.handleHash) revert InvalidSignature();
+
+        address recovered = ECDSA.recover(hashClaimAuth(auth), signature);
+        if (recovered != trustedSigner) revert InvalidSignature();
+
+        IB20 b20 = IB20(gift.token);
+        bytes32 policyId = _approvedTokens[gift.token].policyId;
+        if (b20.policyExists(policyId) && !b20.isAuthorized(policyId, auth.recipient)) {
+            revert RecipientNotAuthorized(auth.recipient);
+        }
+
+        gift.status = GiftStatus.CLAIMED;
+        SafeERC20.safeTransfer(IERC20(gift.token), auth.recipient, gift.amount);
+        // ponytail: nftTokenId is a placeholder until the soulbound receipt
+        // (StonkGiftNFT) and its minter wiring land; they replace this emit.
+        emit GiftClaimed(auth.giftId, auth.recipient, 0);
     }
 
     /// @dev Owner failures revert with the system's own selector instead of
