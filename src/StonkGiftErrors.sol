@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.24;
+
+/// @title Typed errors shared by the StonkGift contracts and their tests.
+/// @notice Every revert in the system uses one of these selectors. Declaring
+///         them in a single interface keeps the escrow, the NFT, the mocks
+///         and the test suite from drifting apart as tasks land.
+interface StonkGiftErrors {
+    /// @dev Deposit amount was zero.
+    error AmountZero();
+
+    /// @dev Expiry earlier than deposit time plus 24 hours.
+    error ExpiryTooSoon();
+
+    /// @dev Unlock timestamp not strictly earlier than expiry.
+    error UnlockAfterExpiry();
+
+    /// @dev Gift message longer than 280 bytes.
+    error MessageTooLong();
+
+    /// @dev Handle longer than 32 bytes.
+    error HandleTooLong();
+
+    /// @dev Platform name longer than 16 bytes.
+    error PlatformTooLong();
+
+    /// @dev Card theme longer than 32 bytes.
+    error ThemeTooLong();
+
+    /// @dev Token missing from the approved registry or disabled.
+    error TokenNotApproved();
+
+    /// @dev Gift already claimed or refunded.
+    error GiftNotPending();
+
+    /// @dev Caller is not the gift sender.
+    error NotSender();
+
+    /// @dev Refund requested before the gift expired.
+    error NotYetExpired();
+
+    /// @dev Claim requested before the unlock timestamp.
+    error TooEarly();
+
+    /// @dev Claim requested at or after expiry.
+    error Expired();
+
+    /// @dev Claim hash does not match the signed authorization.
+    error InvalidSignature();
+
+    /// @dev Authorization nonce already consumed.
+    error NonceMismatch();
+
+    /// @dev Token policy exists and the claim recipient is not authorized.
+    error RecipientNotAuthorized(address account);
+
+    /// @dev Admin function called by a non-owner.
+    error NotOwner();
+
+    /// @dev Recovered signer is not the trusted claim signer.
+    error NotSigner();
+}
