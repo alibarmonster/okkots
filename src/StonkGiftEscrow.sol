@@ -62,9 +62,25 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         uint256 deadline;
     }
 
+    /// @notice Signed authorization for one MILESTONE claim; the milestone
+    ///         hash is bound inside the digest, so a signature attests one
+    ///         specific milestone and cannot be replayed against another.
+    struct MilestoneClaimAuth {
+        bytes32 giftId;
+        bytes32 handleHash;
+        address recipient;
+        bytes32 milestoneHash;
+        uint256 deadline;
+    }
+
     /// @notice EIP-712 typehash for `ClaimAuth`.
     bytes32 public constant CLAIM_TYPEHASH =
         keccak256("ClaimAuth(bytes32 giftId,bytes32 handleHash,address recipient,uint256 deadline)");
+
+    /// @notice EIP-712 typehash for `MilestoneClaimAuth`.
+    bytes32 public constant MILESTONE_CLAIM_TYPEHASH = keccak256(
+        "MilestoneClaimAuth(bytes32 giftId,bytes32 handleHash,address recipient,bytes32 milestoneHash,uint256 deadline)"
+    );
 
     /// @notice Everything `depositGift` needs; strings are capped per field.
     struct DepositParams {
@@ -245,6 +261,26 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         );
     }
 
+    /// @notice EIP-712 digest of `auth`, exposed so the trusted signer and
+    ///         the tests produce the exact bytes `claimMilestoneGift` recovers
+    ///         from.
+    /// @param auth Milestone claim authorization to hash.
+    /// @return Typed-data digest of `auth`.
+    function hashMilestoneClaimAuth(MilestoneClaimAuth calldata auth) public view returns (bytes32) {
+        return _hashTypedDataV4(
+            keccak256(
+                abi.encode(
+                    MILESTONE_CLAIM_TYPEHASH,
+                    auth.giftId,
+                    auth.handleHash,
+                    auth.recipient,
+                    auth.milestoneHash,
+                    auth.deadline
+                )
+            )
+        );
+    }
+
     /// @notice Pays a PENDING TIME gift to the recipient bound in `auth`'s
     ///         signature. Anyone may submit — relayer, paymaster, recipient.
     /// @dev Checks run in plan order: status, deadline, claim window,
@@ -260,20 +296,51 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         if (gift.unlockType != UnlockType.TIME || block.timestamp < gift.unlockTimestamp) revert TooEarly();
         if (auth.handleHash != gift.handleHash) revert InvalidSignature();
 
-        address recovered = ECDSA.recover(hashClaimAuth(auth), signature);
-        if (recovered != trustedSigner) revert InvalidSignature();
+        if (ECDSA.recover(hashClaimAuth(auth), signature) != trustedSigner) revert InvalidSignature();
 
+        _payout(auth.giftId, gift, auth.recipient);
+    }
+
+    /// @notice Pays a PENDING MILESTONE gift to the recipient bound in `auth`'s
+    ///         signature, once the trusted signer attests the gift's milestone.
+    /// @dev Same order as `claimGift`: status, deadline, claim window,
+    ///      binding and signature, then the shared payout. There is no unlock
+    ///      timestamp — the signed milestone hash is the only unlock.
+    /// @param auth Authorization whose `milestoneHash` must match the gift.
+    /// @param signature EIP-712 signature over `hashMilestoneClaimAuth(auth)`.
+    function claimMilestoneGift(MilestoneClaimAuth calldata auth, bytes calldata signature) external {
+        Gift storage gift = _gifts[auth.giftId];
+        if (gift.status != GiftStatus.PENDING) revert GiftNotPending();
+        if (block.timestamp > auth.deadline) revert Expired();
+        if (block.timestamp >= gift.expiryTimestamp) revert Expired();
+        if (gift.unlockType != UnlockType.MILESTONE) revert TooEarly();
+        if (auth.handleHash != gift.handleHash || auth.milestoneHash != gift.milestoneHash) {
+            revert InvalidSignature();
+        }
+
+        if (ECDSA.recover(hashMilestoneClaimAuth(auth), signature) != trustedSigner) revert InvalidSignature();
+
+        _payout(auth.giftId, gift, auth.recipient);
+    }
+
+    /// @dev Settles a fully authorized claim: policy gate, status flip,
+    ///      transfer and receipt event. Shared by both claim paths so payout
+    ///      rules cannot drift between them.
+    /// @param giftId Id of the PENDING gift being settled.
+    /// @param gift Storage pointer into `_gifts`.
+    /// @param recipient Payout address bound in the signed authorization.
+    function _payout(bytes32 giftId, Gift storage gift, address recipient) private {
         IB20 b20 = IB20(gift.token);
         bytes32 policyId = _approvedTokens[gift.token].policyId;
-        if (b20.policyExists(policyId) && !b20.isAuthorized(policyId, auth.recipient)) {
-            revert RecipientNotAuthorized(auth.recipient);
+        if (b20.policyExists(policyId) && !b20.isAuthorized(policyId, recipient)) {
+            revert RecipientNotAuthorized(recipient);
         }
 
         gift.status = GiftStatus.CLAIMED;
-        SafeERC20.safeTransfer(IERC20(gift.token), auth.recipient, gift.amount);
+        SafeERC20.safeTransfer(IERC20(gift.token), recipient, gift.amount);
         // ponytail: nftTokenId is a placeholder until the soulbound receipt
         // (StonkGiftNFT) and its minter wiring land; they replace this emit.
-        emit GiftClaimed(auth.giftId, auth.recipient, 0);
+        emit GiftClaimed(giftId, recipient, 0);
     }
 
     /// @dev Owner failures revert with the system's own selector instead of
