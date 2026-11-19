@@ -68,4 +68,10 @@ interface StonkGiftErrors {
 
     /// @dev Deposit attempted while the owner paused deposits.
     error DepositsPaused();
+
+    /// @dev Transfer or burn of a minted receipt; receipts are soulbound.
+    error Soulbound();
+
+    /// @dev `mint` called by an address other than the escrow.
+    error NotMinter();
 }
