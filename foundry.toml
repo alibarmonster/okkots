@@ -6,6 +6,8 @@ libs = ["lib"]
 # via-ir: GiftCreated carries 14 args incl. 4 strings; legacy codegen overflows
 via_ir = true
 optimizer = true
+# DeployMocks writes the address sheet for the recorded demo
+fs_permissions = [{ access = "write", path = "./docs/notes" }]
 
 [fuzz]
 runs = 5000
