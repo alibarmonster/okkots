@@ -59,4 +59,10 @@ interface StonkGiftErrors {
 
     /// @dev Recovered signer is not the trusted claim signer.
     error NotSigner();
+
+    /// @dev Feed answer at deposit above the sender's `maxCostBasisUSD` guard.
+    error PriceMoved();
+
+    /// @dev Tokens received differ from the requested amount (fee-on-transfer).
+    error AmountMismatch();
 }

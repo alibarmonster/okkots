@@ -3,6 +3,9 @@ solc = "0.8.24"
 src = "src"
 test = "test"
 libs = ["lib"]
+# via-ir: GiftCreated carries 14 args incl. 4 strings; legacy codegen overflows
+via_ir = true
+optimizer = true
 
 [fuzz]
 runs = 5000
