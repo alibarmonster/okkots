@@ -5,6 +5,7 @@ build/
 cache/
 artifacts/
 coverage/
+foundry.lock
 .next/
 .tsbuildinfo
 

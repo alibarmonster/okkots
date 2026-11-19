@@ -1,0 +1,14 @@
+[profile.default]
+solc = "0.8.24"
+src = "src"
+test = "test"
+libs = ["lib"]
+
+[fuzz]
+runs = 5000
+
+[rpc_endpoints]
+base = "${BASE_RPC_URL}"
+
+[profile.base]
+base = true
