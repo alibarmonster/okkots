@@ -209,11 +209,16 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
 
     /// @notice Registers a B20 token with its price feed and transfer policy,
     ///         or disables it. Owner only.
+    /// @dev Rejects tokens that do not use 18 decimals: both the share
+    ///      display snapshot (`toUIAmount`) and the cost-basis math assume
+    ///      them.
     /// @param token B20 token address.
     /// @param enabled Whether deposits of `token` are accepted.
     /// @param feed Chainlink-style aggregator for `token`.
     /// @param policyId Transfer policy id; zero means unrestricted.
     function setApprovedToken(address token, bool enabled, address feed, bytes32 policyId) external onlyOwner {
+        uint8 tokenDecimals = IB20(token).decimals();
+        if (tokenDecimals != 18) revert TokenDecimalsUnsupported(tokenDecimals);
         _approvedTokens[token] = ApprovedToken({enabled: enabled, feed: feed, policyId: policyId});
         emit ApprovedTokenSet(token, enabled, feed, policyId);
     }
@@ -662,13 +667,14 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     }
 
     /// @dev Mints the claim receipt when an NFT contract is wired, freezing
-    ///      the UI multiplier at payout time. Returns zero when `nft` is
-    ///      unset so unwired deployments keep the placeholder id in
+    ///      the share display at payout time: the payout amount is converted
+    ///      through `IB20.toUIAmount` once and stored. Returns zero when
+    ///      `nft` is unset so unwired deployments keep the placeholder id in
     ///      `GiftClaimed`.
     /// @param token B20 token the payout moved.
     /// @param id Escrow id (gift or pot) the receipt proves.
     /// @param recipient Receipt owner; the payout address.
-    /// @param rawAmount Raw units paid out.
+    /// @param rawAmount Raw units paid out; converted to shares once here.
     /// @param costBasisUSD 8-decimal cost basis the card renders.
     /// @param platform Platform of the claim identity.
     /// @param handle Handle of the claim identity.
@@ -695,8 +701,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
                     handle: handle,
                     cardTheme: cardTheme,
                     message: message,
-                    rawAmount: rawAmount,
-                    multiplierWad: IB20(token).uiMultiplier(),
+                    sharesUI: IB20(token).toUIAmount(rawAmount),
                     costBasisUSD: costBasisUSD,
                     // casting to 'uint64' is safe because block timestamps fit in uint64 until year 2554
                     // forge-lint: disable-next-line(unsafe-typecast)

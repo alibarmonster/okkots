@@ -14,18 +14,17 @@ import {StonkGiftErrors} from "./StonkGiftErrors.sol";
 ///         SVG card rendered from the claim-time snapshot, so later
 ///         UI-multiplier drift cannot rewrite what was paid out.
 contract StonkGiftNFT is ERC721, StonkGiftErrors {
-    /// @notice Claim-time snapshot of the gift, in raw token units.
-    /// @dev Shares are never stored: the SVG derives them once from
-    ///      `rawAmount` and `multiplierWad`, keeping the receipt at the
-    ///      share count the recipient actually got. Strings arrive already
-    ///      capped by the escrow.
+    /// @notice Claim-time snapshot of the gift, in display units.
+    /// @dev `sharesUI` is the token's own `toUIAmount` output, captured once
+    ///      by the escrow at claim, so the card stays at the share count the
+    ///      recipient actually got. Strings arrive already capped by the
+    ///      escrow.
     struct GiftMeta {
         string platform;
         string handle;
         string cardTheme;
         string message;
-        uint256 rawAmount;
-        uint256 multiplierWad;
+        uint256 sharesUI;
         uint256 costBasisUSD;
         uint64 claimedAt;
     }
@@ -107,7 +106,7 @@ contract StonkGiftNFT is ERC721, StonkGiftErrors {
             _formatDecimal(meta.costBasisUSD, 1e8),
             "</text>",
             '<text x="175" y="180" text-anchor="middle" font-size="20" fill="#34d399">',
-            _formatDecimal(meta.rawAmount * meta.multiplierWad / 1e18, 1e18),
+            _formatDecimal(meta.sharesUI, 1e18),
             " shares</text>",
             '<text x="175" y="260" text-anchor="middle" font-size="14" fill="#e2e8f0">',
             _escape(meta.message),

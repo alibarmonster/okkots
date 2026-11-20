@@ -27,23 +27,21 @@ contract StonkGiftNFTTest is Test {
 
     address internal recipient = makeAddr("recipient");
     bytes32 internal constant GIFT_ID = keccak256("gift");
-    uint256 internal constant RAW_AMOUNT = 10e18;
 
     function setUp() public {
         nft = new StonkGiftNFTHarness(address(this));
         token = new MockB20("AAPLt", "AAPL", 18);
     }
 
-    /// @dev Claim-time snapshot; the escrow fills `multiplierWad` from
-    ///      `IB20.uiMultiplier()` when it wires the minter in Task 9.
+    /// @dev Claim-time snapshot; the escrow fills `sharesUI` from
+    ///      `IB20.toUIAmount(rawAmount)` when it settles the claim.
     function _meta(string memory message) internal view returns (StonkGiftNFT.GiftMeta memory) {
         return StonkGiftNFT.GiftMeta({
             platform: "x",
             handle: "whale",
             cardTheme: "neon",
             message: message,
-            rawAmount: RAW_AMOUNT,
-            multiplierWad: 1.02e18,
+            sharesUI: 10.2e18,
             costBasisUSD: 100e8,
             claimedAt: uint64(block.timestamp)
         });
