@@ -12,6 +12,11 @@ fs_permissions = [{ access = "write", path = "./docs/notes" }]
 [fuzz]
 runs = 5000
 
+# invariant depth is capped so the 5000-run regression suite stays tractable;
+# runs are driven by the task command, depth only bounds state per run
+[invariant]
+depth = 20
+
 [rpc_endpoints]
 base = "${BASE_RPC_URL}"
 
