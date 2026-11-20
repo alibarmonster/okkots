@@ -1,0 +1,125 @@
+// StonkGiftEscrow pot handlers (Task 26): PotCreated seeds the pot row,
+// PotContributed upserts the per-contributor stake keyed "{potId}-{sender}"
+// and folds the pot's total and amount-weighted basis, PotClaimed settles
+// the pot at the emitted payout, PotContributionRefunded zeroes the stake
+// and subtracts it from the pot. Amounts stay in the chain's raw B20 units
+// and the raw 8-decimal USD basis: this module never scales by the token's
+// share multiplier. Guards mirror the contract's own reverts (PotNotPending,
+// NotContributor) so an illegal replay fails loudly instead of corrupting
+// aggregates.
+
+import type { EvmOnEventHandler, Global } from "envio";
+
+type EscrowEvents = Global["config"]["evm"]["contracts"]["StonkGiftEscrow"];
+
+export type PotCreatedEvent = EscrowEvents["PotCreated"];
+export type PotContributedEvent = EscrowEvents["PotContributed"];
+export type PotClaimedEvent = EscrowEvents["PotClaimed"];
+export type PotContributionRefundedEvent = EscrowEvents["PotContributionRefunded"];
+
+/** Row id for one contributor's stake in one pot. */
+function contributionId(potId: string, contributor: string): string {
+  return `${potId}-${contributor}`;
+}
+
+/** Amount-weighted blend of a stored basis with a new stake's basis. */
+function blendBasis(oldBasis: bigint, oldAmount: bigint, newBasis: bigint, addedAmount: bigint, newAmount: bigint): bigint {
+  return (oldBasis * oldAmount + newBasis * addedAmount) / newAmount;
+}
+
+/** Seed the pot row; the contract emits a zero basis at creation. */
+export const onPotCreated: EvmOnEventHandler<PotCreatedEvent> = async ({ event, context }) => {
+  const p = event.params;
+
+  context.PotEntity.set({
+    id: p.potId,
+    status: "PENDING",
+    token: p.token,
+    handleHash: p.handleHash,
+    milestoneHash: p.milestoneHash,
+    expiry: p.expiry,
+    total: 0n,
+    costBasisUSD: p.costBasisUSD,
+    nftTokenId: undefined,
+  });
+};
+
+/** Upsert the contributor's stake and follow the event's newTotal exactly. */
+export const onPotContributed: EvmOnEventHandler<PotContributedEvent> = async ({ event, context }) => {
+  const p = event.params;
+  const pot = await context.PotEntity.getOrThrow(p.potId);
+
+  const id = contributionId(p.potId, p.sender);
+  const existing = await context.ContributionEntity.get(id);
+  const oldAmount = existing?.amount ?? 0n;
+  const oldBasis = existing?.costBasisUSD ?? 0n;
+  const newAmount = oldAmount + p.amount;
+
+  context.ContributionEntity.set({
+    id,
+    potId: p.potId,
+    contributor: p.sender,
+    amount: newAmount,
+    // mirrors the contract's blend: the old basis keeps the old stake's
+    // weight, the new answer the added stake's; a refunded stake (old
+    // amount zero) restarts at the new answer.
+    costBasisUSD: blendBasis(oldBasis, oldAmount, p.costBasisUSD, p.amount, newAmount),
+    priceUpdatedAt: p.priceUpdatedAt,
+    refunded: false,
+  });
+
+  context.PotEntity.set({
+    ...pot,
+    total: p.newTotal,
+    // ponytail: incremental blend floors once per event, so the stored
+    // average can drift below the contract's claim-time weighted sum by
+    // a few wei on non-divisible stakes; recompute from all live
+    // contributions if a consumer ever needs bit-exact equality.
+    costBasisUSD: blendBasis(pot.costBasisUSD, pot.total, p.costBasisUSD, p.amount, p.newTotal),
+  });
+};
+
+/** Settle the pot: status CLAIMED, total records the emitted payout. */
+export const onPotClaimed: EvmOnEventHandler<PotClaimedEvent> = async ({ event, context }) => {
+  const p = event.params;
+  const pot = await context.PotEntity.getOrThrow(p.potId);
+  if (pot.status !== "PENDING") {
+    throw new Error(`claim of pot ${p.potId} that is already ${pot.status}`);
+  }
+
+  context.PotEntity.set({
+    ...pot,
+    status: "CLAIMED",
+    total: p.total,
+    nftTokenId: p.nftTokenId,
+  });
+};
+
+/** Zero the refunded stake and subtract it from the pot's live sums. */
+export const onPotContributionRefunded: EvmOnEventHandler<PotContributionRefundedEvent> = async ({ event, context }) => {
+  const p = event.params;
+  const pot = await context.PotEntity.getOrThrow(p.potId);
+  if (pot.status !== "PENDING") {
+    throw new Error(`refund for pot ${p.potId} that is already ${pot.status}`);
+  }
+
+  const id = contributionId(p.potId, p.contributor);
+  const contribution = await context.ContributionEntity.getOrThrow(id);
+  if (contribution.amount === 0n) {
+    throw new Error(`refund of contributor ${p.contributor} with no live stake in pot ${p.potId}`);
+  }
+
+  const newTotal = pot.total - p.amount;
+
+  context.ContributionEntity.set({ ...contribution, amount: 0n, refunded: true });
+  context.PotEntity.set({
+    ...pot,
+    total: newTotal,
+    // drop the refunded stake's weight from the pot's average; an empty
+    // pot carries a zero basis, exactly what the contract reports.
+    costBasisUSD:
+      newTotal === 0n
+        ? 0n
+        : (pot.costBasisUSD * pot.total - contribution.costBasisUSD * contribution.amount) / newTotal,
+  });
+};

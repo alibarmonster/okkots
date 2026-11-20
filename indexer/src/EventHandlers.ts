@@ -1,7 +1,13 @@
 // StonkGiftEscrow event registrations. Gift bodies (Task 25) live in
-// src/handlers/Gifts.ts; pot bodies are stubs until Task 26.
+// src/handlers/Gifts.ts; pot bodies (Task 26) in src/handlers/Pots.ts.
 import { indexer } from "envio";
 import { onGiftClaimed, onGiftCreated, onGiftRefunded } from "./handlers/Gifts";
+import {
+  onPotClaimed,
+  onPotContributionRefunded,
+  onPotContributed,
+  onPotCreated,
+} from "./handlers/Pots";
 
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "GiftCreated" },
@@ -20,20 +26,20 @@ indexer.onEvent(
 
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "PotCreated" },
-  async () => {},
+  onPotCreated,
 );
 
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "PotContributed" },
-  async () => {},
+  onPotContributed,
 );
 
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "PotClaimed" },
-  async () => {},
+  onPotClaimed,
 );
 
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "PotContributionRefunded" },
-  async () => {},
+  onPotContributionRefunded,
 );
