@@ -15,9 +15,27 @@ audience has gifted aggregates into a live portfolio rendered as a stream overla
 | `indexer/` | Event indexer feeding the overlay in real time |
 | `web/` | Viewer app, creator dashboard, OBS browser source |
 
+## Surfaces
+
+The web app serves three surfaces plus a dashboard; see `web/README.md` for
+routes, scripts, env vars and the exact stubbed-feature notices.
+
+- `/gift/[platform]/[handle]` — a viewer deposits a fractional share for a
+  handle, with the cost basis priced from the feed and a staleness badge.
+- `/claim/[giftId]` — the creator claims through a signed voucher, gas
+  sponsored by the CDP paymaster when configured, else a plain transaction.
+- `/overlay/[platform]/[handle]` — a transparent OBS browser source with the
+  live portfolio, pending and claimed counted separately.
+
+Without credentials the app stays honest: identity is a labelled dev session,
+unsigned claims refuse with a 503, unsponsored claims show the "gas not
+sponsored" notice, and a missing indexer surfaces its own notice instead of
+zeros.
+
 ## Status
 
-Design phase. The product specification is the source of truth for scope and behaviour.
+Contracts, indexer and web implemented. Identity is a documented dev session;
+Privy OAuth, the ERC-7677 paymaster wiring and production credentials remain.
 
 ## Conventions
 

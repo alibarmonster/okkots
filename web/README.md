@@ -1,8 +1,17 @@
 # StonkGift web
 
-Next.js 15 App Router app for the three StonkGift surfaces: the gift page,
-the claim flow, and the OBS overlay source. This scaffold proves the app
-builds and the test harness runs; real surfaces land with later tasks.
+Next.js 15 App Router app for the three StonkGift surfaces — the gift page,
+the claim flow, and the OBS overlay source — plus the creator dashboard that
+reads the same portfolio data.
+
+## Surfaces
+
+| Route | Purpose |
+| --- | --- |
+| `/gift/[platform]/[handle]` | Viewer picks a token, amount (≤280-byte message, theme, unlock type), sees the cost basis from the feed price with a staleness badge, and deposits through the injected wallet with the Builder Code suffix on the call data. |
+| `/claim/[giftId]` | The linked creator requests a signed voucher from `POST /api/claim`, then submits `claimGift` / `claimMilestoneGift` — through the CDP paymaster when configured, else as a plain transaction with the visible "gas not sponsored" notice. |
+| `/overlay/[platform]/[handle]` | Transparent 1920×1080 OBS browser source: total value, pending vs claimed, top gifter, last five gifts. Subscribes to the indexer's GraphQL WebSocket and reconnects with backoff. |
+| `/dashboard?platform=…&handle=…` | Per-handle portfolio value, pending and claimed amounts, gifts received/sent, and the connected wallet's positions with refund actions that appear only after expiry. |
 
 ## Scripts
 
@@ -12,10 +21,39 @@ builds and the test harness runs; real surfaces land with later tasks.
 - `npm start` — serve the production build
 - `npm test` — vitest, one run
 - `npm run lint` — ESLint via `next lint`
+- `npm run smoke` — end-to-end run against a fresh anvil: deploys the mock
+  stack, gifts, signs a voucher, claims, and checks the overlay data path.
+  Boots its own anvil on port 8545; exits non-zero on any failure.
 
 ## Environment
 
 Copy `.env.example` to `.env` and fill in what you have. Every variable is
 optional; the feature that needs it degrades with a visible notice in the UI
-instead of silently pretending: no signer disables claims, no paymaster means
-gas is not sponsored, no indexer endpoint means the overlay says so.
+instead of silently pretending.
+
+| Variable | Surface | Unset behaviour |
+| --- | --- | --- |
+| `NEXT_PUBLIC_RPC_URL` | all chain reads/writes | falls back to the public Base RPC; reads may be slower |
+| `NEXT_PUBLIC_ESCROW_ADDRESS` | gift, claim, dashboard | gift form shows "chain not wired", claim and chain reads throw — deposits and claims cannot work |
+| `NEXT_PUBLIC_BUILDER_CODE` | gift | deposit call data is sent unsuffixed |
+| `SIGNER_PK` | claim | `POST /api/claim` returns 503 "claim signer not configured"; no voucher, no claim |
+| `CDP_PAYMASTER_URL` | claim | claims fall back to a plain transaction with the visible "gas not sponsored — no paymaster configured" notice |
+| `NEXT_PUBLIC_INDEXER_HTTP` | dashboard, overlay data checks | dashboard throws "indexer not configured" instead of showing zeros |
+| `NEXT_PUBLIC_INDEXER_WS` | overlay | overlay shows "indexer not configured" instead of a live portfolio |
+
+## What is stubbed without credentials
+
+- **Dev session.** Identity is the URL's `platform` + `handle`; the claim page
+  labels it "dev session — identity unverified: anyone with this link claims
+  as the handle". Real OAuth (Privy) replaces it later and is one route
+  handler.
+- **No `SIGNER_PK`.** The voucher API refuses to sign, so the claim flow stops
+  with a 503 rather than pretending.
+- **No `CDP_PAYMASTER_URL`.** Claims still work as plain transactions from
+  the claimer's own gas, with the "gas not sponsored" notice shown. The
+  paymaster relay itself is CDP-agnostic JSON; ERC-7677 `pm_execute` wiring
+  lands with the AA-wallet phase.
+- **No indexer endpoints.** The overlay and dashboard say the indexer is
+  missing instead of rendering zeros. The end-to-end path is still checkable
+  via `npm run smoke`, which replays escrow logs through the indexer's own
+  handlers in memory.
