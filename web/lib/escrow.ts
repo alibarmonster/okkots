@@ -2,7 +2,7 @@
 // from the chain through viem; the per-handle portfolio comes from the
 // indexer's GraphQL endpoint because the escrow exposes no per-handle view;
 // gift transactions share the Builder Code suffix helper.
-import { parseAbi } from "viem";
+import { encodeFunctionData, parseAbi } from "viem";
 
 import { type Address, type Client, getEscrowAddress, getPublicClient } from "./chain";
 
@@ -67,6 +67,52 @@ export interface FeedPrice {
 }
 
 const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
+
+const depositAbi = parseAbi([
+  "function depositGift((address,uint256,string,string,string,string,uint64,uint64,uint8,bytes32,uint256)) returns (bytes32 giftId)",
+]);
+
+/** Everything `depositGift` needs, mirroring the escrow's `DepositParams`. */
+export interface DepositParams {
+  token: Address;
+  amount: bigint;
+  platform: string;
+  handle: string;
+  cardTheme: string;
+  message: string;
+  unlockTimestamp: bigint;
+  expiryTimestamp: bigint;
+  unlockType: number;
+  milestoneHash: `0x${string}`;
+  /** Zero skips the on-chain slippage guard. */
+  maxCostBasisUSD: bigint;
+}
+
+/**
+ * Encodes a `depositGift` call with its single struct argument.
+ * @param p Deposit parameters; strings are capped per field by the form.
+ * @returns Call data for `eth_sendTransaction`, before the Builder Code
+ *          suffix is appended by {@link withBuilderCode}.
+ */
+export function encodeDepositGift(p: DepositParams): `0x${string}` {
+  return encodeFunctionData({
+    abi: depositAbi,
+    functionName: "depositGift",
+    args: [[
+      p.token,
+      p.amount,
+      p.platform,
+      p.handle,
+      p.cardTheme,
+      p.message,
+      p.unlockTimestamp,
+      p.expiryTimestamp,
+      p.unlockType,
+      p.milestoneHash,
+      p.maxCostBasisUSD,
+    ]],
+  });
+}
 
 /**
  * Reads one stored gift.
