@@ -7,6 +7,7 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 import {AggregatorV3Interface} from "./interfaces/AggregatorV3Interface.sol";
 import {IB20} from "./interfaces/IB20.sol";
@@ -112,7 +113,9 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
 
     /// @notice One contributor's live stake in a pot, in raw token units.
     ///         `amount` drops to zero the moment the stake is refunded, so
-    ///         the record itself is the replay guard.
+    ///         the record itself is the replay guard. `costBasisUSD` is the
+    ///         amount-weighted average across that contributor's repeat
+    ///         contributions, not the latest feed answer.
     struct Contribution {
         address sender;
         uint256 amount;
@@ -510,6 +513,10 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     ///         answer as this contribution's cost basis.
     /// @dev Same pause, approval, slippage and fee-on-transfer guards as
     ///      `depositGift`; the per-contributor record keeps refunds exact.
+    ///      A repeat contribution blends the stored basis with the new
+    ///      answer into an amount-weighted average, so a later price can
+    ///      never erase the price the first stake captured. Full-width
+    ///      `Math.mulDiv` keeps the blend panic-free near uint128 stakes.
     /// @param potId Pot to join.
     /// @param amount Raw units to stake.
     /// @param maxCostBasisUSD Feed guard; zero skips the check.
@@ -540,8 +547,11 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
 
         Contribution storage c = _contributions[potId][msg.sender];
         c.sender = msg.sender;
-        c.amount += amount;
-        c.costBasisUSD = costBasisUSD;
+        // blend before `c.amount` grows: the old basis keeps the weight of
+        // the old stake, the new answer the weight of the added stake
+        uint256 newTotal = c.amount + amount;
+        c.costBasisUSD = Math.mulDiv(c.costBasisUSD, c.amount, newTotal) + Math.mulDiv(costBasisUSD, amount, newTotal);
+        c.amount = newTotal;
         c.priceUpdatedAt = priceUpdatedAt;
         c.refunded = false;
         pot.total += amount;
