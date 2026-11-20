@@ -5,6 +5,7 @@
 import { encodeFunctionData, parseAbi } from "viem";
 
 import { type Address, type Client, getEscrowAddress, getPublicClient } from "./chain";
+import type { ClaimAuth, MilestoneClaimAuth } from "./voucher";
 
 const escrowAbi = parseAbi([
   "function gifts(bytes32 giftId) view returns ((address sender, address token, uint256 amount, uint256 costBasisUSD, uint64 priceUpdatedAt, uint64 unlockTimestamp, uint64 expiryTimestamp, uint8 unlockType, uint8 status, bytes32 milestoneHash, bytes32 handleHash, string platform, string handle, string cardTheme, string message))",
@@ -72,6 +73,11 @@ const depositAbi = parseAbi([
   "function depositGift((address,uint256,string,string,string,string,uint64,uint64,uint8,bytes32,uint256)) returns (bytes32 giftId)",
 ]);
 
+const claimAbi = parseAbi([
+  "function claimGift((bytes32,bytes32,address,uint256),bytes)",
+  "function claimMilestoneGift((bytes32,bytes32,address,bytes32,uint256),bytes)",
+]);
+
 /** Everything `depositGift` needs, mirroring the escrow's `DepositParams`. */
 export interface DepositParams {
   token: Address;
@@ -111,6 +117,35 @@ export function encodeDepositGift(p: DepositParams): `0x${string}` {
       p.milestoneHash,
       p.maxCostBasisUSD,
     ]],
+  });
+}
+
+/**
+ * Encodes a `claimGift` call carrying the signed TIME authorization.
+ * @param auth Claim authorization signed by the trusted signer.
+ * @param signature EIP-712 signature over the auth digest.
+ * @returns Call data for `eth_sendTransaction`.
+ */
+export function encodeClaimGift(auth: ClaimAuth, signature: `0x${string}`): `0x${string}` {
+  return encodeFunctionData({
+    abi: claimAbi,
+    functionName: "claimGift",
+    args: [[auth.giftId, auth.handleHash, auth.recipient, auth.deadline], signature],
+  });
+}
+
+/**
+ * Encodes a `claimMilestoneGift` call carrying the signed MILESTONE
+ * authorization with its milestone proof hash.
+ * @param auth Milestone authorization whose hash matches the gift.
+ * @param signature EIP-712 signature over the auth digest.
+ * @returns Call data for `eth_sendTransaction`.
+ */
+export function encodeClaimMilestoneGift(auth: MilestoneClaimAuth, signature: `0x${string}`): `0x${string}` {
+  return encodeFunctionData({
+    abi: claimAbi,
+    functionName: "claimMilestoneGift",
+    args: [[auth.giftId, auth.handleHash, auth.recipient, auth.milestoneHash, auth.deadline], signature],
   });
 }
 
