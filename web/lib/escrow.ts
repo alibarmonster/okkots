@@ -78,6 +78,11 @@ const claimAbi = parseAbi([
   "function claimMilestoneGift((bytes32,bytes32,address,bytes32,uint256),bytes)",
 ]);
 
+const refundAbi = parseAbi([
+  "function refundExpiredGift(bytes32 giftId)",
+  "function refundContribution(bytes32 potId, address contributor)",
+]);
+
 /** Everything `depositGift` needs, mirroring the escrow's `DepositParams`. */
 export interface DepositParams {
   token: Address;
@@ -147,6 +152,27 @@ export function encodeClaimMilestoneGift(auth: MilestoneClaimAuth, signature: `0
     functionName: "claimMilestoneGift",
     args: [[auth.giftId, auth.handleHash, auth.recipient, auth.milestoneHash, auth.deadline], signature],
   });
+}
+
+/**
+ * Encodes a `refundExpiredGift` call returning a PENDING, expired gift's
+ * raw units to their sender.
+ * @param giftId Id of the gift whose claim window closed.
+ * @returns Call data for `eth_sendTransaction`.
+ */
+export function encodeRefundExpiredGift(giftId: `0x${string}`): `0x${string}` {
+  return encodeFunctionData({ abi: refundAbi, functionName: "refundExpiredGift", args: [giftId] });
+}
+
+/**
+ * Encodes a `refundContribution` call pulling the caller's stake out of a
+ * PENDING pot, before or after expiry.
+ * @param potId Pot the contribution sits in.
+ * @param contributor Contributor address; must be the transaction sender.
+ * @returns Call data for `eth_sendTransaction`.
+ */
+export function encodeRefundContribution(potId: `0x${string}`, contributor: Address): `0x${string}` {
+  return encodeFunctionData({ abi: refundAbi, functionName: "refundContribution", args: [potId, contributor] });
 }
 
 /**
