@@ -63,6 +63,21 @@ interface StonkGiftErrors {
     /// @dev Feed answer at deposit above the sender's `maxCostBasisUSD` guard.
     error PriceMoved();
 
+    /// @dev Feed answer negative or zero; unusable as a cost basis.
+    error InvalidPrice();
+
+    /// @dev Feed round untimestamped or older than `maxPriceAge`.
+    error StalePrice(uint64 updatedAt);
+
+    /// @dev Feed round timestamped after the current block.
+    error FuturePrice(uint64 updatedAt);
+
+    /// @dev Feed round not yet completed (`answeredInRound < roundId`).
+    error IncompleteRound();
+
+    /// @dev Feed does not report 8-decimal answers.
+    error FeedDecimalsUnsupported(uint8 decimals);
+
     /// @dev Tokens received differ from the requested amount (fee-on-transfer).
     error AmountMismatch();
 

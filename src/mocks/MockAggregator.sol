@@ -10,6 +10,8 @@ contract MockAggregator is AggregatorV3Interface {
     int256 private _answer;
     uint8 private immutable _feedDecimals;
     uint64 private _updatedAt;
+    uint80 private _roundId = 1;
+    uint80 private _answeredInRound = 1;
 
     /// @param answer_ Initial feed answer (total-return price, 8 decimals for equity feeds).
     /// @param decimals_ Feed decimals.
@@ -31,6 +33,14 @@ contract MockAggregator is AggregatorV3Interface {
         _updatedAt = updatedAt;
     }
 
+    /// @notice Overwrites the reported `roundId` and `answeredInRound`.
+    /// @param roundId New round id.
+    /// @param answeredInRound New answered-in-round id.
+    function setRound(uint80 roundId, uint80 answeredInRound) external {
+        _roundId = roundId;
+        _answeredInRound = answeredInRound;
+    }
+
     /// @notice Feed decimals as passed to the constructor.
     function decimals() external view returns (uint8) {
         return _feedDecimals;
@@ -42,6 +52,6 @@ contract MockAggregator is AggregatorV3Interface {
         view
         returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)
     {
-        return (1, _answer, _updatedAt, _updatedAt, 1);
+        return (_roundId, _answer, _updatedAt, _updatedAt, _answeredInRound);
     }
 }

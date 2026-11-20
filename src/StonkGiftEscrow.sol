@@ -154,6 +154,11 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     ///         refunds stay open so pausing never traps funds.
     bool public depositsPaused;
 
+    /// @notice Maximum age of a feed answer the escrow accepts as a cost
+    ///         basis; older rounds revert as stale. Owner-set via
+    ///         `setMaxPriceAge`.
+    uint256 public maxPriceAge = 24 hours;
+
     /// @notice Soulbound receipt contract, set at runtime so deployments
     ///         and tests can wire their own NFT instance. Claims mint one
     ///         receipt per gift or pot; unset means payouts skip minting.
@@ -313,12 +318,22 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
 
     /// @notice Replaces the price feed backing an approved token. Owner only.
     /// @dev Rejects unapproved tokens so a registry entry can never point at
-    ///      a feed no deposit can reach.
+    ///      a feed no deposit can reach, and feeds that do not report
+    ///      8-decimal answers, because cost bases are stored raw.
     /// @param token Approved B20 token whose feed changes.
     /// @param feed New Chainlink-style aggregator for `token`.
     function setFeed(address token, address feed) external onlyOwner {
         if (!_approvedTokens[token].enabled) revert TokenNotApproved();
+        uint8 feedDecimals = AggregatorV3Interface(feed).decimals();
+        if (feedDecimals != 8) revert FeedDecimalsUnsupported(feedDecimals);
         _approvedTokens[token].feed = feed;
+    }
+
+    /// @notice Replaces the freshness window feed answers must satisfy.
+    ///         Owner only.
+    /// @param maxAge_ New maximum answer age, in seconds.
+    function setMaxPriceAge(uint256 maxAge_) external onlyOwner {
+        maxPriceAge = maxAge_;
     }
 
     /// @notice EIP-712 domain separator for this chain and contract.
@@ -597,10 +612,28 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         return weightedSum / pot.total;
     }
 
-    /// @dev Current feed answer and round time for `token`'s aggregator.
+    /// @dev Current feed answer and round time for `token`'s aggregator,
+    ///      rejected before any cast or storage write when the answer is
+    ///      not positive, is untimestamped, lies in the future, is older
+    ///      than `maxPriceAge`, or comes from an unfinished round.
     function _currentCostBasis(address token) private view returns (uint256 costBasisUSD, uint64 priceUpdatedAt) {
-        (, int256 answer,, uint256 updatedAt,) = AggregatorV3Interface(_approvedTokens[token].feed).latestRoundData();
-        // casting to 'uint256' is safe because feed answers are positive prices
+        (uint80 roundId, int256 answer,, uint256 updatedAt, uint80 answeredInRound) =
+            AggregatorV3Interface(_approvedTokens[token].feed).latestRoundData();
+        if (answer <= 0) revert InvalidPrice();
+        if (updatedAt == 0) revert StalePrice(0);
+        if (updatedAt > block.timestamp) {
+            // payload only: the guard above compared the full uint256 value
+            // forge-lint: disable-next-line(unsafe-typecast)
+            revert FuturePrice(uint64(updatedAt));
+        }
+        if (block.timestamp - updatedAt > maxPriceAge) {
+            // payload only: the guard above compared the full uint256 value
+            // forge-lint: disable-next-line(unsafe-typecast)
+            revert StalePrice(uint64(updatedAt));
+        }
+        if (answeredInRound < roundId) revert IncompleteRound();
+
+        // casting to 'uint256' is safe because `answer` passed the positive check above
         // forge-lint: disable-next-line(unsafe-typecast)
         costBasisUSD = uint256(answer);
         // casting to 'uint64' is safe because feed round timestamps fit in uint64 until year 2554

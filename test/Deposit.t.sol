@@ -61,6 +61,8 @@ contract DepositTest is Test {
     }
 
     function test_deposit_recordsCostBasisAndUpdatedAt() public {
+        // fresh round: the oracle gate rejects untimestamped, stale and future answers
+        vm.warp(1_700_000_001);
         feed.setUpdatedAt(1_700_000_000);
         bytes32 giftId = _deposit();
 
