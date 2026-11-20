@@ -8,10 +8,11 @@ import {StonkGiftEscrow} from "../src/StonkGiftEscrow.sol";
 import {StonkGiftErrors} from "../src/StonkGiftErrors.sol";
 import {StonkGiftNFT} from "../src/StonkGiftNFT.sol";
 
-/// @notice Shared milestone-pot behaviour: per-contributor records that sum
-///         exactly, one payout, one receipt for the whole pot, a bounded
-///         contributor list, and refunds that touch only the caller's stake.
-contract PotsTest is Test {
+/// @notice Shared pot fixtures: the escrow with its wired receipt NFT, an
+///         approved B20 with a live mock feed, four funded contributors and
+///         the trusted signer's key. Both the behaviour suite and the pot
+///         event suite build on it, so neither repeats the deployment.
+abstract contract PotsFixtures is Test {
     StonkGiftEscrow internal escrow;
     StonkGiftNFT internal nft;
     MockB20 internal token;
@@ -83,7 +84,12 @@ contract PotsTest is Test {
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(SIGNER_PK, escrow.hashMilestoneClaimAuth(auth));
         return abi.encodePacked(r, s, v);
     }
+}
 
+/// @notice Shared milestone-pot behaviour: per-contributor records that sum
+///         exactly, one payout, one receipt for the whole pot, a bounded
+///         contributor list, and refunds that touch only the caller's stake.
+contract PotsTest is PotsFixtures {
     function test_threeContributors_sumExactly() public {
         bytes32 potId = _createPot();
         _contribute(alice, potId, ALICE_AMOUNT);

@@ -202,6 +202,25 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     event GiftClaimed(bytes32 indexed giftId, address indexed recipient, uint256 nftTokenId);
     event GiftRefunded(bytes32 indexed giftId, address indexed sender);
 
+    event PotCreated(
+        bytes32 indexed potId,
+        address indexed token,
+        bytes32 indexed handleHash,
+        bytes32 milestoneHash,
+        uint64 expiry,
+        uint256 costBasisUSD
+    );
+    event PotContributed(
+        bytes32 indexed potId,
+        address indexed sender,
+        uint256 amount,
+        uint256 costBasisUSD,
+        uint64 priceUpdatedAt,
+        uint256 newTotal
+    );
+    event PotClaimed(bytes32 indexed potId, address indexed recipient, uint256 nftTokenId, uint256 total);
+    event PotContributionRefunded(bytes32 indexed potId, address indexed contributor, uint256 amount);
+
     constructor() Ownable(msg.sender) EIP712("okkots StonkGift", "1") {}
 
     /// @notice Registry entry for `token`; all fields zero when unregistered.
@@ -509,6 +528,10 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         pot.status = PotStatus.PENDING;
         pot.platform = platform;
         pot.handle = handle;
+
+        // zero basis: a pot holds nothing yet, so its amount-weighted basis
+        // starts at zero, exactly what `_weightedCostBasis` reports empty
+        emit PotCreated(potId, token, handleHash, milestoneHash, expiry, 0);
     }
 
     /// @notice Live contribution record for one pot and contributor; all
@@ -566,6 +589,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         c.priceUpdatedAt = priceUpdatedAt;
         c.refunded = false;
         pot.total += amount;
+        emit PotContributed(potId, msg.sender, amount, costBasisUSD, priceUpdatedAt, pot.total);
     }
 
     /// @notice Pays a PENDING pot's whole balance to the recipient bound in
@@ -591,9 +615,10 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         pot.status = PotStatus.CLAIMED;
         uint256 payout = pot.total;
         _payExact(pot.token, auth.recipient, payout);
-        _mintReceipt(
+        uint256 nftTokenId = _mintReceipt(
             pot.token, potId, auth.recipient, payout, _weightedCostBasis(potId), pot.platform, pot.handle, "", ""
         );
+        emit PotClaimed(potId, auth.recipient, nftTokenId, payout);
     }
 
     /// @notice Returns the caller's live contribution from a PENDING pot.
@@ -627,6 +652,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         }
 
         _payExact(pot.token, contributor, refundAmount);
+        emit PotContributionRefunded(potId, contributor, refundAmount);
     }
 
     /// @notice Raw units currently held for `potId`.
