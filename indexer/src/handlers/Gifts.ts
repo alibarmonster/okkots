@@ -1,0 +1,114 @@
+// StonkGiftEscrow gift handlers (Task 25): GiftCreated seeds the gift row
+// and the streamer's portfolio aggregates, GiftClaimed moves the pending
+// sums into claimed and counts the gifter, GiftRefunded drops the pending
+// sums without touching claimed. Amounts stay in the chain's raw B20
+// units and the raw 8-decimal USD basis: this module never scales by the
+// token's share multiplier (sharesUI is derived at read time in the web
+// layer). String params are stored verbatim, never assumed single-line.
+
+import type { EvmOnEventHandler, Global } from "envio";
+
+type EscrowEvents = Global["config"]["evm"]["contracts"]["StonkGiftEscrow"];
+
+export type GiftCreatedEvent = EscrowEvents["GiftCreated"];
+export type GiftClaimedEvent = EscrowEvents["GiftClaimed"];
+export type GiftRefundedEvent = EscrowEvents["GiftRefunded"];
+
+/** A fresh portfolio row for a handleHash seen for the first time. */
+function emptyPortfolio(
+  handleHash: GiftCreatedEvent["params"]["handleHash"],
+  platform: string,
+  handle: string,
+) {
+  return {
+    id: handleHash,
+    platform,
+    handle,
+    handleHash,
+    totalGifts: 0,
+    pendingAmount: 0n,
+    pendingCostBasis: 0n,
+    claimedAmount: 0n,
+    claimedCostBasis: 0n,
+  };
+}
+
+/** Upsert the gift row and fold the amount into the portfolio aggregates. */
+export const onGiftCreated: EvmOnEventHandler<GiftCreatedEvent> = async ({ event, context }) => {
+  const p = event.params;
+
+  context.GiftEntity.set({
+    id: p.giftId,
+    status: "PENDING",
+    sender: p.sender,
+    recipient: undefined,
+    token: p.token,
+    rawAmount: p.amount,
+    sharesUI: undefined,
+    costBasisUSD: p.costBasisUSD,
+    priceUpdatedAt: p.priceUpdatedAt,
+    unlockTimestamp: p.unlockTimestamp,
+    expiryTimestamp: p.expiryTimestamp,
+    unlockType: Number(p.unlockType),
+    platform: p.platform,
+    handle: p.handle,
+    handleHash: p.handleHash,
+    cardTheme: p.cardTheme,
+    message: p.message,
+    nftTokenId: undefined,
+  });
+
+  const existing = await context.StreamerPortfolio.get(p.handleHash);
+  const portfolio = existing ?? emptyPortfolio(p.handleHash, p.platform, p.handle);
+  context.StreamerPortfolio.set({
+    ...portfolio,
+    totalGifts: portfolio.totalGifts + 1,
+    pendingAmount: portfolio.pendingAmount + p.amount,
+    pendingCostBasis: portfolio.pendingCostBasis + p.costBasisUSD,
+  });
+};
+
+/** Mark the gift CLAIMED, move its sums from pending to claimed, count the gifter. */
+export const onGiftClaimed: EvmOnEventHandler<GiftClaimedEvent> = async ({ event, context }) => {
+  const { giftId, recipient, nftTokenId } = event.params;
+  const gift = await context.GiftEntity.getOrThrow(giftId);
+
+  context.GiftEntity.set({
+    ...gift,
+    status: "CLAIMED",
+    recipient,
+    nftTokenId,
+  });
+
+  const portfolio = await context.StreamerPortfolio.getOrThrow(gift.handleHash);
+  context.StreamerPortfolio.set({
+    ...portfolio,
+    pendingAmount: portfolio.pendingAmount - gift.rawAmount,
+    pendingCostBasis: portfolio.pendingCostBasis - gift.costBasisUSD,
+    claimedAmount: portfolio.claimedAmount + gift.rawAmount,
+    claimedCostBasis: portfolio.claimedCostBasis + gift.costBasisUSD,
+  });
+
+  const reputation =
+    (await context.GifterReputation.get(gift.sender)) ?? {
+      id: gift.sender,
+      sender: gift.sender,
+      giftsCount: 0,
+    };
+  context.GifterReputation.set({ ...reputation, giftsCount: reputation.giftsCount + 1 });
+};
+
+/** Mark the gift REFUNDED and subtract its sums from pending only. */
+export const onGiftRefunded: EvmOnEventHandler<GiftRefundedEvent> = async ({ event, context }) => {
+  const { giftId } = event.params;
+  const gift = await context.GiftEntity.getOrThrow(giftId);
+
+  context.GiftEntity.set({ ...gift, status: "REFUNDED" });
+
+  const portfolio = await context.StreamerPortfolio.getOrThrow(gift.handleHash);
+  context.StreamerPortfolio.set({
+    ...portfolio,
+    pendingAmount: portfolio.pendingAmount - gift.rawAmount,
+    pendingCostBasis: portfolio.pendingCostBasis - gift.costBasisUSD,
+  });
+};

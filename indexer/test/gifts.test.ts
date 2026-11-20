@@ -1,0 +1,158 @@
+// Task 25 check: replay fake gift events through the handlers against an
+// in-memory entity store and assert the portfolio aggregates move exactly
+// as the escrow's own state machine does. The fake payload omits
+// block/transaction (the handlers never read them) and is cast into the
+// codegen event types. Uses node:test via `npm test`.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { EvmOnEventContext, GiftEntity, GifterReputation, StreamerPortfolio } from "envio";
+import {
+  onGiftClaimed,
+  onGiftCreated,
+  onGiftRefunded,
+  type GiftClaimedEvent,
+  type GiftCreatedEvent,
+  type GiftRefundedEvent,
+} from "../src/handlers/Gifts";
+
+// Raw chain values: amounts are raw B20 units, costBasisUSD is the raw
+// 8-decimal basis. Handlers must store them unscaled.
+const GIFT_ID = "0x0000000000000000000000000000000000000000000000000000000000000001";
+const HANDLE_HASH = "0x00000000000000000000000000000000000000000000000000000000000000aa";
+const SENDER = "0x1000000000000000000000000000000000000001";
+const RECIPIENT = "0x2000000000000000000000000000000000000002";
+const TOKEN = "0x3000000000000000000000000000000000000003";
+const AMOUNT = 1_000_000n;
+const COST_BASIS = 12_340_000_000n; // raw 8-decimal basis
+// Multi-line on purpose: no handler may assume message or handle fits a
+// single line.
+const MESSAGE = "gg on the raid\nhere is something small\nfor the setup fund";
+
+/** In-memory stand-in for the envio handler context. */
+function fakeContext() {
+  const gifts = new Map<string, GiftEntity>();
+  const portfolios = new Map<string, StreamerPortfolio>();
+  const reputations = new Map<string, GifterReputation>();
+
+  const ops = <T extends { id: string }>(store: Map<string, T>) => ({
+    get: async (id: string) => store.get(id),
+    getOrThrow: async (id: string) => {
+      const entity = store.get(id);
+      assert.ok(entity !== undefined, `no entity with id ${id}`);
+      return entity;
+    },
+    set: (entity: T) => {
+      store.set(entity.id, entity);
+    },
+  });
+
+  const context = {
+    GiftEntity: ops(gifts),
+    StreamerPortfolio: ops(portfolios),
+    GifterReputation: ops(reputations),
+  } as unknown as EvmOnEventContext;
+
+  return { context, gifts, portfolios, reputations };
+}
+
+function giftCreatedEvent(): GiftCreatedEvent {
+  return {
+    eventName: "GiftCreated",
+    contractName: "StonkGiftEscrow",
+    chainId: 84532,
+    params: {
+      giftId: GIFT_ID,
+      sender: SENDER,
+      handleHash: HANDLE_HASH,
+      token: TOKEN,
+      amount: AMOUNT,
+      costBasisUSD: COST_BASIS,
+      priceUpdatedAt: 1_700_000_000n,
+      unlockTimestamp: 1_700_100_000n,
+      expiryTimestamp: 1_700_400_000n,
+      unlockType: 1n,
+      platform: "twitch",
+      handle: "kirakira",
+      cardTheme: "gold",
+      message: MESSAGE,
+    },
+  } as unknown as GiftCreatedEvent;
+}
+
+function giftClaimedEvent(): GiftClaimedEvent {
+  return {
+    eventName: "GiftClaimed",
+    contractName: "StonkGiftEscrow",
+    chainId: 84532,
+    params: { giftId: GIFT_ID, recipient: RECIPIENT, nftTokenId: 7n },
+  } as unknown as GiftClaimedEvent;
+}
+
+function giftRefundedEvent(): GiftRefundedEvent {
+  return {
+    eventName: "GiftRefunded",
+    contractName: "StonkGiftEscrow",
+    chainId: 84532,
+    params: { giftId: GIFT_ID, sender: SENDER },
+  } as unknown as GiftRefundedEvent;
+}
+
+test("created then claimed: pending zero, claimed holds the raw amount", async () => {
+  const f = fakeContext();
+  await onGiftCreated({ event: giftCreatedEvent(), context: f.context });
+
+  const pending = f.portfolios.get(HANDLE_HASH);
+  assert.ok(pending, "portfolio row exists after creation");
+  assert.equal(pending.pendingAmount, AMOUNT);
+  assert.equal(pending.pendingCostBasis, COST_BASIS);
+  assert.equal(pending.claimedAmount, 0n);
+  assert.equal(pending.totalGifts, 1);
+
+  const created = f.gifts.get(GIFT_ID);
+  assert.ok(created, "gift row exists after creation");
+  assert.equal(created.status, "PENDING");
+  assert.equal(created.rawAmount, AMOUNT);
+  assert.equal(created.unlockType, 1);
+  assert.equal(created.message, MESSAGE, "multi-line message stored verbatim");
+  assert.equal(created.handle, "kirakira");
+
+  await onGiftClaimed({ event: giftClaimedEvent(), context: f.context });
+
+  const portfolio = f.portfolios.get(HANDLE_HASH);
+  assert.ok(portfolio, "portfolio row exists after claim");
+  assert.equal(portfolio.pendingAmount, 0n);
+  assert.equal(portfolio.pendingCostBasis, 0n);
+  assert.equal(portfolio.claimedAmount, AMOUNT);
+  assert.equal(portfolio.claimedCostBasis, COST_BASIS);
+  assert.equal(portfolio.totalGifts, 1);
+
+  const gift = f.gifts.get(GIFT_ID);
+  assert.ok(gift, "gift row exists after claim");
+  assert.equal(gift.status, "CLAIMED");
+  assert.equal(gift.recipient, RECIPIENT);
+  assert.equal(gift.nftTokenId, 7n);
+
+  const reputation = f.reputations.get(SENDER);
+  assert.ok(reputation, "gifter reputation exists after claim");
+  assert.equal(reputation.giftsCount, 1);
+});
+
+test("created then refunded: pending and claimed zero, totalGifts kept", async () => {
+  const f = fakeContext();
+  await onGiftCreated({ event: giftCreatedEvent(), context: f.context });
+  await onGiftRefunded({ event: giftRefundedEvent(), context: f.context });
+
+  const portfolio = f.portfolios.get(HANDLE_HASH);
+  assert.ok(portfolio, "portfolio row exists after refund");
+  assert.equal(portfolio.pendingAmount, 0n);
+  assert.equal(portfolio.pendingCostBasis, 0n);
+  assert.equal(portfolio.claimedAmount, 0n);
+  assert.equal(portfolio.claimedCostBasis, 0n);
+  assert.equal(portfolio.totalGifts, 1);
+
+  const gift = f.gifts.get(GIFT_ID);
+  assert.ok(gift, "gift row exists after refund");
+  assert.equal(gift.status, "REFUNDED");
+  assert.equal(f.reputations.size, 0, "refund never bumps gifter reputation");
+});

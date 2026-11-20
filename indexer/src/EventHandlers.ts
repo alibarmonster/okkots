@@ -1,20 +1,21 @@
-// StonkGiftEscrow event registrations. Bodies are stubs for the scaffold;
-// the aggregate logic lands in Tasks 25 (gifts) and 26 (pots).
+// StonkGiftEscrow event registrations. Gift bodies (Task 25) live in
+// src/handlers/Gifts.ts; pot bodies are stubs until Task 26.
 import { indexer } from "envio";
+import { onGiftClaimed, onGiftCreated, onGiftRefunded } from "./handlers/Gifts";
 
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "GiftCreated" },
-  async () => {},
+  onGiftCreated,
 );
 
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "GiftClaimed" },
-  async () => {},
+  onGiftClaimed,
 );
 
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "GiftRefunded" },
-  async () => {},
+  onGiftRefunded,
 );
 
 indexer.onEvent(
