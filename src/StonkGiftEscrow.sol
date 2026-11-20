@@ -19,6 +19,10 @@ import {StonkGiftNFT} from "./StonkGiftNFT.sol";
 /// @notice Owns the approved-token registry and gift custody. Deposits
 ///         capture a cost basis from the token's feed; TIME claims pay out
 ///         against an EIP-712 authorization signed by the trusted signer.
+///         Only nonrebasing, no-outgoing-fee tokens are supported:
+///         `setApprovedToken` is the guard that decides which tokens enter
+///         the registry, and every payout verifies its exact balance delta,
+///         so a token that skims reverts instead of settling short.
 contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     /// @notice Feed and policy configuration for one B20 token.
     struct ApprovedToken {
@@ -443,7 +447,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         if (block.timestamp < gift.expiryTimestamp) revert NotYetExpired();
 
         gift.status = GiftStatus.REFUNDED;
-        SafeERC20.safeTransfer(IERC20(gift.token), gift.sender, gift.amount);
+        _payExact(gift.token, gift.sender, gift.amount);
         emit GiftRefunded(giftId, gift.sender);
     }
 
@@ -457,7 +461,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         _requireAuthorizedRecipient(gift.token, recipient);
 
         gift.status = GiftStatus.CLAIMED;
-        SafeERC20.safeTransfer(IERC20(gift.token), recipient, gift.amount);
+        _payExact(gift.token, recipient, gift.amount);
         uint256 tokenId = _mintReceipt(
             gift.token,
             giftId,
@@ -586,7 +590,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
 
         pot.status = PotStatus.CLAIMED;
         uint256 payout = pot.total;
-        SafeERC20.safeTransfer(IERC20(pot.token), auth.recipient, payout);
+        _payExact(pot.token, auth.recipient, payout);
         _mintReceipt(
             pot.token, potId, auth.recipient, payout, _weightedCostBasis(potId), pot.platform, pot.handle, "", ""
         );
@@ -622,7 +626,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
             }
         }
 
-        SafeERC20.safeTransfer(IERC20(pot.token), contributor, refundAmount);
+        _payExact(pot.token, contributor, refundAmount);
     }
 
     /// @notice Raw units currently held for `potId`.
@@ -682,6 +686,20 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         uint256 balanceBefore = b20.balanceOf(address(this));
         SafeERC20.safeTransferFrom(IERC20(token), msg.sender, address(this), amount);
         if (b20.balanceOf(address(this)) - balanceBefore != amount) revert AmountMismatch();
+    }
+
+    /// @dev Sends `amount` raw units to `to` and requires the recipient's
+    ///      balance to grow by exactly that much, so an outgoing fee or
+    ///      rebase can never settle a payout the recipient received short.
+    /// @param token B20 token to send.
+    /// @param to Payout destination.
+    /// @param amount Raw units the recipient must end up richer by.
+    function _payExact(address token, address to, uint256 amount) private {
+        IB20 b20 = IB20(token);
+        uint256 balanceBefore = b20.balanceOf(to);
+        SafeERC20.safeTransfer(IERC20(token), to, amount);
+        uint256 received = b20.balanceOf(to) - balanceBefore;
+        if (received != amount) revert TransferNotExact(received, amount);
     }
 
     /// @dev Payout gate shared by gift and pot claims: when the token carries

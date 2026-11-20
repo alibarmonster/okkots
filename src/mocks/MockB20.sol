@@ -59,7 +59,7 @@ contract MockB20 is ERC20, Ownable, IB20 {
     }
 
     /// @notice Raw-unit transfer; blocked accounts revert `TransferBlocked` via `_update`.
-    function transfer(address to, uint256 amount) public override(ERC20, IB20) returns (bool) {
+    function transfer(address to, uint256 amount) public virtual override(ERC20, IB20) returns (bool) {
         return super.transfer(to, amount);
     }
 

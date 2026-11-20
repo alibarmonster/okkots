@@ -84,6 +84,10 @@ interface StonkGiftErrors {
     /// @dev Tokens received differ from the requested amount (fee-on-transfer).
     error AmountMismatch();
 
+    /// @dev Payout balance delta differs from the recorded amount
+    ///      (outgoing fee or rebasing token).
+    error TransferNotExact(uint256 received, uint256 expected);
+
     /// @dev Deposit attempted while the owner paused deposits.
     error DepositsPaused();
 
