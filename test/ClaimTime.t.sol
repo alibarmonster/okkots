@@ -221,8 +221,10 @@ contract ClaimTimeTest is Test {
 
     function test_claim_revertsWhenRecipientBlockedByPolicy() public {
         bytes32 policyId = bytes32("pol");
-        escrow.setApprovedToken(address(token), true, address(feed), policyId);
+        // configure the policy before registering it: registration now
+        // requires the token to know the id
         token.setPolicy(policyId, bob, false);
+        escrow.setApprovedToken(address(token), true, address(feed), policyId);
 
         bytes32 giftId = _deposit(0);
         StonkGiftEscrow.ClaimAuth memory auth = _auth(giftId, bob);

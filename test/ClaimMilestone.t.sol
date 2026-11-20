@@ -146,8 +146,10 @@ contract ClaimMilestoneTest is Test {
     ///      milestone path is pinned the same way the TIME path is.
     function test_milestoneClaim_revertsWhenRecipientBlockedByPolicy() public {
         bytes32 policyId = bytes32("pol");
-        escrow.setApprovedToken(address(token), true, address(feed), policyId);
+        // configure the policy before registering it: registration now
+        // requires the token to know the id
         token.setPolicy(policyId, bob, false);
+        escrow.setApprovedToken(address(token), true, address(feed), policyId);
 
         bytes32 giftId = _depositMilestone(MILESTONE_HASH);
         StonkGiftEscrow.MilestoneClaimAuth memory auth = _auth(giftId, bob, MILESTONE_HASH);

@@ -214,7 +214,9 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     ///         or disables it. Owner only.
     /// @dev Rejects tokens that do not use 18 decimals: both the share
     ///      display snapshot (`toUIAmount`) and the cost-basis math assume
-    ///      them.
+    ///      them. A nonzero `policyId` must already be configured on the
+    ///      token, so a typo'd id fails here instead of silently disabling
+    ///      the payout policy gate.
     /// @param token B20 token address.
     /// @param enabled Whether deposits of `token` are accepted.
     /// @param feed Chainlink-style aggregator for `token`.
@@ -222,6 +224,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     function setApprovedToken(address token, bool enabled, address feed, bytes32 policyId) external onlyOwner {
         uint8 tokenDecimals = IB20(token).decimals();
         if (tokenDecimals != 18) revert TokenDecimalsUnsupported(tokenDecimals);
+        if (policyId != bytes32(0) && !IB20(token).policyExists(policyId)) revert PolicyMissing(policyId);
         _approvedTokens[token] = ApprovedToken({enabled: enabled, feed: feed, policyId: policyId});
         emit ApprovedTokenSet(token, enabled, feed, policyId);
     }
@@ -318,9 +321,13 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
 
     /// @notice Sets the soulbound receipt contract payouts mint from.
     ///         Owner only.
-    /// @param nft_ StonkGiftNFT address; its immutable minter must be this
-    ///        escrow or the first mint reverts.
+    /// @dev Accepts `address(0)` to unwire minting; any other address must
+    ///      be a StonkGiftNFT whose immutable minter is this escrow, so a
+    ///      misconfigured receipt contract fails here instead of at the
+    ///      first claim's mint.
+    /// @param nft_ StonkGiftNFT address, or zero to disable receipts.
     function setNft(address nft_) external onlyOwner {
+        if (nft_ != address(0) && StonkGiftNFT(nft_).minter() != address(this)) revert NftMinterMismatch();
         nft = nft_;
     }
 

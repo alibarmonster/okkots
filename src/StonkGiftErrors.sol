@@ -101,4 +101,10 @@ interface StonkGiftErrors {
 
     /// @dev Refund requested with no live contribution recorded.
     error NotContributor();
+
+    /// @dev Receipt contract's minter is not this escrow.
+    error NftMinterMismatch();
+
+    /// @dev Approved policy id is not configured on the token.
+    error PolicyMissing(bytes32 policyId);
 }

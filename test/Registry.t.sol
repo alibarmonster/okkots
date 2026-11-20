@@ -15,8 +15,10 @@ contract RegistryTest is Test {
 
     function setUp() public {
         escrow = new StonkGiftEscrow();
-        // real mock: registration reads `decimals()` off the token now
+        // real mock: registration reads `decimals()` and `policyExists` off
+        // the token now, so the policy must be configured before it is set
         token = new MockB20("AAPLt", "AAPL", 18);
+        token.setPolicy(policyId, rando, true);
     }
 
     function test_setApprovedToken_emitsAndStores() public {
