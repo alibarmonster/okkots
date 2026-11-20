@@ -1,6 +1,91 @@
-# Stub schema so the scaffold compiles. The full entity model
-# (GiftEntity, StreamerPortfolio, GifterReputation, PotEntity,
-# ContributionEntity) lands with Task 24.
-type Placeholder {
+# StonkGift indexer entity model (Task 24).
+#
+# Amount fields hold the chain's raw B20 units; the indexer never scales
+# raw amounts by the token's share multiplier. sharesUI is display-only:
+# the authoritative share value is frozen on-chain in the claim receipt,
+# so the web layer renders it from token state, never from this index.
+# costBasisUSD fields hold the contract's raw 8-decimal basis. Pots carry
+# handleHash only (pot events never include platform/handle strings), so
+# resolve display names through StreamerPortfolio.
+
+# A gift's state machine, mirroring the escrow: PENDING from creation,
+# then exactly one of CLAIMED or REFUNDED, never both.
+enum GiftStatus {
+  PENDING
+  CLAIMED
+  REFUNDED
+}
+
+# A pot's state machine, mirroring the escrow.
+enum PotStatus {
+  PENDING
+  CLAIMED
+}
+
+# One gift, keyed by the emitted giftId (rows are per-chain).
+type GiftEntity {
   id: ID!
+  status: GiftStatus!
+  sender: String!
+  recipient: String
+  token: String!
+  rawAmount: BigInt!
+  sharesUI: BigInt
+  costBasisUSD: BigInt!
+  priceUpdatedAt: BigInt!
+  unlockTimestamp: BigInt!
+  expiryTimestamp: BigInt!
+  unlockType: Int!
+  platform: String!
+  handle: String!
+  handleHash: Bytes!
+  cardTheme: String!
+  message: String!
+  nftTokenId: BigInt
+}
+
+# Raw-unit and raw-basis sums for one streamer identity, keyed by handleHash.
+type StreamerPortfolio {
+  id: ID!
+  platform: String!
+  handle: String!
+  handleHash: Bytes!
+  totalGifts: Int!
+  pendingAmount: BigInt!
+  pendingCostBasis: BigInt!
+  claimedAmount: BigInt!
+  claimedCostBasis: BigInt!
+}
+
+# Per-gifter counters, keyed by sender address.
+type GifterReputation {
+  id: ID!
+  sender: String!
+  giftsCount: Int!
+}
+
+# One pot, keyed by the emitted potId (rows are per-chain). total is the
+# live raw sum of unrefunded contributions; costBasisUSD is the
+# amount-weighted average over the contributions still in the pot.
+type PotEntity {
+  id: ID!
+  status: PotStatus!
+  token: String!
+  handleHash: Bytes!
+  milestoneHash: Bytes!
+  expiry: BigInt!
+  total: BigInt!
+  costBasisUSD: BigInt!
+  nftTokenId: BigInt
+}
+
+# One contributor's stake in one pot, keyed "{potId}-{sender}".
+type ContributionEntity {
+  id: ID!
+  potId: Bytes!
+  contributor: String!
+  amount: BigInt!
+  costBasisUSD: BigInt!
+  priceUpdatedAt: BigInt!
+  refunded: Boolean!
 }

@@ -7,6 +7,7 @@
     "codegen": "envio codegen",
     "dev": "envio dev",
     "verify": "tsx scripts/verify-totals.ts",
+    "test": "node --import tsx --test test/*.test.ts",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
