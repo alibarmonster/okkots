@@ -1,0 +1,24 @@
+{
+  "name": "stonkgift-indexer",
+  "version": "0.1.0",
+  "description": "Envio HyperIndex indexer for the StonkGift escrow on Base and Base Sepolia",
+  "type": "module",
+  "scripts": {
+    "codegen": "envio codegen",
+    "dev": "envio dev",
+    "verify": "tsx scripts/verify-totals.ts",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "envio": "3.17.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "viem": "^2.20.0"
+  },
+  "engines": {
+    "node": ">=22.15.0"
+  }
+}

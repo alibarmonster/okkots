@@ -1,0 +1,6 @@
+# Stub schema so the scaffold compiles. The full entity model
+# (GiftEntity, StreamerPortfolio, GifterReputation, PotEntity,
+# ContributionEntity) lands with Task 24.
+type Placeholder {
+  id: ID!
+}
