@@ -1,0 +1,184 @@
+// Typed read client for StonkGiftEscrow. Gifts and feed prices come straight
+// from the chain through viem; the per-handle portfolio comes from the
+// indexer's GraphQL endpoint because the escrow exposes no per-handle view;
+// gift transactions share the Builder Code suffix helper.
+import { parseAbi } from "viem";
+
+import { type Address, type Client, getEscrowAddress, getPublicClient } from "./chain";
+
+const escrowAbi = parseAbi([
+  "function gifts(bytes32 giftId) view returns ((address sender, address token, uint256 amount, uint256 costBasisUSD, uint64 priceUpdatedAt, uint64 unlockTimestamp, uint64 expiryTimestamp, uint8 unlockType, uint8 status, bytes32 milestoneHash, bytes32 handleHash, string platform, string handle, string cardTheme, string message))",
+  "function approvedToken(address token) view returns ((bool enabled, address feed, bytes32 policyId))",
+]);
+
+const feedAbi = parseAbi([
+  "function latestRoundData() view returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)",
+]);
+
+/// Gift lifecycle mirroring the escrow's `GiftStatus`.
+export enum GiftStatus {
+  PENDING = 0,
+  CLAIMED = 1,
+  REFUNDED = 2,
+}
+
+/// How a gift unlocks, mirroring the escrow's `UnlockType`.
+export enum UnlockType {
+  TIME = 0,
+  MILESTONE = 1,
+}
+
+/** One stored gift, raw token units and 8-decimal cost basis. */
+export interface Gift {
+  sender: Address;
+  token: Address;
+  amount: bigint;
+  costBasisUSD: bigint;
+  priceUpdatedAt: bigint;
+  unlockTimestamp: bigint;
+  expiryTimestamp: bigint;
+  unlockType: UnlockType;
+  status: GiftStatus;
+  milestoneHash: `0x${string}`;
+  handleHash: `0x${string}`;
+  platform: string;
+  handle: string;
+  cardTheme: string;
+  message: string;
+}
+
+/** Per-handle aggregates from the indexer, raw token units. */
+export interface Portfolio {
+  platform: string;
+  handle: string;
+  totalGifts: number;
+  pendingAmount: bigint;
+  pendingCostBasis: bigint;
+  claimedAmount: bigint;
+  claimedCostBasis: bigint;
+}
+
+/** Latest feed answer for one approved token. */
+export interface FeedPrice {
+  /** USD per token, scaled from the 8-decimal feed answer. */
+  price: number;
+  /** Round timestamp, seconds since epoch. */
+  updatedAt: number;
+}
+
+const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
+
+/**
+ * Reads one stored gift.
+ * @param giftId Gift id emitted by `GiftCreated`.
+ * @param client Optional viem client override.
+ * @returns The gift; all-zero fields when the id is unknown, per the
+ *          contract's view.
+ */
+export async function readGift(giftId: `0x${string}`, client: Client = getPublicClient()): Promise<Gift> {
+  return (await client.readContract({
+    address: getEscrowAddress(),
+    abi: escrowAbi,
+    functionName: "gifts",
+    args: [giftId],
+  })) as unknown as Gift;
+}
+
+/**
+ * Reads the latest price for an approved token from its chainlink-style feed.
+ * @param token Approved B20 token address.
+ * @param client Optional viem client override.
+ * @throws Error when the token is not registered on the escrow or its feed
+ *         answers non-positive.
+ */
+export async function readFeedPrice(token: Address, client: Client = getPublicClient()): Promise<FeedPrice> {
+  const approved = (await client.readContract({
+    address: getEscrowAddress(),
+    abi: escrowAbi,
+    functionName: "approvedToken",
+    args: [token],
+  })) as unknown as { enabled: boolean; feed: Address };
+  if (!approved.enabled || approved.feed === ZERO_ADDRESS) {
+    throw new Error(`token ${token} is not approved on the escrow`);
+  }
+  const round = (await client.readContract({
+    address: approved.feed,
+    abi: feedAbi,
+    functionName: "latestRoundData",
+  })) as unknown as [bigint, bigint, bigint, bigint, bigint];
+  const [, answer, , updatedAt] = round;
+  if (answer <= 0n) throw new Error(`feed for ${token} returned a non-positive answer`);
+  return { price: Number(answer) / 1e8, updatedAt: Number(updatedAt) };
+}
+
+interface RawPortfolio {
+  platform: string;
+  handle: string;
+  totalGifts: number;
+  pendingAmount: string;
+  pendingCostBasis: string;
+  claimedAmount: string;
+  claimedCostBasis: string;
+}
+
+const PORTFOLIO_QUERY = `
+  query Portfolio($id: Bytes!) {
+    streamerPortfolioById(id: $id) {
+      platform
+      handle
+      totalGifts
+      pendingAmount
+      pendingCostBasis
+      claimedAmount
+      claimedCostBasis
+    }
+  }
+`;
+
+/**
+ * Reads one handle's portfolio aggregates from the indexer's GraphQL endpoint.
+ * @param handleHash Handle identity from `HandleLib.hash(platform, handle)`.
+ * @throws Error when NEXT_PUBLIC_INDEXER_HTTP is unset, the request fails,
+ *         or no portfolio is indexed — so the calling surface renders the
+ *         "indexer missing" notice instead of showing zeros.
+ */
+export async function readPortfolio(handleHash: `0x${string}`): Promise<Portfolio> {
+  const endpoint = process.env.NEXT_PUBLIC_INDEXER_HTTP;
+  if (!endpoint) throw new Error("indexer not configured: set NEXT_PUBLIC_INDEXER_HTTP");
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query: PORTFOLIO_QUERY, variables: { id: handleHash } }),
+  });
+  if (!res.ok) throw new Error(`indexer query failed: HTTP ${res.status}`);
+  const body = (await res.json()) as {
+    data?: { streamerPortfolioById: RawPortfolio | null };
+    errors?: { message: string }[];
+  };
+  if (body.errors?.length) throw new Error(`indexer query failed: ${body.errors[0].message}`);
+  const row = body.data?.streamerPortfolioById;
+  if (!row) throw new Error(`no portfolio indexed for handle hash ${handleHash}`);
+  return {
+    platform: row.platform,
+    handle: row.handle,
+    totalGifts: row.totalGifts,
+    pendingAmount: BigInt(row.pendingAmount),
+    pendingCostBasis: BigInt(row.pendingCostBasis),
+    claimedAmount: BigInt(row.claimedAmount),
+    claimedCostBasis: BigInt(row.claimedCostBasis),
+  };
+}
+
+/**
+ * Appends the configured Builder Code suffix to a transaction's call data.
+ * An unset NEXT_PUBLIC_BUILDER_CODE returns the transaction unchanged:
+ * attribution is optional, not a stubbed integration, so nothing is faked.
+ * @param tx Transaction request carrying optional call data.
+ * @returns The same transaction with the suffix appended to `data`.
+ */
+export function withBuilderCode<T extends { data?: `0x${string}` }>(tx: T): T {
+  const suffix = process.env.NEXT_PUBLIC_BUILDER_CODE;
+  if (!suffix) return tx;
+  const hex = suffix.startsWith("0x") ? suffix.slice(2) : suffix;
+  return { ...tx, data: `${tx.data ?? "0x"}${hex}` };
+}
