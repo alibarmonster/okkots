@@ -589,7 +589,8 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     /// @dev The named contributor must be the caller, so nobody can pull
     ///      another supporter's stake out as a grief. Works before or after
     ///      expiry while the pot stays PENDING; the zeroed record blocks a
-    ///      second refund.
+    ///      second refund. The address also leaves `pot.contributors` by
+    ///      swap-and-pop, so a refunded slot is free for a new contributor.
     /// @param potId Pot the caller contributed to.
     /// @param contributor Must equal `msg.sender`.
     function refundContribution(bytes32 potId, address contributor) external {
@@ -603,6 +604,17 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         c.amount = 0;
         c.refunded = true;
         pot.total -= refundAmount;
+
+        // prune the freed slot; the scan is bounded by MAX_POT_CONTRIBUTORS
+        address[] storage list = pot.contributors;
+        for (uint256 i; i < list.length; ++i) {
+            if (list[i] == contributor) {
+                list[i] = list[list.length - 1];
+                list.pop();
+                break;
+            }
+        }
+
         SafeERC20.safeTransfer(IERC20(pot.token), contributor, refundAmount);
     }
 
