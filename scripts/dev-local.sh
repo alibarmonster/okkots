@@ -59,11 +59,30 @@ if ! (
   exit 1
 fi
 
-REPORT="$ROOT/docs/notes/sepolia-deploy.md"
-addr() { grep -i "$1" "$REPORT" | grep -oE '0x[0-9a-fA-F]{40}' | head -1; }
+REPORT="$ROOT/contracts/docs/notes/sepolia-deploy.md"
+# The broadcast artifact is the authoritative source: it always exists after --broadcast and
+# carries the deployed addresses, whatever the report writer did.
+BROADCAST="$ROOT/contracts/broadcast/DeployMocks.s.sol/84532/run-latest.json"
+from_broadcast() {
+  [ -f "$BROADCAST" ] || return 0
+  python3 - "$BROADCAST" "$1" <<'PY' 2>/dev/null || true
+import json, sys
+data = json.load(open(sys.argv[1]))
+for tx in data.get("transactions", []):
+    if tx.get("contractName") == sys.argv[2]:
+        print(tx.get("contractAddress", ""))
+        break
+PY
+}
+addr() {
+  local found
+  found=$(from_broadcast "$1")
+  if [ -n "$found" ]; then echo "$found"; return; fi
+  [ -f "$REPORT" ] && grep -i "$1" "$REPORT" | grep -oE '0x[0-9a-fA-F]{40}' | head -1
+}
 ESCROW=$(addr StonkGiftEscrow)
 TOKEN=$(addr MockB20)
-[ -n "$ESCROW" ] && [ -n "$TOKEN" ] || { echo "could not read addresses from $REPORT"; exit 1; }
+[ -n "$ESCROW" ] && [ -n "$TOKEN" ] || { echo "could not read deployed addresses (checked $BROADCAST and $REPORT)"; exit 1; }
 
 echo "→ escrow  $ESCROW"
 echo "→ token   $TOKEN"

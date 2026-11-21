@@ -40,7 +40,7 @@ contract DeployMocks is Script {
         escrow.setTrustedSigner(signer);
         vm.stopBroadcast();
 
-        string memory notesDir = string.concat(vm.projectRoot(), "/../docs/notes");
+        string memory notesDir = string.concat(vm.projectRoot(), "/docs/notes");
         vm.createDir(notesDir, true);
         vm.writeFile(
             string.concat(notesDir, "/sepolia-deploy.md"),
