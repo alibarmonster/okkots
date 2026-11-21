@@ -26,7 +26,10 @@ contract DeployMocks is Script {
 
         address signer = vm.addr(vm.envUint("SIGNER_PK"));
 
-        vm.startBroadcast();
+        // Deployer comes from DEPLOYER_PK so a local anvil run and a real broadcast
+        // use the same path, with no CLI flags to forget.
+        uint256 deployerKey = vm.envUint("DEPLOYER_PK");
+        vm.startBroadcast(deployerKey);
         MockB20 token = new MockB20("StonkGift Mock AAPL", "AAPLt", 18);
         MockAggregator feed = new MockAggregator(int256(100e8), 8);
         StonkGiftEscrow escrow = new StonkGiftEscrow();
