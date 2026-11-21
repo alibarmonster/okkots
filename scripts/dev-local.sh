@@ -23,6 +23,18 @@ need anvil "curl -L https://foundry.paradigm.xyz | bash && foundryup"
 need forge "curl -L https://foundry.paradigm.xyz | bash && foundryup"
 need bun "curl -fsSL https://bun.sh/install | bash"
 
+# A clone without --recurse-submodules leaves lib/ empty and every compile fails.
+if [ ! -f "$ROOT/contracts/lib/forge-std/src/Test.sol" ]; then
+  echo "→ fetching submodules"
+  git -C "$ROOT" submodule update --init --recursive
+fi
+
+FORGE_VERSION=$(forge --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || echo 0)
+if [ "${FORGE_VERSION%%.*}" -lt 1 ] 2>/dev/null; then
+  echo "forge $FORGE_VERSION is too old for this project — run: foundryup"
+  exit 1
+fi
+
 chain_id() {
   curl -s -m 3 -X POST -H 'content-type: application/json' \
     --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' "$RPC" 2>/dev/null \
@@ -36,12 +48,16 @@ if [ "$(chain_id || true)" != "0x14a34" ]; then
 fi
 
 echo "→ deploying mocks and escrow"
-(
+DEPLOY_LOG="${TMPDIR:-/tmp}/okkots-deploy.log"
+if ! (
   cd "$ROOT/contracts"
   DEPLOYER_PK=$ANVIL_KEY SIGNER_PK=$SIGNER_KEY \
-    forge script script/DeployMocks.s.sol --rpc-url "$RPC" --broadcast >/tmp/okkots-deploy.log 2>&1 \
-    || { echo "deploy failed — see /tmp/okkots-deploy.log"; exit 1; }
-)
+    forge script script/DeployMocks.s.sol --rpc-url "$RPC" --broadcast >"$DEPLOY_LOG" 2>&1
+); then
+  echo "deploy failed — last lines of $DEPLOY_LOG:"
+  tail -25 "$DEPLOY_LOG"
+  exit 1
+fi
 
 REPORT="$ROOT/docs/notes/sepolia-deploy.md"
 addr() { grep -i "$1" "$REPORT" | grep -oE '0x[0-9a-fA-F]{40}' | head -1; }
