@@ -15,13 +15,13 @@ reads the same portfolio data.
 
 ## Scripts
 
-- `npm run dev` — dev server on http://localhost:3000
-- `npm run build` — production build. On the 2 GB VM run
-  `NODE_OPTIONS=--max-old-space-size=1536 npm run build`
+- `bun run dev` — dev server on http://localhost:3000
+- `bun run build` — production build. On the 2 GB VM run
+  `NODE_OPTIONS=--max-old-space-size=1536 bun run build`
 - `npm start` — serve the production build
-- `npm test` — vitest, one run
-- `npm run lint` — ESLint via `next lint`
-- `npm run smoke` — end-to-end run against a fresh anvil: deploys the mock
+- `bun test` — vitest, one run
+- `bun run lint` — ESLint via `next lint`
+- `bun run smoke` — end-to-end run against a fresh anvil: deploys the mock
   stack, gifts, signs a voucher, claims, and checks the overlay data path.
   Boots its own anvil on port 8545; exits non-zero on any failure.
 
@@ -55,5 +55,5 @@ instead of silently pretending.
   lands with the AA-wallet phase.
 - **No indexer endpoints.** The overlay and dashboard say the indexer is
   missing instead of rendering zeros. The end-to-end path is still checkable
-  via `npm run smoke`, which replays escrow logs through the indexer's own
+  via `bun run smoke`, which replays escrow logs through the indexer's own
   handlers in memory.

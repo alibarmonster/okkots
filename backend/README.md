@@ -17,15 +17,15 @@ scripts/verify-totals.ts  chain-vs-indexer verification (see below)
 
 ## Run locally
 
-Prerequisites: Node >= 22.15 and npm (no pnpm/bun on this host), an Envio API
+Prerequisites: Bun >= 1.4 (`export PATH="$HOME/.bun/bin:$PATH"`), an Envio API
 token, Docker for `envio dev`, and Foundry (`~/.foundry/bin`) on PATH for the
 verification script.
 
-1. `npm install`
-2. `npm run codegen` — regenerate types after any `config.yaml` or
+1. `bun install`
+2. `bun run codegen` — regenerate types after any `config.yaml` or
    `schema.graphql` change
 3. Copy `.env.example` to `.env` and set `ENVIO_API_TOKEN`
-4. `npm run dev` — local pipeline + GraphQL playground at
+4. `bun run dev` — local pipeline + GraphQL playground at
    http://localhost:8080
 
 The indexer host is a 2 GB VM: never leave `envio dev` or its Postgres
@@ -66,12 +66,12 @@ The `ENVIO_PG_*` defaults address the Docker-managed Postgres that
 ## Commands
 
 ```
-npm install       install dependencies
-npm run codegen   regenerate types from config.yaml and schema.graphql
-npm run dev       local pipeline + GraphQL playground (needs Docker)
-npm run verify    compare indexer totals with direct chain reads
-npm test          handler + schema unit tests
-npm run lint      tsc --noEmit over the project
+bun install       install dependencies
+bun run codegen   regenerate types from config.yaml and schema.graphql
+bun run dev       local pipeline + GraphQL playground (needs Docker)
+bun run verify    compare indexer totals with direct chain reads
+bun test          handler + schema unit tests
+bun run lint      tsc --noEmit over the project
 ```
 
 ## Verification
@@ -79,7 +79,7 @@ npm run lint      tsc --noEmit over the project
 One command, non-interactive, finishes under 5 minutes:
 
 ```
-npm run verify
+bun run verify
 ```
 
 `scripts/verify-totals.ts` boots a local anvil (chain id 84532, matching the
