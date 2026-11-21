@@ -102,6 +102,32 @@ echo "mint test stock to your address:"
 echo "  cast send $TOKEN \"mint(address,uint256)\" <YOUR_ADDRESS> 100000000000000000000 \\"
 echo "    --rpc-url $RPC --private-key $ANVIL_KEY"
 echo
+
+port_busy() {
+  if command -v lsof >/dev/null 2>&1; then
+    [ -n "$(lsof -nP -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | tail -n +2)" ]
+  else
+    ss -lptn 2>/dev/null | grep -q ":$1 "
+  fi
+}
+
+if [ "${KILL_PORT:-0}" = "1" ] && port_busy "$PORT"; then
+  echo "→ freeing port $PORT"
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -tiTCP:"$PORT" -sTCP:LISTEN | xargs -r kill
+  else
+    ss -lptn 2>/dev/null | grep ":$PORT " | grep -oE 'pid=[0-9]+' | cut -d= -f2 | xargs -r kill
+  fi
+  sleep 1
+fi
+
+START_PORT=$PORT
+while port_busy "$PORT"; do
+  echo "port $PORT is busy (a previous dev server?) — trying $((PORT + 1))"
+  PORT=$((PORT + 1))
+  [ $((PORT - START_PORT)) -ge 10 ] && { echo "no free port near $START_PORT"; exit 1; }
+done
+
 echo "→ starting next on http://localhost:$PORT"
 cd "$ROOT/frontend"
 if [ ! -d node_modules ]; then
