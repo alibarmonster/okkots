@@ -37,8 +37,10 @@ contract DeployMocks is Script {
         escrow.setTrustedSigner(signer);
         vm.stopBroadcast();
 
+        string memory notesDir = string.concat(vm.projectRoot(), "/../docs/notes");
+        vm.createDir(notesDir, true);
         vm.writeFile(
-            "docs/notes/sepolia-deploy.md",
+            string.concat(notesDir, "/sepolia-deploy.md"),
             string.concat(
                 "# Base Sepolia mock deployment\n\n",
                 "Written by `script/DeployMocks.s.sol` on chain 84532. The\n",

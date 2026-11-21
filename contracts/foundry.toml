@@ -7,7 +7,7 @@ libs = ["lib"]
 via_ir = true
 optimizer = true
 # DeployMocks writes the address sheet for the recorded demo
-fs_permissions = [{ access = "write", path = "./docs/notes" }]
+fs_permissions = [{ access = "read-write", path = "../docs/notes" }]
 
 [fuzz]
 runs = 5000
