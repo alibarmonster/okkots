@@ -49,7 +49,45 @@ import { eip712Domain, handleHash, signVoucher } from "../lib/voucher";
 /** Run via `npm run smoke` from `web/`; nothing else pins the cwd. */
 const WEB_ROOT = process.cwd();
 const REPO_ROOT = path.resolve(WEB_ROOT, "..");
+/** The Foundry project lives in contracts/ after the repo split. */
+const CONTRACTS = path.join(REPO_ROOT, "contracts");
 const RPC_PORT = 8545;
+
+/** Deterministic anvil dev keys: identical on every fresh node, reused when a node is already up. */
+const ANVIL_KEYS = [
+  "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
+  "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
+  "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
+  "0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6",
+  "0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a",
+  "0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba",
+];
+
+/** True when a chain answers on the smoke port and has no history yet. */
+async function rpcAlreadyUp(): Promise<boolean> {
+  try {
+    const probe = async (method: string) => {
+      const res = await fetch(RPC_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [] }),
+        signal: AbortSignal.timeout(1500),
+      });
+      if (!res.ok) return undefined;
+      const body = (await res.json()) as { result?: string };
+      return body.result;
+    };
+    const block = await probe("eth_blockNumber");
+    if (block === undefined) return false;
+    // Reusing a chain with history replays other runs' events against a fresh deploy.
+    if (BigInt(block) !== 0n) {
+      throw new Error(`anvil on ${RPC_URL} already has ${BigInt(block)} blocks — stop it first: the smoke run needs a fresh chain`);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 const RPC_URL = `http://127.0.0.1:${RPC_PORT}`;
 /** Base Sepolia id; DeployMocks refuses to deploy anywhere else. */
 const CHAIN_ID = 84532;
@@ -79,10 +117,10 @@ function foundryBin(name: string): string {
   return existsSync(local) ? local : name;
 }
 
-/** Run a forge subcommand in the repo root, inheriting stdio. */
+/** Run a forge subcommand inside the contracts project, inheriting stdio. */
 function forge(args: string[], env: Record<string, string | undefined> = {}): void {
   const result = spawnSync(foundryBin("forge"), args, {
-    cwd: REPO_ROOT,
+    cwd: CONTRACTS,
     stdio: "inherit",
     env: { ...process.env, ...env },
     timeout: 180_000,
@@ -95,7 +133,7 @@ function forge(args: string[], env: Record<string, string | undefined> = {}): vo
 /** Contract ABI straight from forge's artifacts; no hand-rolled copies. */
 function loadAbi(contract: string): Abi {
   const out = spawnSync(foundryBin("forge"), ["inspect", contract, "abi", "--json"], {
-    cwd: REPO_ROOT,
+    cwd: CONTRACTS,
     encoding: "utf8",
     timeout: 120_000,
   });
@@ -158,13 +196,13 @@ async function waitForRpc(): Promise<void> {
  *  broadcast, in the fixed DeployMocks order: token, feed, escrow, nft. */
 function deployStack(deployerKey: string, signerKey: string): { token: Address; feed: Address; escrow: Address } {
   // DeployMocks' vm.writeFile target; keep the directory ahead of it.
-  mkdirSync(path.join(REPO_ROOT, "docs", "notes"), { recursive: true });
+  mkdirSync(path.join(CONTRACTS, "docs", "notes"), { recursive: true });
   forge(
-    ["script", "script/DeployMocks.s.sol", "--rpc-url", RPC_URL, "--broadcast", "--private-key", deployerKey],
-    { SIGNER_PK: signerKey },
+    ["script", "script/DeployMocks.s.sol", "--rpc-url", RPC_URL, "--broadcast"],
+    { SIGNER_PK: signerKey, DEPLOYER_PK: deployerKey },
   );
 
-  const runPath = path.join(REPO_ROOT, "broadcast", "DeployMocks.s.sol", String(CHAIN_ID), "run-latest.json");
+  const runPath = path.join(CONTRACTS, "broadcast", "DeployMocks.s.sol", String(CHAIN_ID), "run-latest.json");
   const run = JSON.parse(readFileSync(runPath, "utf8")) as {
     transactions: Array<{ transactionType: string; contractAddress?: string }>;
   };
@@ -184,23 +222,32 @@ function makeContext() {
   const gifts = new Map<string, Entity>();
   const portfolios = new Map<string, Entity>();
   const reputations = new Map<string, Entity>();
+  const approvedTokens = new Map<string, Entity>();
+  const pots = new Map<string, Entity>();
+  const contributions = new Map<string, Entity>();
 
-  const ops = (store: Map<string, Entity>) => ({
-    get: async (id: string) => store.get(id),
+  // Event params arrive checksummed while broadcast addresses are lowercase; key every store
+  // by the lowercase id so lookups never depend on casing.
+  const key = (id: string) => id.toLowerCase();
+  const ops = (store: Map<string, Entity>, label = "entity") => ({
+    get: async (id: string) => store.get(key(id)),
     getOrThrow: async (id: string) => {
-      const entity = store.get(id);
-      if (entity === undefined) throw new Error(`no entity with id ${id}`);
+      const entity = store.get(key(id));
+      if (entity === undefined) throw new Error(`no ${label} with id ${id}`);
       return entity;
     },
     set: (entity: Entity) => {
-      store.set(entity.id, entity);
+      store.set(key(entity.id), { ...entity, id: key(entity.id) });
     },
   });
 
   const context = {
-    GiftEntity: ops(gifts),
-    StreamerPortfolio: ops(portfolios),
-    GifterReputation: ops(reputations),
+    GiftEntity: ops(gifts, "gift"),
+    StreamerPortfolio: ops(portfolios, "portfolio"),
+    GifterReputation: ops(reputations, "reputation"),
+    ApprovedTokenEntity: ops(approvedTokens, "approvedToken"),
+    PotEntity: ops(pots, "pot"),
+    ContributionEntity: ops(contributions, "contribution"),
   } as unknown as Record<string, unknown>;
 
   return { context, gifts, portfolios, reputations };
@@ -216,7 +263,7 @@ type Replay = (input: {
 // indexer package whose `envio` types do not resolve from web, so the
 // import stays out of the type checker and tsx loads the production
 // source directly at run time.
-const HANDLERS = "../../indexer/src/handlers/Gifts";
+const HANDLERS = "../../backend/src/handlers/Gifts";
 
 /** Shortened hex, e.g. `0xaaa…0bbb`, for step prints. */
 function short(hex: string): string {
@@ -224,15 +271,19 @@ function short(hex: string): string {
 }
 
 async function main(): Promise<number> {
-  if (path.basename(WEB_ROOT) !== "web") {
-    throw new Error(`run from the web package via "npm run smoke", not ${WEB_ROOT}`);
+  const pkgName = JSON.parse(readFileSync(path.join(WEB_ROOT, "package.json"), "utf8")).name;
+  if (pkgName !== "stonkgift-web") {
+    throw new Error(`run from the web package via "bun run smoke", not ${WEB_ROOT}`);
   }
   const started = Date.now();
 
   console.log(`smoke 1/7 compiling and booting fresh anvil (chain ${CHAIN_ID})`);
   forge(["build", "--quiet"]);
   const escrowAbi = loadAbi("StonkGiftEscrow");
-  const anvil = startAnvil();
+  const reuse = await rpcAlreadyUp();
+  const anvil = reuse
+    ? { keys: ANVIL_KEYS, stop: async () => {} }
+    : startAnvil();
   try {
     await waitForRpc();
     if (anvil.keys.length < 6) throw new Error(`parsed only ${anvil.keys.length} anvil keys`);
@@ -384,6 +435,12 @@ async function main(): Promise<number> {
       onGiftClaimed: Replay;
     };
     const store = makeContext();
+    // The production indexer learns token decimals from ApprovedTokenSet; replaying only gift
+    // logs would leave that row missing, so seed it the way the registry handler would.
+    (store.context.ApprovedTokenEntity as { set: (e: { id: string; decimals: number }) => void }).set({
+      id: token,
+      decimals: 18,
+    });
     for (const log of events) {
       const input = {
         event: { eventName: log.eventName!, contractName: "StonkGiftEscrow", chainId: CHAIN_ID, params: log.args },
@@ -409,7 +466,7 @@ async function main(): Promise<number> {
     }
     if (portfolio.totalGifts !== 1) throw new Error("overlay data: totalGifts not one");
 
-    const reputation = store.reputations.get(gifter.address);
+    const reputation = store.reputations.get(gifter.address.toLowerCase());
     if (!reputation || reputation.giftsCount !== 1) throw new Error("overlay data: top-gifter count not one");
 
     console.log(
