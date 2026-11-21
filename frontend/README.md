@@ -19,7 +19,7 @@ reads the same portfolio data.
 - `bun run build` — production build. On the 2 GB VM run
   `NODE_OPTIONS=--max-old-space-size=1536 bun run build`
 - `npm start` — serve the production build
-- `bun test` — vitest, one run
+- `bun run test` — vitest, one run (plain `bun test` uses Bun's own runner and will fail: the suites are written for vitest)
 - `bun run lint` — ESLint via `next lint`
 - `bun run smoke` — end-to-end run against a fresh anvil: deploys the mock
   stack, gifts, signs a voucher, claims, and checks the overlay data path.

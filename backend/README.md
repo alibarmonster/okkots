@@ -71,7 +71,7 @@ bun install       install dependencies
 bun run codegen   regenerate types from config.yaml and schema.graphql
 bun run dev       local pipeline + GraphQL playground (needs Docker)
 bun run verify    compare indexer totals with direct chain reads
-bun test          handler + schema unit tests
+bun run test      handler + schema unit tests
 bun run lint      tsc --noEmit over the project
 ```
 
