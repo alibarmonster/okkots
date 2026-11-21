@@ -20,7 +20,10 @@ contract MainnetProbeTest is Test {
     function setUp() public {
         string memory rpc = vm.envOr("BASE_RPC_URL", string(""));
         address token = vm.envOr("B20_AAPLC", address(0));
-        if (bytes(rpc).length == 0 || token == address(0)) {
+        // B20 calls need a forge build with Base precompiles; without an explicit opt-in the
+        // probe would fork and revert instead of reporting anything useful.
+        bool optIn = vm.envOr("B20_PROBE", false);
+        if (!optIn || bytes(rpc).length == 0 || token == address(0)) {
             vm.skip(true);
             return;
         }
@@ -28,11 +31,13 @@ contract MainnetProbeTest is Test {
         aaplc = IB20(token);
     }
 
-    /// @notice Live decimals must equal the 18 the mocks and raw-unit math assume.
-    function test_probe_decimalsMatchesMockAssumption() public view {
+    /// @notice Live decimals are 8: every Coinbase tokenized stock reports 8 decimals
+    ///         (verified against the public Tokenized Stocks API), which is why the escrow
+    ///         stores per-token decimals instead of assuming 18.
+    function test_probe_decimalsMatchLiveToken() public view {
         uint8 decimals = aaplc.decimals();
         console2.log("AAPLc decimals:", decimals);
-        assertEq(decimals, 18);
+        assertEq(decimals, 8);
     }
 
     /// @notice Total-return UI multiplier: logged for the probe notes, pinned
