@@ -104,5 +104,18 @@ echo "    --rpc-url $RPC --private-key $ANVIL_KEY"
 echo
 echo "→ starting next on http://localhost:$PORT"
 cd "$ROOT/frontend"
-[ -d node_modules ] || bun install
+if [ ! -d node_modules ]; then
+  INSTALLER=${INSTALLER:-bun}
+  echo "→ installing frontend dependencies with $INSTALLER"
+  if [ "$INSTALLER" = "npm" ]; then
+    npm install
+  else
+    bun install || {
+      echo
+      echo "bun install failed (DNS/registry trouble is common on some networks)."
+      echo "retry with: INSTALLER=npm ./scripts/dev-local.sh"
+      exit 1
+    }
+  fi
+fi
 PORT=$PORT bun run dev
