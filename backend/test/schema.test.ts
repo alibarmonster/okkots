@@ -11,6 +11,7 @@ import { test } from "node:test";
 const types = readFileSync(new URL("../.envio/types.d.ts", import.meta.url), "utf8");
 
 const ENTITIES = [
+  "ApprovedTokenEntity",
   "GiftEntity",
   "StreamerPortfolio",
   "GifterReputation",
@@ -36,7 +37,7 @@ function enumsBlock(): string {
   return types.slice(start, end);
 }
 
-test("codegen produces entity types for all five entities", () => {
+test("codegen produces entity types for all six entities", () => {
   const entities = entitiesBlock();
   for (const name of ENTITIES) {
     assert.ok(entities.includes(`"${name}": {`), `entities block is missing "${name}"`);
@@ -47,7 +48,7 @@ test("codegen produces entity types for all five entities", () => {
   }
 });
 
-test("all five entities are per-chain", () => {
+test("all six entities are per-chain", () => {
   const line = types.slice(types.indexOf("perChainEntities:"), types.indexOf("enums: {"));
   for (const name of ENTITIES) {
     assert.ok(line.includes(`"${name}"`), `perChainEntities is missing "${name}"`);

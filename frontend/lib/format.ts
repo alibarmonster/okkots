@@ -24,15 +24,28 @@ export function formatUSD(v: number): string {
 }
 
 /**
- * Share count for `raw` display units under the token's UI multiplier.
- * `toUIAmount` is the token's `uiMultiplier / 1e18`, the per-unit factor its
- * `toUIAmount(raw)` contract call applies; storage amounts never use it.
- * @param raw Token amount in display units.
- * @param toUIAmount Per-unit UI multiplier, e.g. 1.02.
- * @returns Display-only share count.
+ * Share count string for a deposit under the token's UI multiplier,
+ * mirroring the receipt NFT's own rendering: whole part, point, fraction
+ * with insignificant trailing zeros trimmed. Never assumes 1e18 — the
+ * same economic value formats to the same string whether the token
+ * reports 8 or 18 decimals.
+ * @param raw Deposit in the token's raw units; the provenance of `toUI`,
+ *        carried so call sites pass the escrow's own (raw, toUIAmount(raw))
+ *        pair verbatim — the rendered number is `toUI` alone.
+ * @param toUI Share count at `decimals` scale: the token's
+ *        `toUIAmount(raw)` answer, or the receipt's 18-normalised
+ *        `sharesUI` with `decimals` 18.
+ * @param decimals Scale `toUI` is held at; a real B20 reports 8.
+ * @returns Share display string, e.g. (10e8, 10.2e8, 8) → "10.2".
  */
-export function formatShares(raw: number, toUIAmount: number): number {
-  return raw * toUIAmount;
+export function formatShares(raw: bigint, toUI: bigint, decimals: number): string {
+  void raw;
+  const scale = 10n ** BigInt(decimals);
+  const whole = toUI / scale;
+  const fraction = toUI % scale;
+  if (fraction === 0n) return whole.toString();
+  const frac = fraction.toString().padStart(decimals, "0").replace(/0+$/, "");
+  return `${whole}.${frac}`;
 }
 
 /**

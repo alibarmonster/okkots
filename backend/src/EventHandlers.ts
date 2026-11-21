@@ -1,6 +1,8 @@
 // StonkGiftEscrow event registrations. Gift bodies (Task 25) live in
-// src/handlers/Gifts.ts; pot bodies (Task 26) in src/handlers/Pots.ts.
+// src/handlers/Gifts.ts; pot bodies (Task 26) in src/handlers/Pots.ts;
+// the approved-token registry body (Task 38) in src/handlers/ApprovedTokens.ts.
 import { indexer } from "envio";
+import { onApprovedTokenSet } from "./handlers/ApprovedTokens";
 import { onGiftClaimed, onGiftCreated, onGiftRefunded } from "./handlers/Gifts";
 import {
   onPotClaimed,
@@ -8,6 +10,11 @@ import {
   onPotContributed,
   onPotCreated,
 } from "./handlers/Pots";
+
+indexer.onEvent(
+  { contract: "StonkGiftEscrow", event: "ApprovedTokenSet" },
+  onApprovedTokenSet,
+);
 
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "GiftCreated" },

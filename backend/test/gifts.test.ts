@@ -2,11 +2,20 @@
 // in-memory entity store and assert the portfolio aggregates move exactly
 // as the escrow's own state machine does. The fake payload omits
 // block/transaction (the handlers never read them) and is cast into the
-// codegen event types. Uses node:test via `npm test`.
+// codegen event types. The token's registry row (Task 38) is seeded by
+// replaying an ApprovedTokenSet with 18 decimals, matching these 18-dec
+// fixtures. Uses node:test via `npm test`.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { EvmOnEventContext, GiftEntity, GifterReputation, StreamerPortfolio } from "envio";
+import type {
+  ApprovedTokenEntity,
+  EvmOnEventContext,
+  GiftEntity,
+  GifterReputation,
+  StreamerPortfolio,
+} from "envio";
+import { onApprovedTokenSet, type ApprovedTokenSetEvent } from "../src/handlers/ApprovedTokens";
 import {
   onGiftClaimed,
   onGiftCreated,
@@ -31,6 +40,7 @@ const MESSAGE = "gg on the raid\nhere is something small\nfor the setup fund";
 
 /** In-memory stand-in for the envio handler context. */
 function fakeContext() {
+  const approvedTokens = new Map<string, ApprovedTokenEntity>();
   const gifts = new Map<string, GiftEntity>();
   const portfolios = new Map<string, StreamerPortfolio>();
   const reputations = new Map<string, GifterReputation>();
@@ -48,12 +58,26 @@ function fakeContext() {
   });
 
   const context = {
+    ApprovedTokenEntity: ops(approvedTokens),
     GiftEntity: ops(gifts),
     StreamerPortfolio: ops(portfolios),
     GifterReputation: ops(reputations),
   } as unknown as EvmOnEventContext;
 
   return { context, gifts, portfolios, reputations };
+}
+
+/** Registry row for TOKEN, seeded by replaying the escrow's own event. */
+async function seedRegistry(context: EvmOnEventContext, decimals: bigint) {
+  await onApprovedTokenSet({
+    event: {
+      eventName: "ApprovedTokenSet",
+      contractName: "StonkGiftEscrow",
+      chainId: 84532,
+      params: { token: TOKEN, enabled: true, feed: TOKEN, policyId: `0x${"0".repeat(64)}`, decimals },
+    } as unknown as ApprovedTokenSetEvent,
+    context,
+  });
 }
 
 function giftCreatedEvent(): GiftCreatedEvent {
@@ -100,6 +124,7 @@ function giftRefundedEvent(): GiftRefundedEvent {
 
 test("created then claimed: pending zero, claimed holds the raw amount", async () => {
   const f = fakeContext();
+  await seedRegistry(f.context, 18n);
   await onGiftCreated({ event: giftCreatedEvent(), context: f.context });
 
   const pending = f.portfolios.get(HANDLE_HASH);
@@ -140,6 +165,7 @@ test("created then claimed: pending zero, claimed holds the raw amount", async (
 
 test("created then refunded: pending and claimed zero, totalGifts kept", async () => {
   const f = fakeContext();
+  await seedRegistry(f.context, 18n);
   await onGiftCreated({ event: giftCreatedEvent(), context: f.context });
   await onGiftRefunded({ event: giftRefundedEvent(), context: f.context });
 

@@ -1,12 +1,15 @@
 # StonkGift indexer entity model (Task 24).
 #
-# Amount fields hold the chain's raw B20 units; the indexer never scales
-# raw amounts by the token's share multiplier. sharesUI is display-only:
-# the authoritative share value is frozen on-chain in the claim receipt,
-# so the web layer renders it from token state, never from this index.
-# costBasisUSD fields hold the contract's raw 8-decimal basis. Pots carry
-# handleHash only (pot events never include platform/handle strings), so
-# resolve display names through StreamerPortfolio.
+# Amount fields hold the chain's raw B20 units at the token's own
+# decimals, carried per row as tokenDecimals (sourced from the escrow's
+# ApprovedTokenSet event, which re-emits IB20(token).decimals()); the
+# indexer never scales raw amounts by the token's share multiplier or by
+# a fixed 1e18. sharesUI is display-only: the authoritative share value
+# is frozen on-chain in the claim receipt, so the web layer renders it
+# from token state, never from this index. costBasisUSD fields hold the
+# contract's raw 8-decimal basis. Pots carry handleHash only (pot events
+# never include platform/handle strings), so resolve display names
+# through StreamerPortfolio.
 
 # A gift's state machine, mirroring the escrow: PENDING from creation,
 # then exactly one of CLAIMED or REFUNDED, never both.
@@ -29,6 +32,7 @@ type GiftEntity {
   sender: String!
   recipient: String
   token: String!
+  tokenDecimals: Int!
   rawAmount: BigInt!
   sharesUI: BigInt
   costBasisUSD: BigInt!
@@ -64,6 +68,15 @@ type GifterReputation {
   giftsCount: Int!
 }
 
+# The escrow's approved-token registry, keyed by token address. The
+# ApprovedTokenSet event is the indexer's only source for a token's own
+# decimals — the escrow reads IB20(token).decimals() and re-emits it,
+# because deposit and pot events carry raw units without repeating it.
+type ApprovedTokenEntity {
+  id: ID!
+  decimals: Int!
+}
+
 # One pot, keyed by the emitted potId (rows are per-chain). total is the
 # live raw sum of unrefunded contributions; costBasisUSD is the
 # amount-weighted average over the contributions still in the pot.
@@ -71,6 +84,7 @@ type PotEntity {
   id: ID!
   status: PotStatus!
   token: String!
+  tokenDecimals: Int!
   handleHash: Bytes!
   milestoneHash: Bytes!
   expiry: BigInt!
@@ -84,6 +98,7 @@ type ContributionEntity {
   id: ID!
   potId: Bytes!
   contributor: String!
+  tokenDecimals: Int!
   amount: BigInt!
   costBasisUSD: BigInt!
   priceUpdatedAt: BigInt!

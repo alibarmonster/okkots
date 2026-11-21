@@ -6,11 +6,14 @@
 // and illegal replays (second claim, second refund, refund after claim)
 // are rejected exactly like the contract reverts. The fake payload omits
 // block/transaction (the handlers never read them) and is cast into the
-// codegen event types. Uses node:test via `npm test`.
+// codegen event types. The token's registry row (Task 38) is seeded by
+// replaying an ApprovedTokenSet with 18 decimals, matching these 18-dec
+// fixtures. Uses node:test via `npm test`.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { EvmOnEventContext, ContributionEntity, PotEntity } from "envio";
+import type { ApprovedTokenEntity, ContributionEntity, EvmOnEventContext, PotEntity } from "envio";
+import { onApprovedTokenSet, type ApprovedTokenSetEvent } from "../src/handlers/ApprovedTokens";
 import {
   onPotClaimed,
   onPotContributionRefunded,
@@ -52,6 +55,7 @@ const POT_BASIS = 16_000_000_000n;
 
 /** In-memory stand-in for the envio handler context. */
 function fakeContext() {
+  const approvedTokens = new Map<string, ApprovedTokenEntity>();
   const pots = new Map<string, PotEntity>();
   const contributions = new Map<string, ContributionEntity>();
 
@@ -68,11 +72,25 @@ function fakeContext() {
   });
 
   const context = {
+    ApprovedTokenEntity: ops(approvedTokens),
     PotEntity: ops(pots),
     ContributionEntity: ops(contributions),
   } as unknown as EvmOnEventContext;
 
   return { context, pots, contributions };
+}
+
+/** Registry row for TOKEN, seeded by replaying the escrow's own event. */
+async function seedRegistry(context: EvmOnEventContext, decimals: bigint) {
+  await onApprovedTokenSet({
+    event: {
+      eventName: "ApprovedTokenSet",
+      contractName: "StonkGiftEscrow",
+      chainId: 84532,
+      params: { token: TOKEN, enabled: true, feed: TOKEN, policyId: `0x${"0".repeat(64)}`, decimals },
+    } as unknown as ApprovedTokenSetEvent,
+    context,
+  });
 }
 
 function potCreatedEvent(): PotCreatedEvent {
@@ -120,6 +138,7 @@ function potRefundedEvent(contributor: string, amount: bigint): PotContributionR
 
 test("three contributors sum exactly, then the claim settles the payout", async () => {
   const f = fakeContext();
+  await seedRegistry(f.context, 18n);
   await onPotCreated({ event: potCreatedEvent(), context: f.context });
 
   const fresh = f.pots.get(POT_ID);
@@ -174,6 +193,7 @@ test("three contributors sum exactly, then the claim settles the payout", async 
 
 test("refund then claim: payout holds only the stakes still in the pot", async () => {
   const f = fakeContext();
+  await seedRegistry(f.context, 18n);
   await onPotCreated({ event: potCreatedEvent(), context: f.context });
   await onPotContributed({ event: potContributedEvent(ALICE, ALICE_AMOUNT, ALICE_BASIS_1, ALICE_AMOUNT), context: f.context });
   await onPotContributed({ event: potContributedEvent(BOB, 3_000_000n, 12_000_000_000n, 4_000_000n), context: f.context });

@@ -2,7 +2,9 @@
 // Gift form per Task 31: token, amount, message, theme and unlock spec;
 // live feed price with a staleness badge, a cost-basis preview in display
 // units, and the deposit submitted through the injected wallet with the
-// Builder Code suffix on the call data.
+// Builder Code suffix on the call data. Task 38: the amount parses at
+// the token's own decimals — read from the escrow registry with the feed
+// price — never a fixed 18.
 import { useState } from "react";
 import { keccak256, parseUnits, stringToBytes } from "viem";
 
@@ -57,6 +59,7 @@ export default function GiftForm({ platform, handle }: GiftFormProps) {
   const [unlockAt, setUnlockAt] = useState(() => localInputValue(Date.now()));
   const [milestoneSpec, setMilestoneSpec] = useState("");
   const [feed, setFeed] = useState<FeedPrice | null>(null);
+  const [feedToken, setFeedToken] = useState<Address | "">("");
   const [error, setError] = useState<string>();
   const [txHash, setTxHash] = useState<`0x${string}`>();
 
@@ -66,10 +69,13 @@ export default function GiftForm({ platform, handle }: GiftFormProps) {
 
   async function loadPrice() {
     setError(undefined);
+    const trimmed = token.trim() as Address;
     try {
-      setFeed(await readFeedPrice(token.trim() as Address));
+      setFeed(await readFeedPrice(trimmed));
+      setFeedToken(trimmed);
     } catch (e) {
       setFeed(null);
+      setFeedToken("");
       setError(e instanceof Error ? e.message : String(e));
     }
   }
@@ -77,24 +83,29 @@ export default function GiftForm({ platform, handle }: GiftFormProps) {
   async function submit() {
     setTxHash(undefined);
     setError(undefined);
-    if (!token.trim()) return setError("token address is required");
-    let raw: bigint;
-    try {
-      raw = parseUnits(amount.trim(), 18);
-    } catch {
-      return setError("amount is required");
-    }
-    if (raw <= 0n) return setError("amount is required");
+    const trimmed = token.trim() as Address;
+    if (!trimmed) return setError("token address is required");
+    if (!amount.trim()) return setError("amount is required");
     if (byteLength(message) > 280) return setError("message exceeds 280 bytes");
     if (!window.ethereum) return setError("no injected wallet found");
     try {
+      // the loaded feed answers for the typed token; anything else is
+      // read fresh so the amount parses at the token's own decimals
+      const info = feed && feedToken === trimmed ? feed : await readFeedPrice(trimmed);
+      let raw: bigint;
+      try {
+        raw = parseUnits(amount.trim(), info.decimals);
+      } catch {
+        return setError("amount is required");
+      }
+      if (raw <= 0n) return setError("amount is required");
       const accounts = (await window.ethereum.request({ method: "eth_requestAccounts" })) as string[];
       const from = accounts[0] as Address;
       const unlock = unlockType === UnlockType.TIME
         ? BigInt(Math.floor(new Date(unlockAt).getTime() / 1000))
         : BigInt(Math.floor(Date.now() / 1000));
       const data = encodeDepositGift({
-        token: token.trim() as Address,
+        token: trimmed,
         amount: raw,
         platform,
         handle,

@@ -9,7 +9,7 @@ import type { ClaimAuth, MilestoneClaimAuth } from "./voucher";
 
 const escrowAbi = parseAbi([
   "function gifts(bytes32 giftId) view returns ((address sender, address token, uint256 amount, uint256 costBasisUSD, uint64 priceUpdatedAt, uint64 unlockTimestamp, uint64 expiryTimestamp, uint8 unlockType, uint8 status, bytes32 milestoneHash, bytes32 handleHash, string platform, string handle, string cardTheme, string message))",
-  "function approvedToken(address token) view returns ((bool enabled, address feed, bytes32 policyId))",
+  "function approvedToken(address token) view returns ((bool enabled, uint64 feedDecimals, address feed, bytes32 policyId, uint8 decimals))",
 ]);
 
 const feedAbi = parseAbi([
@@ -65,6 +65,8 @@ export interface FeedPrice {
   price: number;
   /** Round timestamp, seconds since epoch. */
   updatedAt: number;
+  /** Token's own decimals from the escrow registry; raw amounts scale by 10^decimals, never a fixed 1e18. */
+  decimals: number;
 }
 
 const ZERO_ADDRESS: Address = "0x0000000000000000000000000000000000000000";
@@ -192,7 +194,8 @@ export async function readGift(giftId: `0x${string}`, client: Client = getPublic
 }
 
 /**
- * Reads the latest price for an approved token from its chainlink-style feed.
+ * Reads the latest price for an approved token from its chainlink-style
+ * feed, plus the token's own decimals from the escrow registry.
  * @param token Approved B20 token address.
  * @param client Optional viem client override.
  * @throws Error when the token is not registered on the escrow or its feed
@@ -204,7 +207,7 @@ export async function readFeedPrice(token: Address, client: Client = getPublicCl
     abi: escrowAbi,
     functionName: "approvedToken",
     args: [token],
-  })) as unknown as { enabled: boolean; feed: Address };
+  })) as unknown as { enabled: boolean; feed: Address; decimals: bigint };
   if (!approved.enabled || approved.feed === ZERO_ADDRESS) {
     throw new Error(`token ${token} is not approved on the escrow`);
   }
@@ -215,7 +218,7 @@ export async function readFeedPrice(token: Address, client: Client = getPublicCl
   })) as unknown as [bigint, bigint, bigint, bigint, bigint];
   const [, answer, , updatedAt] = round;
   if (answer <= 0n) throw new Error(`feed for ${token} returned a non-positive answer`);
-  return { price: Number(answer) / 1e8, updatedAt: Number(updatedAt) };
+  return { price: Number(answer) / 1e8, updatedAt: Number(updatedAt), decimals: Number(approved.decimals) };
 }
 
 interface RawPortfolio {

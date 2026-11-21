@@ -8,7 +8,8 @@ aggregates up to date; nothing is computed at read time.
 
 ```
 config.yaml          chains (Base 8453, Base Sepolia 84532), contract, events
-schema.graphql       entity model: GiftEntity, StreamerPortfolio,
+schema.graphql       entity model: ApprovedTokenEntity,
+                     GiftEntity, StreamerPortfolio,
                      GifterReputation, PotEntity, ContributionEntity
 src/EventHandlers.ts event registrations
 src/handlers/        Gifts.ts and Pots.ts aggregates

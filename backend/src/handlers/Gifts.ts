@@ -4,7 +4,10 @@
 // sums without touching claimed. Amounts stay in the chain's raw B20
 // units and the raw 8-decimal USD basis: this module never scales by the
 // token's share multiplier (sharesUI is derived at read time in the web
-// layer). String params are stored verbatim, never assumed single-line.
+// layer). tokenDecimals comes from the ApprovedTokenSet registry row
+// (Task 38), so consumers format raw amounts at the token's own scale,
+// never a fixed 1e18. String params are stored verbatim, never assumed
+// single-line.
 
 import type { EvmOnEventHandler, Global } from "envio";
 
@@ -36,6 +39,7 @@ function emptyPortfolio(
 /** Upsert the gift row and fold the amount into the portfolio aggregates. */
 export const onGiftCreated: EvmOnEventHandler<GiftCreatedEvent> = async ({ event, context }) => {
   const p = event.params;
+  const approved = await context.ApprovedTokenEntity.getOrThrow(p.token);
 
   context.GiftEntity.set({
     id: p.giftId,
@@ -43,6 +47,7 @@ export const onGiftCreated: EvmOnEventHandler<GiftCreatedEvent> = async ({ event
     sender: p.sender,
     recipient: undefined,
     token: p.token,
+    tokenDecimals: approved.decimals,
     rawAmount: p.amount,
     sharesUI: undefined,
     costBasisUSD: p.costBasisUSD,

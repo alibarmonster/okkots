@@ -2,7 +2,9 @@
 // form boundary, the staleness label for feed prices ("last close" past an
 // hour), and the Builder Code suffix on the deposit call data. The wallet
 // is a stubbed injected provider; the feed price read is a stubbed
-// escrow-lib call so no chain is touched.
+// escrow-lib call so no chain is touched. Task 38: the submit path takes
+// the token's decimals from that same stub, so an 8-decimal amount is
+// parsed at 8, never 18.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -81,6 +83,7 @@ describe("GiftForm", () => {
 
   it("submits depositGift with the Builder Code suffix on the call data", async () => {
     process.env.NEXT_PUBLIC_BUILDER_CODE = "0xdeadbeef";
+    readFeedPrice.mockResolvedValue({ price: 100, updatedAt: Math.floor(Date.now() / 1000), decimals: 18 });
     render(<GiftForm platform="x" handle="streamer" />);
     fillForm();
     fireEvent.click(screen.getByRole("button", { name: "Send gift" }));
@@ -90,5 +93,18 @@ describe("GiftForm", () => {
     const tx = (send![0] as RequestArgs).params![0] as { data: string; to: string };
     expect(tx.data.endsWith("deadbeef")).toBe(true);
     expect(tx.to.toLowerCase()).toBe(ESCROW);
+  });
+
+  it("parses an 8-decimal token's amount at its own decimals", async () => {
+    readFeedPrice.mockResolvedValue({ price: 100, updatedAt: Math.floor(Date.now() / 1000), decimals: 8 });
+    render(<GiftForm platform="x" handle="streamer" />);
+    fillForm();
+    fireEvent.click(screen.getByRole("button", { name: "Send gift" }));
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    const send = request.mock.calls.find(([args]) => args.method === "eth_sendTransaction");
+    expect(send).toBeDefined();
+    const tx = (send![0] as RequestArgs).params![0] as { data: string };
+    // 10 at 8 decimals is 1000000000 = 0x3b9aca00, not 10e18
+    expect(tx.data).toContain("000000000000000000000000000000003b9aca00");
   });
 });

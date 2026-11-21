@@ -4,7 +4,10 @@
 // the pot at the emitted payout, PotContributionRefunded zeroes the stake
 // and subtracts it from the pot. Amounts stay in the chain's raw B20 units
 // and the raw 8-decimal USD basis: this module never scales by the token's
-// share multiplier. Guards mirror the contract's own reverts (PotNotPending,
+// share multiplier. tokenDecimals comes from the ApprovedTokenSet registry
+// row at pot creation (Task 38) and rides every contribution, so consumers
+// format raw amounts at the token's own scale, never a fixed 1e18. Guards
+// mirror the contract's own reverts (PotNotPending,
 // NotContributor) so an illegal replay fails loudly instead of corrupting
 // aggregates.
 
@@ -30,11 +33,13 @@ function blendBasis(oldBasis: bigint, oldAmount: bigint, newBasis: bigint, added
 /** Seed the pot row; the contract emits a zero basis at creation. */
 export const onPotCreated: EvmOnEventHandler<PotCreatedEvent> = async ({ event, context }) => {
   const p = event.params;
+  const approved = await context.ApprovedTokenEntity.getOrThrow(p.token);
 
   context.PotEntity.set({
     id: p.potId,
     status: "PENDING",
     token: p.token,
+    tokenDecimals: approved.decimals,
     handleHash: p.handleHash,
     milestoneHash: p.milestoneHash,
     expiry: p.expiry,
@@ -59,6 +64,7 @@ export const onPotContributed: EvmOnEventHandler<PotContributedEvent> = async ({
     id,
     potId: p.potId,
     contributor: p.sender,
+    tokenDecimals: pot.tokenDecimals,
     amount: newAmount,
     // mirrors the contract's blend: the old basis keeps the old stake's
     // weight, the new answer the added stake's; a refunded stake (old
