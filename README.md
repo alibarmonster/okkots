@@ -32,6 +32,37 @@ unsigned claims refuse with a 503, unsponsored claims show the "gas not
 sponsored" notice, and a missing indexer surfaces its own notice instead of
 zeros.
 
+## Run it locally
+
+Prerequisites: [Foundry](https://book.getfoundry.sh/getting-started/installation) (`forge`, `anvil`)
+and [Bun](https://bun.sh). No wallet, no RPC key, no account needed.
+
+```bash
+git clone --recurse-submodules git@github.com:alibarmonster/okkots.git
+cd okkots
+./scripts/dev-local.sh          # anvil on :8545, mocks + escrow deployed, app on :3005
+```
+
+The script deploys `MockB20` (`AAPLt`, 18 decimals), a $100.00 feed, the escrow and the receipt
+contract to a local chain with id 84532, writes `frontend/.env.local`, and starts the app. It prints
+the funded test account and the `cast` line that mints test stock to any address.
+
+Wallet setup for the local chain: RPC `http://127.0.0.1:8545`, chain id `84532`. The script prints a
+public anvil private key — test-only, never use it on a real network.
+
+Then open `http://localhost:3005/gift/twitch/<handle>` to gift, `/claim/<giftId>` to claim, and
+`/overlay/twitch/<handle>` as an OBS browser source. Gas sponsorship stays off until
+`CDP_PAYMASTER_URL` is set (the claim page says so), and the overlay reports a missing indexer instead
+of showing zeros.
+
+Verification:
+
+```bash
+cd contracts && forge test          # 93 passing, 2 opt-in skips
+cd backend  && bun run test         # indexer handlers and schema
+cd frontend && bun run test         # money formatting, voucher, overlay
+```
+
 ## Status
 
 Contracts, indexer and web implemented. Identity is a documented dev session;

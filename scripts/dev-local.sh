@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# One-command local stack for okkots: anvil, deployed mocks, frontend dev server.
+#
+#   ./scripts/dev-local.sh            # anvil 8545 + escrow deployed + next on 3005
+#   PORT=3000 ./scripts/dev-local.sh  # different port
+#
+# Test-only keys (public anvil accounts) are used for the local deployer and voucher signer.
+# Nothing here touches a real network: the chain id is Base Sepolia (84532) on localhost.
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+export PATH="$HOME/.foundry/bin:$HOME/.bun/bin:$PATH"
+RPC_HOST=${RPC_HOST:-127.0.0.1}
+RPC_PORT=${RPC_PORT:-8545}
+RPC="http://$RPC_HOST:$RPC_PORT"
+PORT=${PORT:-3005}
+CHAIN_ID=84532
+ANVIL_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+SIGNER_KEY=0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
+
+need() { command -v "$1" >/dev/null 2>&1 || { echo "missing $1 — install: $2"; exit 1; }; }
+need anvil "curl -L https://foundry.paradigm.xyz | bash && foundryup"
+need forge "curl -L https://foundry.paradigm.xyz | bash && foundryup"
+need bun "curl -fsSL https://bun.sh/install | bash"
+
+chain_id() {
+  curl -s -m 3 -X POST -H 'content-type: application/json' \
+    --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' "$RPC" 2>/dev/null \
+    | grep -o '"result":"[^"]*"' | cut -d'"' -f4
+}
+
+if [ "$(chain_id || true)" != "0x14a34" ]; then
+  echo "→ starting anvil on $RPC (chain $CHAIN_ID)"
+  anvil --chain-id "$CHAIN_ID" --host "$RPC_HOST" --port "$RPC_PORT" >/tmp/okkots-anvil.log 2>&1 &
+  for _ in $(seq 1 20); do [ "$(chain_id || true)" = "0x14a34" ] && break; sleep 0.5; done
+fi
+
+echo "→ deploying mocks and escrow"
+(
+  cd "$ROOT/contracts"
+  DEPLOYER_PK=$ANVIL_KEY SIGNER_PK=$SIGNER_KEY \
+    forge script script/DeployMocks.s.sol --rpc-url "$RPC" --broadcast >/tmp/okkots-deploy.log 2>&1 \
+    || { echo "deploy failed — see /tmp/okkots-deploy.log"; exit 1; }
+)
+
+REPORT="$ROOT/docs/notes/sepolia-deploy.md"
+addr() { grep -i "$1" "$REPORT" | grep -oE '0x[0-9a-fA-F]{40}' | head -1; }
+ESCROW=$(addr StonkGiftEscrow)
+TOKEN=$(addr MockB20)
+[ -n "$ESCROW" ] && [ -n "$TOKEN" ] || { echo "could not read addresses from $REPORT"; exit 1; }
+
+echo "→ escrow  $ESCROW"
+echo "→ token   $TOKEN"
+
+cat > "$ROOT/frontend/.env.local" <<EOF
+NEXT_PUBLIC_RPC_URL=$RPC
+NEXT_PUBLIC_CHAIN_ID=$CHAIN_ID
+NEXT_PUBLIC_ESCROW_ADDRESS=$ESCROW
+SIGNER_PK=$SIGNER_KEY
+EOF
+chmod 600 "$ROOT/frontend/.env.local"
+
+echo
+echo "add this network to your wallet:"
+echo "  RPC $RPC | chain $CHAIN_ID | key $ANVIL_KEY (funded test account)"
+echo "mint test stock to your address:"
+echo "  cast send $TOKEN \"mint(address,uint256)\" <YOUR_ADDRESS> 100000000000000000000 \\"
+echo "    --rpc-url $RPC --private-key $ANVIL_KEY"
+echo
+echo "→ starting next on http://localhost:$PORT"
+cd "$ROOT/frontend"
+[ -d node_modules ] || bun install
+PORT=$PORT bun run dev
