@@ -149,7 +149,8 @@ function startAnvil(): { proc: ChildProcessWithoutNullStreams; keys: string[]; s
   let inKeySection = false;
   let buffer = "";
   proc.stdout.on("data", (chunk: Buffer) => {
-    buffer += chunk.toString();
+    // anvil colourises its banner; strip escapes before matching key lines.
+    buffer += chunk.toString().replace(/\u001b\[[0-9;]*m/g, "");
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
     for (const line of lines) {
@@ -286,8 +287,11 @@ async function main(): Promise<number> {
     : startAnvil();
   try {
     await waitForRpc();
-    if (anvil.keys.length < 6) throw new Error(`parsed only ${anvil.keys.length} anvil keys`);
-    const account = (i: number) => privateKeyToAccount(anvil.keys[i] as `0x${string}`);
+    // anvil's default mnemonic fixes the keys, so a parser miss (another version, a coloured
+    // banner) is not fatal: fall back to the known set and keep the run deterministic.
+    const keys = anvil.keys.length >= 6 ? anvil.keys : ANVIL_KEYS;
+    if (keys.length < 6) throw new Error(`parsed only ${anvil.keys.length} anvil keys`);
+    const account = (i: number) => privateKeyToAccount(keys[i] as `0x${string}`);
     const owner = account(0); // deploys; token and escrow owner role
     const signer = account(1); // trustedSigner, via SIGNER_PK
     const gifter = account(2);
@@ -295,8 +299,8 @@ async function main(): Promise<number> {
     const relayer = account(4); // plain-transaction claim sender
 
     console.log("smoke 1/7 deploying mock stack (DeployMocks.s.sol)");
-    const signerPk = anvil.keys[1] as `0x${string}`;
-    const { token, feed, escrow } = deployStack(anvil.keys[0]!, signerPk);
+    const signerPk = keys[1] as `0x${string}`;
+    const { token, feed, escrow } = deployStack(keys[0]!, signerPk);
 
     const localChain = defineChain({
       id: CHAIN_ID,
