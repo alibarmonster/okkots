@@ -2,6 +2,7 @@
 pragma solidity 0.8.24;
 
 import {Test} from "forge-std/Test.sol";
+import {MockAggregator} from "../src/mocks/MockAggregator.sol";
 import {MockB20} from "../src/mocks/MockB20.sol";
 import {StonkGiftEscrow} from "../src/StonkGiftEscrow.sol";
 import {StonkGiftErrors} from "../src/StonkGiftErrors.sol";
@@ -14,12 +15,15 @@ import {StonkGiftNFT} from "../src/StonkGiftNFT.sol";
 contract ConfigTest is Test {
     StonkGiftEscrow internal escrow;
     MockB20 internal token;
-    address internal feed = makeAddr("feed");
+    MockAggregator internal feed;
     bytes32 internal policyId = bytes32("cfg-policy");
 
     function setUp() public {
         escrow = new StonkGiftEscrow();
         token = new MockB20("AAPLt", "AAPL", 18);
+        // approval reads the feed's own decimals, so a real aggregator must
+        // stand behind the registry entry
+        feed = new MockAggregator(100e8, 8);
     }
 
     function test_setNft_revertsOnForeignMinter() public {
@@ -35,15 +39,15 @@ contract ConfigTest is Test {
 
     function test_setApprovedToken_revertsOnUnknownPolicy() public {
         vm.expectRevert(abi.encodeWithSelector(StonkGiftErrors.PolicyMissing.selector, policyId));
-        escrow.setApprovedToken(address(token), true, feed, policyId);
+        escrow.setApprovedToken(address(token), true, address(feed), policyId);
     }
 
     function test_setApprovedToken_allowsZeroPolicy() public {
-        escrow.setApprovedToken(address(token), true, feed, bytes32(0));
+        escrow.setApprovedToken(address(token), true, address(feed), bytes32(0));
 
         StonkGiftEscrow.ApprovedToken memory stored = escrow.approvedToken(address(token));
         assertTrue(stored.enabled);
-        assertEq(stored.feed, feed);
+        assertEq(stored.feed, address(feed));
         assertEq(stored.policyId, bytes32(0));
     }
 }

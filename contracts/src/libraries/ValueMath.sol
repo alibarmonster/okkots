@@ -9,13 +9,15 @@ pragma solidity 0.8.24;
 ///         also keeps P&L honest across corporate actions.
 library ValueMath {
     /// @notice USD value of a raw B20 amount at a total-return feed price.
-    /// @dev Raw 18-decimal units times 8-decimal price, scaled back by 1e18,
-    ///      floored. The token multiplier must never be applied here.
-    /// @param rawAmount Raw B20 units, 18 decimals.
+    /// @dev Raw units at the token's own decimals times the 8-decimal feed
+    ///      price, scaled back by 10**tokenDecimals, floored. The token
+    ///      multiplier must never be applied here.
+    /// @param rawAmount Raw B20 units at `tokenDecimals` scale.
     /// @param feedPrice Total-return Chainlink answer, 8 decimals.
+    /// @param tokenDecimals Decimals the token reports; the registry accepts 1..18.
     /// @return 8-decimal USD value; reverts (Panic 0x11) on multiplication overflow.
-    function valueUSD(uint256 rawAmount, uint256 feedPrice) internal pure returns (uint256) {
-        return rawAmount * feedPrice / 1e18;
+    function valueUSD(uint256 rawAmount, uint256 feedPrice, uint8 tokenDecimals) internal pure returns (uint256) {
+        return rawAmount * feedPrice / 10 ** uint256(tokenDecimals);
     }
 
     /// @notice Basis-point change between two total-return feed answers.

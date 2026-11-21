@@ -20,7 +20,7 @@ contract MockB20 is ERC20, Ownable, IB20 {
 
     /// @param name_ ERC-20 name.
     /// @param symbol_ ERC-20 symbol.
-    /// @param decimals_ Token decimals; B20-style tokens use 18.
+    /// @param decimals_ Token decimals; real B20 tokenized stocks report 8.
     constructor(string memory name_, string memory symbol_, uint8 decimals_) ERC20(name_, symbol_) Ownable(msg.sender) {
         _tokenDecimals = decimals_;
     }

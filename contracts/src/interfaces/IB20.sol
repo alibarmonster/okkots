@@ -18,7 +18,7 @@ interface IB20 {
     /// @notice Moves `amount` raw units on allowance; same blocklist rule as `transfer`.
     function transferFrom(address from, address to, uint256 amount) external returns (bool);
 
-    /// @notice Token decimals (B20 uses 18).
+    /// @notice Token decimals; real B20 tokenized stocks report 8.
     function decimals() external view returns (uint8);
 
     /// @return wad 18-decimal multiplier that converts raw units to shares.

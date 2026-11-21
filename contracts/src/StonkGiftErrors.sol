@@ -78,7 +78,8 @@ interface StonkGiftErrors {
     /// @dev Feed does not report 8-decimal answers.
     error FeedDecimalsUnsupported(uint8 decimals);
 
-    /// @dev Token does not report 18-decimal raw units.
+    /// @dev Token reports zero decimals or more than 18; the receipt's
+    ///      18-decimal share format needs 1..18.
     error TokenDecimalsUnsupported(uint8 decimals);
 
     /// @dev Tokens received differ from the requested amount (fee-on-transfer).

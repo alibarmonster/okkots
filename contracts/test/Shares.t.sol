@@ -5,16 +5,15 @@ import {Test} from "forge-std/Test.sol";
 import {MockAggregator} from "../src/mocks/MockAggregator.sol";
 import {MockB20} from "../src/mocks/MockB20.sol";
 import {StonkGiftEscrow} from "../src/StonkGiftEscrow.sol";
-import {StonkGiftErrors} from "../src/StonkGiftErrors.sol";
 import {StonkGiftNFT} from "../src/StonkGiftNFT.sol";
 
 // reuses the SVG-exposing harness from the NFT suite
 import {StonkGiftNFTHarness} from "./StonkGiftNFT.t.sol";
 
 /// @notice Share snapshots at claim time: the escrow converts the raw payout
-///         through `IB20.toUIAmount` exactly once, the receipt stores only
-///         that pre-multiplied value, and the approved-token registry pins
-///         tokens to 18 decimals so raw and UI units can never diverge.
+///         through `IB20.toUIAmount` exactly once, rescales the result from
+///         the token's own decimals to the 18-decimal receipt format, and the
+///         receipt stores only that pre-multiplied value.
 contract SharesTest is Test {
     StonkGiftEscrow internal escrow;
     StonkGiftNFTHarness internal nft;
@@ -115,14 +114,5 @@ contract SharesTest is Test {
         uint256 tokenId = nft.mint(recipient, GIFT_ID, meta);
 
         assertTrue(_contains(nft.exposedSvg(tokenId), "10.2 shares"), "receipt echoes the stored shares, not a product");
-    }
-
-    function test_setApprovedToken_revertsOnNonEighteenDecimals() public {
-        MockB20 odd = new MockB20("ODDt", "ODD", 6);
-        vm.expectRevert(abi.encodeWithSelector(StonkGiftErrors.TokenDecimalsUnsupported.selector, 6));
-        escrow.setApprovedToken(address(odd), true, address(feed), bytes32(0));
-
-        // the rejected token never enters the registry
-        assertFalse(escrow.approvedToken(address(odd)).enabled);
     }
 }

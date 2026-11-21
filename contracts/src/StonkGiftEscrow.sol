@@ -24,11 +24,15 @@ import {StonkGiftNFT} from "./StonkGiftNFT.sol";
 ///         the registry, and every payout verifies its exact balance delta,
 ///         so a token that skims reverts instead of settling short.
 contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
-    /// @notice Feed and policy configuration for one B20 token.
+    /// @notice Feed and policy configuration for one B20 token, plus the
+    ///         token's own `decimals` and the feed's answer decimals that the
+    ///         receipt rendering and registry readers need.
     struct ApprovedToken {
         bool enabled;
+        uint64 feedDecimals;
         address feed;
         bytes32 policyId;
+        uint8 decimals;
     }
 
     /// @notice How a gift unlocks: a timestamp or a signed-off milestone.
@@ -179,7 +183,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     mapping(bytes32 => mapping(address => Contribution)) private _contributions;
     mapping(address => uint256) public potNonce;
 
-    event ApprovedTokenSet(address indexed token, bool enabled, address feed, bytes32 policyId);
+    event ApprovedTokenSet(address indexed token, bool enabled, address feed, bytes32 policyId, uint8 decimals);
     event TrustedSignerChanged(address indexed signer);
 
     event GiftCreated(
@@ -235,21 +239,26 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
 
     /// @notice Registers a B20 token with its price feed and transfer policy,
     ///         or disables it. Owner only.
-    /// @dev Rejects tokens that do not use 18 decimals: both the share
-    ///      display snapshot (`toUIAmount`) and the cost-basis math assume
-    ///      them. A nonzero `policyId` must already be configured on the
-    ///      token, so a typo'd id fails here instead of silently disabling
-    ///      the payout policy gate.
+    /// @dev Accepts tokens reporting 1..18 decimals and stores them, so the
+    ///      receipt's share snapshot can rescale `toUIAmount` output to the
+    ///      18-decimal card format at mint; zero or above 18 reverts
+    ///      `TokenDecimalsUnsupported`. The feed's own decimals are recorded
+    ///      for registry readers that never call the feed. A nonzero
+    ///      `policyId` must already be configured on the token, so a typo'd id
+    ///      fails here instead of silently disabling the payout policy gate.
     /// @param token B20 token address.
     /// @param enabled Whether deposits of `token` are accepted.
     /// @param feed Chainlink-style aggregator for `token`.
     /// @param policyId Transfer policy id; zero means unrestricted.
     function setApprovedToken(address token, bool enabled, address feed, bytes32 policyId) external onlyOwner {
         uint8 tokenDecimals = IB20(token).decimals();
-        if (tokenDecimals != 18) revert TokenDecimalsUnsupported(tokenDecimals);
+        if (tokenDecimals == 0 || tokenDecimals > 18) revert TokenDecimalsUnsupported(tokenDecimals);
         if (policyId != bytes32(0) && !IB20(token).policyExists(policyId)) revert PolicyMissing(policyId);
-        _approvedTokens[token] = ApprovedToken({enabled: enabled, feed: feed, policyId: policyId});
-        emit ApprovedTokenSet(token, enabled, feed, policyId);
+        uint8 feedDecimals = AggregatorV3Interface(feed).decimals();
+        _approvedTokens[token] = ApprovedToken({
+            enabled: enabled, feedDecimals: feedDecimals, feed: feed, policyId: policyId, decimals: tokenDecimals
+        });
+        emit ApprovedTokenSet(token, enabled, feed, policyId, tokenDecimals);
     }
 
     /// @notice Deposits raw token units and records the gift with its cost basis.
@@ -357,13 +366,15 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     /// @notice Replaces the price feed backing an approved token. Owner only.
     /// @dev Rejects unapproved tokens so a registry entry can never point at
     ///      a feed no deposit can reach, and feeds that do not report
-    ///      8-decimal answers, because cost bases are stored raw.
+    ///      8-decimal answers, because cost bases are stored raw. The new
+    ///      feed's decimals are recorded alongside its address.
     /// @param token Approved B20 token whose feed changes.
     /// @param feed New Chainlink-style aggregator for `token`.
     function setFeed(address token, address feed) external onlyOwner {
         if (!_approvedTokens[token].enabled) revert TokenNotApproved();
         uint8 feedDecimals = AggregatorV3Interface(feed).decimals();
         if (feedDecimals != 8) revert FeedDecimalsUnsupported(feedDecimals);
+        _approvedTokens[token].feedDecimals = feedDecimals;
         _approvedTokens[token].feed = feed;
     }
 
@@ -741,9 +752,11 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
 
     /// @dev Mints the claim receipt when an NFT contract is wired, freezing
     ///      the share display at payout time: the payout amount is converted
-    ///      through `IB20.toUIAmount` once and stored. Returns zero when
-    ///      `nft` is unset so unwired deployments keep the placeholder id in
-    ///      `GiftClaimed`.
+    ///      through `IB20.toUIAmount` once, then rescaled from the token's
+    ///      own decimals to the 18-decimal `sharesUI` the card renders, so an
+    ///      8-decimal token and an 18-decimal one print the same number for
+    ///      equal economic value. Returns zero when `nft` is unset so unwired
+    ///      deployments keep the placeholder id in `GiftClaimed`.
     /// @param token B20 token the payout moved.
     /// @param id Escrow id (gift or pot) the receipt proves.
     /// @param recipient Receipt owner; the payout address.
@@ -765,6 +778,8 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         string memory message
     ) private returns (uint256 tokenId) {
         if (nft == address(0)) return 0;
+        // registry-checked 1..18, so the rescale exponent cannot underflow
+        uint8 tokenDecimals = _approvedTokens[token].decimals;
         tokenId = StonkGiftNFT(nft)
             .mint(
                 recipient,
@@ -774,7 +789,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
                     handle: handle,
                     cardTheme: cardTheme,
                     message: message,
-                    sharesUI: IB20(token).toUIAmount(rawAmount),
+                    sharesUI: IB20(token).toUIAmount(rawAmount) * 10 ** (18 - uint256(tokenDecimals)),
                     costBasisUSD: costBasisUSD,
                     // casting to 'uint64' is safe because block timestamps fit in uint64 until year 2554
                     // forge-lint: disable-next-line(unsafe-typecast)
