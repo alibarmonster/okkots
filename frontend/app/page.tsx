@@ -153,9 +153,11 @@ export default function Home() {
         </div>
       </header>
 
-      {/* Hero floods the top with the ink plate; the coins sit on paper inside it. */}
+      {/* Hero floods the top with the ink plate; the coins sit on paper inside it.
+          Both columns hang from one line 96px under the header rule, so the hero
+          opens on the same edge every band below it uses. */}
       <section className="bg-ink text-paper">
-        <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-6 pt-16 pb-16 md:grid-cols-[1.1fr_1fr] md:gap-16 md:pt-24 md:pb-24">
+        <div className="mx-auto grid max-w-[1200px] gap-12 px-6 pt-16 pb-16 md:grid-cols-[1.1fr_1fr] md:items-start md:gap-16 md:pt-24 md:pb-24">
           <div>
             <h1 className="font-display text-[clamp(2.8rem,5.6vw,4.75rem)] leading-[0.96] tracking-[-0.02em] text-paper">
               Gift a stock.
@@ -190,9 +192,12 @@ export default function Home() {
             </ul>
           </div>
 
-          {/* The coins stay a real interactive object; the headline is ours, not theirs. */}
+          {/* The coins stay a real interactive object; the page owns every word on the hero.
+              The component's demo copy and pill stay off the plate. */}
           <CoinCrewHero
             title={<span className="sr-only">Coin crew</span>}
+            description={null}
+            cta={null}
             agents={COINS}
             speed={0.8}
             className="min-h-[22rem] rounded-none border-0 bg-paper p-0 text-ink md:min-h-[26rem]"
@@ -202,16 +207,18 @@ export default function Home() {
 
       {/* How a gift moves */}
       <section id="how" className="border-b border-ink/15">
-        <div className="mx-auto max-w-[1200px] px-6 py-14 md:py-20">
+        <div className="mx-auto max-w-[1200px] px-6 py-16 md:py-24">
           <div className="flex flex-wrap items-baseline justify-between gap-4">
-            <h2 className="font-display text-[clamp(1.7rem,2.6vw,2.25rem)] leading-tight">
+            <h2 className="font-display text-[clamp(1.7rem,2.6vw,2.25rem)] leading-[1.05]">
               Three steps, and the money never leaves the stock.
             </h2>
             <p className="text-[14px] text-muted-foreground">no wallet setup for the creator</p>
           </div>
-          <ol className="mt-10 grid gap-px bg-ink/20 md:grid-cols-3">
+          {/* The grid runs into the band's gutters so the first slip's text lands on the
+              heading's edge; the hairlines between slips carry the inset for the rest. */}
+          <ol className="mt-10 -mx-6 grid gap-px bg-ink/20 md:grid-cols-3">
             {STEPS.map((s) => (
-              <li key={s.n} className="bg-paper px-6 py-7">
+              <li key={s.n} className="bg-paper px-6 py-6">
                 <p className="font-mono text-[12px] tracking-[0.1em] text-muted-foreground">
                   {s.n}
                 </p>
@@ -223,12 +230,15 @@ export default function Home() {
         </div>
       </section>
 
-      <DotBurstFeatureTabs
-        heading={<>Between the tip and the claim.</>}
-        items={FEATURES}
-        interval={6}
-        dotDensity={0.35}
-      />
+      {/* What it does: same container, gutters and 64/96 rhythm as every other band. */}
+      <div className="mx-auto max-w-[1200px] px-6 py-16 md:py-24">
+        <DotBurstFeatureTabs
+          heading={<>Between the tip and the claim.</>}
+          items={FEATURES}
+          interval={6}
+          dotDensity={0.35}
+        />
+      </div>
 
       {/* Portfolio */}
       <section
@@ -276,8 +286,8 @@ export default function Home() {
 
       {/* Guarantees */}
       <section id="guarantees" className="bg-ink text-paper">
-        <div className="mx-auto max-w-[1200px] px-6 py-14 md:py-20">
-          <h2 className="font-display text-[clamp(1.7rem,2.6vw,2.25rem)] text-paper">
+        <div className="mx-auto max-w-[1200px] px-6 py-16 md:py-24">
+          <h2 className="font-display text-[clamp(1.7rem,2.6vw,2.25rem)] leading-[1.05] text-paper">
             What the contract guarantees.
           </h2>
           <dl className="mt-10 grid gap-8 md:grid-cols-4">
@@ -297,8 +307,8 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-[1200px] px-6 py-20 text-center md:py-28">
-        <h2 className="font-display text-[clamp(2.2rem,4vw,3.2rem)] leading-[1.02]">
+      <section className="mx-auto max-w-[1200px] px-6 py-16 text-center md:py-24">
+        <h2 className="font-display text-[clamp(2.2rem,4vw,3.2rem)] leading-[1.05]">
           Send the first stock.
         </h2>
         <p className="mx-auto mt-4 max-w-[44ch] text-[16px] leading-[1.65] text-graphite">
@@ -313,7 +323,9 @@ export default function Home() {
       </section>
 
       {/* Halftone footer: displacement only for fine hover pointers, on a backing store
-          capped at 1.5x, so the print stays alive without crawling on retina. */}
+          capped at 1.5x, so the print stays alive without crawling on retina. Grain is
+          off: at any strength that survives review it never reaches the eye, and the
+          plates carry the print alone. */}
       <DotScreenFooter
         tone="riso"
         plates={2}
@@ -321,7 +333,7 @@ export default function Home() {
         gap={8}
         radius={56}
         crop={0.18}
-        grain={0.15}
+        grain={0}
         wordmark="OKKOTS"
         meta={<>© 2026 okkots · built on Base</>}
         columns={[

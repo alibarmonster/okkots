@@ -17,10 +17,10 @@ export interface CoinAgent {
 export interface CoinCrewHeroProps extends Omit<ComponentProps<"section">, "title" | "children"> {
   /** Headline, top left. @default "Meet your new team" */
   title?: ReactNode;
-  /** Two-line description under the headline. */
+  /** Two-line description under the headline. Pass `null` to omit it when the host page carries the copy. */
   description?: ReactNode;
-  /** The black pill call to action. Pass `href` for a link or `onClick` for a button. @default { label: "Hire the crew", href: "#" } */
-  cta?: { label: string; href?: string; onClick?: () => void };
+  /** The pill call to action. Pass `href` for a link or `onClick` for a button; pass `null` to omit the pill when the host page supplies its own CTA. @default { label: "Hire the crew", href: "#" } */
+  cta?: { label: string; href?: string; onClick?: () => void } | null;
   /** The coins in the parade, in order. @default a seeded crew drawn from `palette` */
   agents?: CoinAgent[];
   /** Colors for the default crew. @default eight bright flats */
@@ -514,15 +514,17 @@ export function CoinCrewHero({
       <div className="relative z-[60] flex max-w-[min(22rem,60cqw)] flex-col gap-4">
         <h1 className="text-[clamp(2.5rem,5.5vw,4rem)] leading-[1.02] font-semibold tracking-[-0.025em] text-balance text-foreground">{title}</h1>
         <p className="text-[15px] leading-relaxed text-text-secondary">{description}</p>
-        {cta.href !== undefined ? (
-          <a href={cta.href} onClick={cta.onClick} className={cn(ctaClass, "mt-2")}>
-            {cta.label}
-          </a>
-        ) : (
-          <button type="button" onClick={cta.onClick} className={cn(ctaClass, "mt-2")}>
-            {cta.label}
-          </button>
-        )}
+        {cta ? (
+          cta.href !== undefined ? (
+            <a href={cta.href} onClick={cta.onClick} className={cn(ctaClass, "mt-2")}>
+              {cta.label}
+            </a>
+          ) : (
+            <button type="button" onClick={cta.onClick} className={cn(ctaClass, "mt-2")}>
+              {cta.label}
+            </button>
+          )
+        ) : null}
       </div>
 
       <div aria-hidden="true" className="absolute inset-0">
