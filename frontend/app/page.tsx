@@ -312,16 +312,16 @@ export default function Home() {
         </Link>
       </section>
 
-      {/* Halftone footer: larger dots, no pointer simulation, so it stays cheap to paint. */}
+      {/* Halftone footer: displacement only for fine hover pointers, on a backing store
+          capped at 1.5x, so the print stays alive without crawling on retina. */}
       <DotScreenFooter
         tone="riso"
         plates={2}
         angle={15}
-        gap={9}
-        radius={0}
-        interactive={false}
+        gap={8}
+        radius={56}
         crop={0.18}
-        grain={0}
+        grain={0.15}
         wordmark="OKKOTS"
         meta={<>© 2026 okkots · built on Base</>}
         columns={[

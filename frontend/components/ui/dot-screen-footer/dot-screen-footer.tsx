@@ -51,7 +51,7 @@ export interface DotScreenFooterProps extends Omit<ComponentProps<"footer">, "ch
   plates?: 1 | 2;
   /** Strength of the print grain over the footer, 0 to 1. @default 0.35 */
   grain?: number;
-  /** Let the pointer part the dots and clicks send a shock ring. @default true */
+  /** Let the pointer part the dots and clicks send a shock ring. Only a fine hover pointer with motion allowed gets displacement; touch and reduced-motion visitors always see the still print. @default true */
   interactive?: boolean;
   /** Font family for the wordmark. A heavy grotesk reads best. @default the sans font */
   fontFamily?: string;
@@ -114,6 +114,12 @@ interface Field {
   /** 0 for the main plate, 1 for the second. */
   plate: Uint8Array;
   bucket: Uint8Array;
+  /** Where each dot was last painted; the canvas still shows it there. */
+  lastX: Float32Array;
+  lastY: Float32Array;
+  /** Scratch: indices of the dots inside the frame's repaint region, `regionCount` long. */
+  region: Int32Array;
+  regionCount: number;
 }
 
 export function DotScreenFooter({
@@ -181,9 +187,14 @@ export function DotScreenFooter({
     let asleep = true;
     let disposed = false;
     let relayoutTimer = 0;
+    /** Set when the whole canvas must be repainted: layout, resize, reduced-motion toggle. */
+    let dirtyAll = true;
     const pointer = { x: 0, y: 0, active: false };
     const rings: { x: number; y: number; born: number }[] = [];
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    // Displacement only makes sense for a pointer that can hover precisely; a touch
+    // screen gets the still print, as does anyone asking for reduced motion.
+    const fineHover = window.matchMedia("(hover: hover) and (pointer: fine)");
 
     /** Ink mixed toward warm in BUCKETS steps, resolved through a 1px canvas so any CSS color works. */
     function resolveFills() {
@@ -279,16 +290,21 @@ export function DotScreenFooter({
         cover: new Float32Array(count),
         plate: new Uint8Array(count),
         bucket: new Uint8Array(count),
+        lastX: new Float32Array(count),
+        lastY: new Float32Array(count),
+        region: new Int32Array(count),
+        regionCount: 0,
       };
       for (let i = 0; i < count; i++) {
-        next.x[i] = next.hx[i] = found[i * 4];
-        next.y[i] = next.hy[i] = found[i * 4 + 1];
+        next.x[i] = next.hx[i] = next.lastX[i] = found[i * 4];
+        next.y[i] = next.hy[i] = next.lastY[i] = found[i * 4 + 1];
         next.cover[i] = found[i * 4 + 2];
         next.plate[i] = found[i * 4 + 3];
       }
       field = next;
       fills = resolveFills();
       host!.dataset.ready = "true";
+      dirtyAll = true;
       loop?.redraw();
     }
 
@@ -339,70 +355,160 @@ export function DotScreenFooter({
       return moving;
     }
 
+    /** Adds dot `i`'s shape at its current position to the current path. */
+    function traceDot(f: Field, i: number, cos: number, sin: number) {
+      const x = f.x[i];
+      const y = f.y[i];
+      const cover = f.cover[i];
+      if (shape === "round") {
+        // Area-true: the dot's area follows the coverage, so tone stays even.
+        const r = Math.sqrt(cover) * cell * 0.56;
+        ctx!.moveTo(x + r, y);
+        ctx!.arc(x, y, r, 0, Math.PI * 2);
+      } else {
+        const halfW = shape === "square" ? (Math.sqrt(cover) * cell) / 2 : cell / 2 + 0.3;
+        const halfH = shape === "square" ? halfW : cover * cell * 0.46;
+        const ax = cos * halfW;
+        const ay = sin * halfW;
+        const bx = -sin * halfH;
+        const by = cos * halfH;
+        ctx!.moveTo(x - ax - bx, y - ay - by);
+        ctx!.lineTo(x + ax - bx, y + ay - by);
+        ctx!.lineTo(x + ax + bx, y + ay + by);
+        ctx!.lineTo(x - ax + bx, y - ay + by);
+        ctx!.closePath();
+      }
+    }
+
+    /** A repaint region: which dots belong to it, or null for the whole canvas. */
+    interface Box {
+      left: number;
+      top: number;
+      right: number;
+      bottom: number;
+    }
+
+    /** True when dot `i`'s home or current spot is in the box. */
+    function inBox(f: Field, i: number, box: Box) {
+      const inX = (f.x[i] >= box.left && f.x[i] <= box.right) || (f.hx[i] >= box.left && f.hx[i] <= box.right);
+      if (!inX) return false;
+      return (f.y[i] >= box.top && f.y[i] <= box.bottom) || (f.hy[i] >= box.top && f.hy[i] <= box.bottom);
+    }
+
+    /**
+     * Paints one plate, one path and one fill per color bucket. With `regioned` false every
+     * dot is visited; otherwise only the indices packed into `f.region` by `draw`.
+     */
+    function paintPlate(f: Field, plate: number, regioned: boolean) {
+      const theta = ((plate === 1 ? SECOND_PLATE_ANGLE : angle) * Math.PI) / 180;
+      const cos = Math.cos(theta);
+      const sin = Math.sin(theta);
+      const total = regioned ? f.regionCount : f.count;
+      ctx!.globalAlpha = plate === 1 ? 0.42 : 1;
+      // One path and one fill per color.
+      for (let bucket = 0; bucket < BUCKETS; bucket++) {
+        if (plate === 1 && bucket > 0) break;
+        ctx!.beginPath();
+        let any = false;
+        for (let k = 0; k < total; k++) {
+          const i = regioned ? f.region[k] : k;
+          if (f.plate[i] !== plate || (plate === 0 && f.bucket[i] !== bucket)) continue;
+          any = true;
+          traceDot(f, i, cos, sin);
+        }
+        if (!any) continue;
+        ctx!.fillStyle = plate === 1 ? fills[BUCKETS - 1] : fills[bucket];
+        ctx!.fill();
+      }
+      ctx!.globalAlpha = 1;
+    }
+
+    /**
+     * Paints the canvas. Repainting ~12k dots at 60fps is what made the footer crawl, so a
+     * settled print is left alone: each frame only the band a moving dot crossed is erased
+     * (in the ground color) and repainted, in plate order so the warm plate stays under the
+     * ink. A layout, a resize or a reduced-motion toggle repaints everything instead.
+     */
     function draw(dpr: number) {
       const f = field;
       ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx!.clearRect(0, 0, width + 2, areaHeight + 2);
-      if (!f) return;
-      for (let i = 0; i < f.count; i++) {
-        const dx = f.x[i] - f.hx[i];
-        const dy = f.y[i] - f.hy[i];
-        // Fully warm once a dot is about 28px from home.
-        f.bucket[i] = Math.min(BUCKETS - 1, Math.floor((Math.sqrt(dx * dx + dy * dy) / 28) * BUCKETS));
+      const force = dirtyAll;
+      dirtyAll = false;
+      if (!f) {
+        ctx!.clearRect(0, 0, width + 2, areaHeight + 2);
+        return;
       }
-      const plateCount = plates === 2 ? 2 : 1;
-      for (let plate = plateCount - 1; plate >= 0; plate--) {
-        const theta = ((plate === 1 ? SECOND_PLATE_ANGLE : angle) * Math.PI) / 180;
-        const cos = Math.cos(theta);
-        const sin = Math.sin(theta);
-        ctx!.globalAlpha = plate === 1 ? 0.42 : 1;
-        // One path and one fill per color.
-        for (let bucket = 0; bucket < BUCKETS; bucket++) {
-          if (plate === 1 && bucket > 0) break;
-          ctx!.beginPath();
-          let any = false;
-          for (let i = 0; i < f.count; i++) {
-            if (f.plate[i] !== plate || (plate === 0 && f.bucket[i] !== bucket)) continue;
-            any = true;
-            const x = f.x[i];
-            const y = f.y[i];
-            const cover = f.cover[i];
-            if (shape === "round") {
-              // Area-true: the dot's area follows the coverage, so tone stays even.
-              const r = Math.sqrt(cover) * cell * 0.56;
-              ctx!.moveTo(x + r, y);
-              ctx!.arc(x, y, r, 0, Math.PI * 2);
-            } else {
-              const halfW = shape === "square" ? (Math.sqrt(cover) * cell) / 2 : cell / 2 + 0.3;
-              const halfH = shape === "square" ? halfW : cover * cell * 0.46;
-              const ax = cos * halfW;
-              const ay = sin * halfW;
-              const bx = -sin * halfH;
-              const by = cos * halfH;
-              ctx!.moveTo(x - ax - bx, y - ay - by);
-              ctx!.lineTo(x + ax - bx, y + ay - by);
-              ctx!.lineTo(x + ax + bx, y + ay + by);
-              ctx!.lineTo(x - ax + bx, y - ay + by);
-              ctx!.closePath();
-            }
-          }
-          if (!any) continue;
-          ctx!.fillStyle = plate === 1 ? fills[BUCKETS - 1] : fills[bucket];
-          ctx!.fill();
+      if (force) {
+        ctx!.clearRect(0, 0, width + 2, areaHeight + 2);
+        for (let i = 0; i < f.count; i++) {
+          const dx = f.x[i] - f.hx[i];
+          const dy = f.y[i] - f.hy[i];
+          // Fully warm once a dot is about 28px from home.
+          f.bucket[i] = Math.min(BUCKETS - 1, Math.floor((Math.sqrt(dx * dx + dy * dy) / 28) * BUCKETS));
+          f.lastX[i] = f.x[i];
+          f.lastY[i] = f.y[i];
+        }
+        f.regionCount = 0;
+        for (let plate = plates === 2 ? 1 : 0; plate >= 0; plate--) paintPlate(f, plate, false);
+        return;
+      }
+      // Find dots whose paint went stale, and the region they span.
+      let left = Infinity;
+      let top = Infinity;
+      let right = -Infinity;
+      let bottom = -Infinity;
+      let dirty = false;
+      for (let i = 0; i < f.count; i++) {
+        if (Math.abs(f.x[i] - f.lastX[i]) > 0.4 || Math.abs(f.y[i] - f.lastY[i]) > 0.4) {
+          dirty = true;
+          left = Math.min(left, f.x[i], f.lastX[i]);
+          top = Math.min(top, f.y[i], f.lastY[i]);
+          right = Math.max(right, f.x[i], f.lastX[i]);
+          bottom = Math.max(bottom, f.y[i], f.lastY[i]);
         }
       }
-      ctx!.globalAlpha = 1;
+      if (!dirty) return;
+      // The erase band covers each mover's old and new shape (dot half-width stays under a
+      // cell). Repaint membership must reach further: a still dot just outside the band has
+      // its shape inside it, so the region is the band grown by one shape half-width.
+      const half =
+        shape === "round" ? cell * 0.56 : shape === "square" ? cell / 2 : cell / 2 + 0.3;
+      const pad = cell + half;
+      const band: Box = { left: left - cell, top: top - cell, right: right + cell, bottom: bottom + cell };
+      const box: Box = { left: left - pad, top: top - pad, right: right + pad, bottom: bottom + pad };
+      // Pack the region's dots once; buckets are only recomputed where paint can change.
+      let m = 0;
+      for (let i = 0; i < f.count; i++) {
+        if (!inBox(f, i, box)) continue;
+        const dx = f.x[i] - f.hx[i];
+        const dy = f.y[i] - f.hy[i];
+        f.bucket[i] = Math.min(BUCKETS - 1, Math.floor((Math.sqrt(dx * dx + dy * dy) / 28) * BUCKETS));
+        f.region[m++] = i;
+      }
+      f.regionCount = m;
+      ctx!.fillStyle = colors.ground;
+      ctx!.fillRect(band.left, band.top, band.right - band.left, band.bottom - band.top);
+      for (let plate = plates === 2 ? 1 : 0; plate >= 0; plate--) paintPlate(f, plate, true);
+      for (let k = 0; k < m; k++) {
+        const i = f.region[k];
+        f.lastX[i] = f.x[i];
+        f.lastY[i] = f.y[i];
+      }
     }
 
     const loop: CanvasLoop = runCanvasLoop({
       host,
       canvas,
+      // 1.5 is indistinguishable from 2 on a dot screen and halves the retina fill cost.
+      maxDpr: 1.5,
       isPaused: () => asleep,
       render: (frame) => {
         if (frame.dt > 0 && !frame.still) {
           // Once every dot is home and nothing is pushing, the loop goes back to sleep.
           if (!simulate(frame.dt, performance.now())) {
             asleep = true;
+            // Sub-threshold movers never got their last paint; snap the print exact before sleep.
+            dirtyAll = true;
             loop.wake();
           }
         }
@@ -411,6 +517,8 @@ export function DotScreenFooter({
       resize: () => {
         // Re-set the word after the size settles, not on every resize tick.
         if (host.clientWidth === width) return;
+        // The resized canvas starts blank: repaint the old field until the new one lands.
+        dirtyAll = true;
         window.clearTimeout(relayoutTimer);
         relayoutTimer = window.setTimeout(layout, field ? 140 : 0);
       },
@@ -426,7 +534,7 @@ export function DotScreenFooter({
       return { x: event.clientX - rect.left, y: event.clientY - rect.top };
     };
     const onMove = (event: PointerEvent) => {
-      if (!interactive || reduced.matches) return;
+      if (!interactive || !fineHover.matches || reduced.matches) return;
       const at = place(event);
       pointer.x = at.x;
       pointer.y = at.y;
@@ -437,12 +545,22 @@ export function DotScreenFooter({
       pointer.active = false;
     };
     const onClick = (event: MouseEvent) => {
-      if (!interactive || reduced.matches) return;
+      if (!interactive || !fineHover.matches || reduced.matches) return;
       // Links and buttons keep their clicks to themselves.
       if ((event.target as Element).closest("a, button")) return;
       const at = place(event);
       rings.push({ x: at.x, y: at.y, born: performance.now() });
       wake();
+    };
+    // A hybrid device switching to touch must not leave the dots mid-push.
+    const onHoverChange = () => {
+      if (!fineHover.matches) pointer.active = false;
+      wake();
+    };
+    // Leaving or entering reduced motion swaps a live print for a still one, and back.
+    const onMotionPreference = () => {
+      dirtyAll = true;
+      loop.redraw();
     };
 
     host.addEventListener("pointermove", onMove);
@@ -451,6 +569,8 @@ export function DotScreenFooter({
     host.addEventListener("pointercancel", onLeave);
     host.addEventListener("pointerup", onLeave);
     footer.addEventListener("click", onClick);
+    fineHover.addEventListener("change", onHoverChange);
+    reduced.addEventListener("change", onMotionPreference);
     layout();
     // The web font may arrive late: set the word again once fonts are ready.
     void document.fonts?.ready.then(() => {
@@ -467,6 +587,8 @@ export function DotScreenFooter({
       host.removeEventListener("pointercancel", onLeave);
       host.removeEventListener("pointerup", onLeave);
       footer.removeEventListener("click", onClick);
+      fineHover.removeEventListener("change", onHoverChange);
+      reduced.removeEventListener("change", onMotionPreference);
     };
   }, [wordmark, cell, radius, cut, angle, shape, plates, interactive, fontWeight, fontFamily, height, colors.ink, colors.warm]);
 
