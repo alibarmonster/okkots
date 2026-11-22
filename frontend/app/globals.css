@@ -35,6 +35,11 @@
   --font-sans: var(--font-source-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-fira-code), ui-monospace, "SFMono-Regular", Menlo, monospace;
   --font-display: var(--font-playfair), ui-serif, Georgia, "Times New Roman", serif;
+
+  /* Motion curves (review-animations STANDARDS): strong versions of the built-in keywords,
+     so `ease-out`/`ease-in-out` utilities land on these, not the browser defaults. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 /* The hantui components ask for this variable by name; playfair stands in for Geist Serif. */

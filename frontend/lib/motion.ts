@@ -4,23 +4,23 @@ import type { Transition, Variants } from "motion/react";
 export const duration = {
   instant: 0.1,
   quick: 0.18,
-  base: 0.28,
+  base: 0.25,
   slow: 0.45,
 } as const;
 
-/** Cubic-bezier curves. */
+/** Cubic-bezier curves. Match the CSS tokens --ease-out / --ease-in-out in globals.css. */
 export const ease = {
   /** Entering, UI response. */
-  out: [0.22, 1, 0.36, 1],
+  out: [0.23, 1, 0.32, 1],
   /** Moving on screen. */
-  inOut: [0.65, 0, 0.35, 1],
+  inOut: [0.77, 0, 0.175, 1],
   /** Sheets and the mobile menu. */
   drawer: [0.32, 0.72, 0, 1],
 } as const;
 
 /** Everyday UI: presses, icon swaps, popovers and modals. Exits run at `exitFactor` of the enter. */
 export const ui = {
-  press: { scale: 0.96, duration: 0.12 },
+  press: { scale: 0.97, duration: 0.16 },
   icon: { type: "spring", duration: 0.3, bounce: 0 },
   popover: { duration: 0.18, ease: ease.out },
   modal: { duration: 0.24, ease: ease.out },

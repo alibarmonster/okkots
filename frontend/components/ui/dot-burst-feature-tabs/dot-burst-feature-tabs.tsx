@@ -100,7 +100,7 @@ export function NoteMeter({ value, accent = "#16a34a", label }: { value: number;
           style={{ background: accent }}
           initial={reduceMotion ? false : { scaleX: 0 }}
           animate={{ scaleX: Math.max(0, Math.min(1, value)) }}
-          transition={{ duration: 0.7, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.25, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
         />
       </div>
     </div>
@@ -425,8 +425,6 @@ export function DotBurstFeatureTabs({
   // Swipe on the stage (mostly for narrow, touch layouts).
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
-  const spring = reduceMotion ? { duration: 0 } : { type: "spring" as const, stiffness: 260, damping: 30 };
-
   return (
     <section
       ref={sectionRef}
@@ -475,7 +473,9 @@ export function DotBurstFeatureTabs({
                     >
                       {item.title}
                     </button>
-                    <motion.div initial={false} animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }} transition={{ height: spring, opacity: { duration: reduceMotion ? 0 : 0.2 } }} className="overflow-hidden">
+                    {/* The panel snaps open (no height tween) and the copy fades in: only
+                        transform and opacity ever animate, per the motion standards. */}
+                    <motion.div initial={false} animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }} transition={{ height: { duration: 0 }, opacity: { duration: reduceMotion ? 0 : 0.2 } }} className="overflow-hidden">
                       <p className="px-4 text-[14px] leading-relaxed text-text-secondary">{item.description}</p>
                       <div className="mx-4 mt-3 mb-4 h-[3px] overflow-hidden rounded-full bg-border" aria-hidden="true">
                         {open ? <motion.div className="h-full origin-left rounded-full" style={{ scaleX: autoplaying ? progress : 1, background: item.color }} /> : null}
@@ -491,7 +491,7 @@ export function DotBurstFeatureTabs({
               type="button"
               onClick={() => setPlaying((p) => !p)}
               aria-label={playing ? "Pause autoplay" : "Play autoplay"}
-              className="inline-flex h-10 w-fit cursor-pointer items-center gap-2 rounded-md border border-input px-3.5 text-[13px] font-semibold text-foreground outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.96]"
+              className="inline-flex h-10 w-fit cursor-pointer items-center gap-2 rounded-md border border-input px-3.5 text-[13px] font-semibold text-foreground outline-none transition-[background-color,transform] duration-[160ms] ease-out hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
             >
               {playing ? <Pause className="size-3.5" aria-hidden="true" /> : <Play className="size-3.5" aria-hidden="true" />}
               {playing ? "Pause" : "Play"}

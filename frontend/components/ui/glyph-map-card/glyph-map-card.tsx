@@ -386,7 +386,7 @@ function GlyphField({ image, colors, ramp, cell, className, style }: GlyphFieldP
 
   return (
     <div ref={hostRef} className={cn("relative overflow-hidden", className)} style={{ background: colors.ground, ...style }}>
-      <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 size-full opacity-0 transition-opacity duration-500" />
+      <canvas ref={canvasRef} aria-hidden="true" className="absolute inset-0 size-full opacity-0 transition-opacity duration-200" />
     </div>
   );
 }
@@ -453,7 +453,7 @@ function AddButton({ added, onToggle, colors, className }: { added: boolean; onT
       aria-pressed={added}
       onClick={onToggle}
       className={cn(
-        "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium outline-none transition-[transform,background-color] active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-offset-2",
+        "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium outline-none transition-[transform,background-color] duration-[160ms] ease-out active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-white/80 focus-visible:ring-offset-2",
         className,
       )}
       style={{ background: colors.panelFg, color: colors.panel, ["--tw-ring-offset-color" as string]: colors.panel }}

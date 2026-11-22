@@ -502,7 +502,7 @@ export function CoinCrewHero({
   const pokeRandom = () => engine.current?.poke(Math.floor((Date.now() / 997) % SLOTS));
 
   const ctaClass =
-    "inline-flex h-11 w-fit cursor-pointer items-center rounded-full bg-foreground px-5 text-[15px] font-semibold text-background outline-none transition-[background-color,transform] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface-2 active:scale-[0.96] [@media(hover:hover)]:hover:bg-foreground/85";
+    "inline-flex h-11 w-fit cursor-pointer items-center rounded-full bg-foreground px-5 text-[15px] font-semibold text-background outline-none transition-[background-color,transform] duration-[160ms] ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface-2 active:scale-[0.97] [@media(hover:hover)]:hover:bg-foreground/85";
 
   return (
     <section

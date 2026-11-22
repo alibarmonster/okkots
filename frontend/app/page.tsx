@@ -146,7 +146,7 @@ export default function Home() {
           </nav>
           <Link
             href={GIFT_HREF}
-            className="ml-auto inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-medium text-paper transition-[background-color,transform] duration-150 ease-out hover:bg-ink-deep active:scale-[0.97]"
+            className="ml-auto inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-medium text-paper transition-[background-color,transform] duration-[160ms] ease-out hover:bg-ink-deep active:scale-[0.97]"
           >
             Send a gift
           </Link>
@@ -169,7 +169,7 @@ export default function Home() {
             <div className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-4">
               <Link
                 href={GIFT_HREF}
-                className="inline-flex h-12 items-center rounded-full bg-paper px-7 text-[15px] font-medium text-ink transition-[background-color,transform] duration-150 ease-out hover:bg-paper-2 active:scale-[0.98]"
+                className="inline-flex h-12 items-center rounded-full bg-paper px-7 text-[15px] font-medium text-ink transition-[background-color,transform] duration-[160ms] ease-out hover:bg-paper-2 active:scale-[0.97]"
               >
                 Send a gift
               </Link>
@@ -306,7 +306,7 @@ export default function Home() {
         </p>
         <Link
           href={GIFT_HREF}
-          className="mt-8 inline-flex h-12 items-center rounded-full bg-ink px-7 text-[15px] font-medium text-paper transition-[background-color,transform] duration-150 ease-out hover:bg-ink-deep active:scale-[0.98]"
+          className="mt-8 inline-flex h-12 items-center rounded-full bg-ink px-7 text-[15px] font-medium text-paper transition-[background-color,transform] duration-[160ms] ease-out hover:bg-ink-deep active:scale-[0.97]"
         >
           Send a gift
         </Link>

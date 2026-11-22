@@ -639,7 +639,7 @@ export function DotScreenFooter({
                     href={link.href}
                     className={cn(
                       "group/link relative inline-flex min-h-10 items-center rounded-sm",
-                      "after:absolute after:inset-x-0 after:bottom-2.5 after:h-px after:origin-left after:scale-x-0 after:bg-current after:transition-transform after:duration-300 hover:after:scale-x-100 focus-visible:after:scale-x-100 motion-reduce:after:transition-none",
+                      "after:absolute after:inset-x-0 after:bottom-2.5 after:h-px after:origin-left after:scale-x-0 after:bg-current after:transition-transform after:duration-200 after:ease-out hover:after:scale-x-100 focus-visible:after:scale-x-100 motion-reduce:after:transition-none",
                       focusRing,
                     )}
                   >
