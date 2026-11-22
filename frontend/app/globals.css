@@ -1,1 +1,43 @@
 @import "tailwindcss";
+
+/*
+ * okkots landing palette: a two-plate riso print. Values come from the `riso` tone of
+ * dot-screen-footer so the footer and the page are the same ink. See docs/design.md §2.
+ */
+@theme {
+  --color-paper: #f6f0e2;
+  --color-paper-2: #efe7d6;
+  --color-ink: #123f8c;
+  --color-ink-deep: #0d2f6b;
+  --color-warm: #f0458f;
+  --color-warm-soft: #fbd3e4;
+  --color-graphite: #1c1917;
+  --color-gain: #15803d;
+  --color-loss: #b91c1c;
+
+  /* Semantic aliases the hantui components read by name. */
+  --color-background: #f6f0e2;
+  --color-foreground: #123f8c;
+  --color-border: #d8d0bd;
+  /* Muted text on paper: 6.54:1. Anything lighter failed the contrast pass. */
+  --color-muted-foreground: #4a5570;
+  /* Muted text on the ink plate: 6.57:1. */
+  --color-on-ink-muted: #c6d3ea;
+  /* Small warm text: 5.05:1 on paper. The bright riso warm stays for display sizes only. */
+  --color-warm-ink: #c41766;
+  --color-warm-on-ink: #ff9ec7;
+  --color-secondary: #1c1917;
+  --color-text-secondary: #414a5c;
+  --color-surface-2: #efe7d6;
+  --color-ring: #123f8c;
+  --color-input: #d8d0bd;
+
+  --font-sans: var(--font-source-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-fira-code), ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-display: var(--font-playfair), ui-serif, Georgia, "Times New Roman", serif;
+}
+
+/* The hantui components ask for this variable by name; playfair stands in for Geist Serif. */
+:root {
+  --font-geist-serif: var(--font-playfair);
+}

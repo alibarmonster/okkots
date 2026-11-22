@@ -9,7 +9,7 @@ coverage/
 foundry.lock
 .next/
 next-env.d.ts
-.tsbuildinfo
+*.tsbuildinfo
 
 .env
 .env.*
