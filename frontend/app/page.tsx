@@ -292,7 +292,7 @@ export default function Home() {
           </dl>
           <p className="mt-12 max-w-[66ch] text-[13px] leading-[1.6] text-on-ink-muted">
             Tokenized stocks are offered to eligible persons outside the US; eligibility is enforced
-            by the token's own transfer policy.
+            by the token&apos;s own transfer policy.
           </p>
         </div>
       </section>
