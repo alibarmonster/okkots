@@ -341,7 +341,7 @@ export default function Home() {
             title: "Product",
             links: [
               { label: "Gift a stock", href: GIFT_HREF },
-              { label: "Claim", href: "/claim" },
+              { label: "Claim a gift", href: "/dashboard" },
               { label: "Overlay", href: OVERLAY_HREF },
               { label: "Dashboard", href: "/dashboard" },
             ],
