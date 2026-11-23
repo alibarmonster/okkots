@@ -112,4 +112,31 @@ interface StonkGiftErrors {
 
     /// @dev Approved policy id is not configured on the token.
     error PolicyMissing(bytes32 policyId);
+
+    /// @dev Swap attempted, or the router configured, with a zero router
+    ///      or quoter address.
+    error SwapRouterNotSet();
+
+    /// @dev Swap paid with a token missing from the pay-token set.
+    error PayTokenNotEnabled(address token);
+
+    /// @dev Swap requested with the payment token equal to the stock token.
+    error SameTokenSwap();
+
+    /// @dev Swap requested with a zero `minStockOut` floor.
+    error MinStockOutZero();
+
+    /// @dev Swap deadline already in the past.
+    error SwapDeadlineExpired();
+
+    /// @dev Stock received by the swap below the caller's floor.
+    error SwapOutputTooLow(uint256 received, uint256 minStockOut);
+
+    /// @dev Token enabled in both the stock allowlist and the pay-token
+    ///      set; a pay token is never gifteable as stock.
+    error TokenRoleConflict(address token);
+
+    /// @dev Pay token reports zero decimals or more than eight, which the
+    ///      8-decimal USD cost-basis normalization cannot express.
+    error PayTokenDecimalsUnsupported(uint8 decimals);
 }

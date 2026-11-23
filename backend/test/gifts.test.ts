@@ -34,6 +34,9 @@ const RECIPIENT = "0x2000000000000000000000000000000000000002";
 const TOKEN = "0x3000000000000000000000000000000000000003";
 const AMOUNT = 1_000_000n;
 const COST_BASIS = 12_340_000_000n; // raw 8-decimal basis
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+const PAY_TOKEN = "0x5000000000000000000000000000000000000005";
+const PAY_AMOUNT = 10_000_000n; // raw 6-decimal USDC
 // Multi-line on purpose: no handler may assume message or handle fits a
 // single line.
 const MESSAGE = "gg on the raid\nhere is something small\nfor the setup fund";
@@ -80,7 +83,8 @@ async function seedRegistry(context: EvmOnEventContext, decimals: bigint) {
   });
 }
 
-function giftCreatedEvent(): GiftCreatedEvent {
+/** Fake GiftCreated; `payToken` marks the route (zero = stock-paid). */
+function giftCreatedEvent(overrides: Partial<GiftCreatedEvent["params"]> = {}): GiftCreatedEvent {
   return {
     eventName: "GiftCreated",
     contractName: "StonkGiftEscrow",
@@ -100,6 +104,9 @@ function giftCreatedEvent(): GiftCreatedEvent {
       handle: "kirakira",
       cardTheme: "gold",
       message: MESSAGE,
+      payToken: ZERO_ADDRESS,
+      payAmount: 0n,
+      ...overrides,
     },
   } as unknown as GiftCreatedEvent;
 }
@@ -141,6 +148,8 @@ test("created then claimed: pending zero, claimed holds the raw amount", async (
   assert.equal(created.unlockType, 1);
   assert.equal(created.message, MESSAGE, "multi-line message stored verbatim");
   assert.equal(created.handle, "kirakira");
+  assert.equal(created.payToken, ZERO_ADDRESS, "stock-paid gift carries the zero pay token");
+  assert.equal(created.payAmount, 0n, "stock-paid gift carries zero pay amount");
 
   await onGiftClaimed({ event: giftClaimedEvent(), context: f.context });
 
@@ -161,6 +170,22 @@ test("created then claimed: pending zero, claimed holds the raw amount", async (
   const reputation = f.reputations.get(SENDER);
   assert.ok(reputation, "gifter reputation exists after claim");
   assert.equal(reputation.giftsCount, 1);
+});
+
+test("a swap-paid gift carries its pay token and spend verbatim", async () => {
+  const f = fakeContext();
+  await seedRegistry(f.context, 18n);
+  await onGiftCreated({ event: giftCreatedEvent({ payToken: PAY_TOKEN, payAmount: PAY_AMOUNT }), context: f.context });
+
+  const created = f.gifts.get(GIFT_ID);
+  assert.ok(created, "gift row exists after creation");
+  assert.equal(created.payToken, PAY_TOKEN, "pay token stored verbatim");
+  assert.equal(created.payAmount, PAY_AMOUNT, "raw spend stored unscaled");
+
+  const portfolio = f.portfolios.get(HANDLE_HASH);
+  assert.ok(portfolio, "portfolio row exists after creation");
+  assert.equal(portfolio.pendingAmount, AMOUNT, "portfolio still aggregates the stock amount");
+  assert.equal(portfolio.pendingCostBasis, COST_BASIS, "portfolio still aggregates the raw basis");
 });
 
 test("created then refunded: pending and claimed zero, totalGifts kept", async () => {

@@ -18,7 +18,7 @@ contracts:
       # registry event: the indexer's only source for a token's own
       # decimals, which gift and pot events never repeat
       - event: "ApprovedTokenSet(address indexed token, bool enabled, address feed, bytes32 policyId, uint8 decimals)"
-      - event: "GiftCreated(bytes32 indexed giftId, address indexed sender, bytes32 indexed handleHash, address token, uint256 amount, uint256 costBasisUSD, uint64 priceUpdatedAt, uint64 unlockTimestamp, uint64 expiryTimestamp, uint8 unlockType, string platform, string handle, string cardTheme, string message)"
+      - event: "GiftCreated(bytes32 indexed giftId, address indexed sender, bytes32 indexed handleHash, address token, uint256 amount, uint256 costBasisUSD, uint64 priceUpdatedAt, uint64 unlockTimestamp, uint64 expiryTimestamp, uint8 unlockType, string platform, string handle, string cardTheme, string message, address payToken, uint256 payAmount)"
       - event: "GiftClaimed(bytes32 indexed giftId, address indexed recipient, uint256 nftTokenId)"
       - event: "GiftRefunded(bytes32 indexed giftId, address indexed sender)"
       # pot events (Task 22)

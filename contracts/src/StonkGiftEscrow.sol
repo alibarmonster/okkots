@@ -2,15 +2,18 @@
 pragma solidity 0.8.24;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 import {AggregatorV3Interface} from "./interfaces/AggregatorV3Interface.sol";
 import {IB20} from "./interfaces/IB20.sol";
+import {ISwapRouter} from "./interfaces/ISwapRouter.sol";
 import {HandleLib} from "./libraries/HandleLib.sol";
 import {StonkGiftErrors} from "./StonkGiftErrors.sol";
 import {StonkGiftNFT} from "./StonkGiftNFT.sol";
@@ -19,11 +22,14 @@ import {StonkGiftNFT} from "./StonkGiftNFT.sol";
 /// @notice Owns the approved-token registry and gift custody. Deposits
 ///         capture a cost basis from the token's feed; TIME claims pay out
 ///         against an EIP-712 authorization signed by the trusted signer.
+///         Gifts may also be paid in an enabled payment token (USDC):
+///         `createGiftWithSwap` routes it through the Uniswap v3 router
+///         into stock, and the cost basis becomes what the sender spent.
 ///         Only nonrebasing, no-outgoing-fee tokens are supported:
 ///         `setApprovedToken` is the guard that decides which tokens enter
 ///         the registry, and every payout verifies its exact balance delta,
 ///         so a token that skims reverts instead of settling short.
-contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
+contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGuard {
     /// @notice Feed and policy configuration for one B20 token, plus the
     ///         token's own `decimals` and the feed's answer decimals that the
     ///         receipt rendering and registry readers need.
@@ -33,6 +39,30 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         address feed;
         bytes32 policyId;
         uint8 decimals;
+    }
+
+    /// @notice Payment-token entry: the enable flag plus the token's own
+    ///         decimals, kept so a swap gift can normalize what the sender
+    ///         spent into the 8-decimal USD cost basis without a live
+    ///         call. Payment tokens are never gifteable as stock:
+    ///         enabling either direction reverts `TokenRoleConflict`.
+    struct PayToken {
+        bool enabled;
+        uint8 decimals;
+    }
+
+    /// @notice Everything the swap leg of `createGiftWithSwap` needs.
+    /// @param tokenIn Enabled payment token pulled from the sender.
+    /// @param amountIn Raw payment units to pull and swap.
+    /// @param minStockOut Stock floor the swap must deliver; zero reverts.
+    /// @param fee Uniswap v3 pool fee tier for `tokenIn` → stock.
+    /// @param deadline Latest acceptable swap time, as `block.timestamp <= deadline`.
+    struct SwapParams {
+        address tokenIn;
+        uint256 amountIn;
+        uint256 minStockOut;
+        uint24 fee;
+        uint256 deadline;
     }
 
     /// @notice How a gift unlocks: a timestamp or a signed-off milestone.
@@ -175,7 +205,17 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     ///         receipt per gift or pot; unset means payouts skip minting.
     address public nft;
 
+    /// @notice Uniswap v3 router `createGiftWithSwap` trades through;
+    ///         zero until `setSwapRouter` configures it.
+    address public swapRouter;
+
+    /// @notice Quoter address for the frontend's pre-swap quotes. The
+    ///         escrow never calls it, but a swap gift requires it to be
+    ///         configured alongside the router.
+    address public swapQuoter;
+
     mapping(address => ApprovedToken) private _approvedTokens;
+    mapping(address => PayToken) public payTokens;
     mapping(bytes32 => Gift) private _gifts;
     mapping(address => uint256) public depositNonce;
 
@@ -186,6 +226,13 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     event ApprovedTokenSet(address indexed token, bool enabled, address feed, bytes32 policyId, uint8 decimals);
     event TrustedSignerChanged(address indexed signer);
 
+    event SwapRouterSet(address indexed router, address indexed quoter);
+    event PayTokenSet(address indexed token, bool enabled);
+
+    /// @notice Pay token and amount the sender spent when the gift was
+    ///         paid through the swap router; the zero address and a zero
+    ///         amount mark a stock-paid gift, so the receipt and the
+    ///         indexer can tell the two routes apart.
     event GiftCreated(
         bytes32 indexed giftId,
         address indexed sender,
@@ -200,7 +247,9 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         string platform,
         string handle,
         string cardTheme,
-        string message
+        string message,
+        address payToken,
+        uint256 payAmount
     );
 
     event GiftClaimed(bytes32 indexed giftId, address indexed recipient, uint256 nftTokenId);
@@ -246,6 +295,8 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     ///      for registry readers that never call the feed. A nonzero
     ///      `policyId` must already be configured on the token, so a typo'd id
     ///      fails here instead of silently disabling the payout policy gate.
+    ///      Enabling a token that already pays swap gifts reverts
+    ///      `TokenRoleConflict`: a pay token is never gifteable as stock.
     /// @param token B20 token address.
     /// @param enabled Whether deposits of `token` are accepted.
     /// @param feed Chainlink-style aggregator for `token`.
@@ -253,6 +304,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     function setApprovedToken(address token, bool enabled, address feed, bytes32 policyId) external onlyOwner {
         uint8 tokenDecimals = IB20(token).decimals();
         if (tokenDecimals == 0 || tokenDecimals > 18) revert TokenDecimalsUnsupported(tokenDecimals);
+        if (enabled && payTokens[token].enabled) revert TokenRoleConflict(token);
         if (policyId != bytes32(0) && !IB20(token).policyExists(policyId)) revert PolicyMissing(policyId);
         uint8 feedDecimals = AggregatorV3Interface(feed).decimals();
         _approvedTokens[token] = ApprovedToken({
@@ -273,13 +325,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         if (!_approvedTokens[p.token].enabled) revert TokenNotApproved();
         if (p.amount == 0) revert AmountZero();
 
-        if (bytes(p.message).length > MAX_MESSAGE_LENGTH) revert MessageTooLong();
-        bytes32 handleHash = HandleLib.hash(p.platform, p.handle);
-        if (bytes(p.platform).length > MAX_PLATFORM_LENGTH) revert PlatformTooLong();
-        if (bytes(p.cardTheme).length > MAX_THEME_LENGTH) revert ThemeTooLong();
-
-        if (p.expiryTimestamp <= p.unlockTimestamp) revert UnlockAfterExpiry();
-        if (p.expiryTimestamp < block.timestamp + MIN_CLAIM_WINDOW) revert ExpiryTooSoon();
+        bytes32 handleHash = _validateGiftShape(p);
 
         (uint256 costBasisUSD, uint64 priceUpdatedAt) = _currentCostBasis(p.token);
         // zero means the sender skips the slippage guard
@@ -287,13 +333,116 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
 
         _pullExact(p.token, p.amount);
 
+        giftId = _newGiftId();
+        _storeGift(giftId, p, handleHash, p.amount, costBasisUSD, priceUpdatedAt);
+        _recordGift(giftId, p, address(0), 0);
+    }
+
+    /// @notice Pulls `s.amountIn` of an enabled payment token (USDC), swaps it
+    ///         for the gift's stock through the Uniswap v3 router, and deposits
+    ///         the received stock as one gift.
+    /// @dev Refunds always return **stock**, never the payment token: once
+    ///      swapped, the sender's exposure is the stock, and
+    ///      `refundExpiredGift` pays `gift.token` exactly as for a stock-paid
+    ///      gift. `p.amount` and `p.maxCostBasisUSD` are ignored on this
+    ///      route: the gift amount is the stock the swap delivered, measured
+    ///      by balance delta so a fee-on-transfer stock still settles, and
+    ///      the cost basis is what the sender actually paid — `amountIn`
+    ///      rescaled from the pay token's decimals to the 8-decimal USD
+    ///      basis — never the feed answer. `priceUpdatedAt` is the swap time.
+    /// @param p Gift parameters, as `depositGift` takes them.
+    /// @param s Swap leg; `tokenIn` must be an enabled pay token.
+    /// @return giftId Unique per (chain, contract, sender, nonce).
+    function createGiftWithSwap(DepositParams calldata p, SwapParams calldata s)
+        external
+        nonReentrant
+        returns (bytes32 giftId)
+    {
+        if (depositsPaused) revert DepositsPaused();
+        if (!_approvedTokens[p.token].enabled) revert TokenNotApproved();
+        if (s.tokenIn == p.token) revert SameTokenSwap();
+        if (!payTokens[s.tokenIn].enabled) revert PayTokenNotEnabled(s.tokenIn);
+        if (swapRouter == address(0) || swapQuoter == address(0)) revert SwapRouterNotSet();
+        if (s.amountIn == 0) revert AmountZero();
+        if (s.minStockOut == 0) revert MinStockOutZero();
+        if (block.timestamp > s.deadline) revert SwapDeadlineExpired();
+
+        bytes32 handleHash = _validateGiftShape(p);
+
+        SafeERC20.safeTransferFrom(IERC20(s.tokenIn), msg.sender, address(this), s.amountIn);
+        SafeERC20.forceApprove(IERC20(s.tokenIn), swapRouter, s.amountIn);
+        uint256 stockBefore = IB20(p.token).balanceOf(address(this));
+        // the router's return value is unused on purpose: the gift is sized
+        // by the escrow's own balance delta so a lying router settles honestly
+        // forge-lint: disable-next-line(unused-return)
+        ISwapRouter(swapRouter).exactInputSingle(
+            ISwapRouter.ExactInputSingleParams({
+                tokenIn: s.tokenIn,
+                tokenOut: p.token,
+                fee: s.fee,
+                recipient: address(this),
+                deadline: s.deadline,
+                amountIn: s.amountIn,
+                amountOutMinimum: s.minStockOut,
+                sqrtPriceLimitX96: 0
+            })
+        );
+        uint256 received = IB20(p.token).balanceOf(address(this)) - stockBefore;
+        if (received < s.minStockOut) revert SwapOutputTooLow(received, s.minStockOut);
+
+        // cost basis: the sender's real spend, at the 8-dec USD scale
+        uint8 payDecimals = payTokens[s.tokenIn].decimals;
+        uint256 costBasisUSD = s.amountIn * 10 ** (8 - payDecimals);
+        // casting to 'uint64' is safe because block timestamps fit in uint64 until year 2554
+        // forge-lint: disable-next-line(unsafe-typecast)
+        uint64 priceUpdatedAt = uint64(block.timestamp);
+
+        giftId = _newGiftId();
+        _storeGift(giftId, p, handleHash, received, costBasisUSD, priceUpdatedAt);
+        _recordGift(giftId, p, s.tokenIn, s.amountIn);
+    }
+
+    /// @dev Cap and window checks shared by both gift routes: message,
+    ///      handle, platform, theme, then unlock/expiry. Runs before any
+    ///      funds move, so a reverted call moves nothing.
+    function _validateGiftShape(DepositParams calldata p) private view returns (bytes32 handleHash) {
+        if (bytes(p.message).length > MAX_MESSAGE_LENGTH) revert MessageTooLong();
+        handleHash = HandleLib.hash(p.platform, p.handle);
+        if (bytes(p.platform).length > MAX_PLATFORM_LENGTH) revert PlatformTooLong();
+        if (bytes(p.cardTheme).length > MAX_THEME_LENGTH) revert ThemeTooLong();
+
+        if (p.expiryTimestamp <= p.unlockTimestamp) revert UnlockAfterExpiry();
+        if (p.expiryTimestamp < block.timestamp + MIN_CLAIM_WINDOW) revert ExpiryTooSoon();
+    }
+
+    /// @dev Fresh gift id from the sender's deposit nonce, and the nonce
+    ///      bump that keeps two identical gifts in one block distinct.
+    function _newGiftId() private returns (bytes32 giftId) {
         giftId = keccak256(abi.encode(address(this), block.chainid, msg.sender, depositNonce[msg.sender]));
         ++depositNonce[msg.sender];
+    }
 
+    /// @dev Writes one gift record under a fresh id, shared by both gift
+    ///      routes so the stored fields cannot drift between them.
+    /// @param giftId Fresh id from `_newGiftId`.
+    /// @param p Caller's deposit; display strings and schedule copied verbatim.
+    /// @param handleHash Hashed platform/handle identity.
+    /// @param amount Stock units the gift holds: pulled units on the stock
+    ///        route, measured swap output on the pay-token route.
+    /// @param costBasisUSD 8-dec USD basis captured for this gift.
+    /// @param priceUpdatedAt Timestamp the basis was captured at.
+    function _storeGift(
+        bytes32 giftId,
+        DepositParams calldata p,
+        bytes32 handleHash,
+        uint256 amount,
+        uint256 costBasisUSD,
+        uint64 priceUpdatedAt
+    ) private {
         Gift storage gift = _gifts[giftId];
         gift.sender = msg.sender;
         gift.token = p.token;
-        gift.amount = p.amount;
+        gift.amount = amount;
         gift.costBasisUSD = costBasisUSD;
         gift.priceUpdatedAt = priceUpdatedAt;
         gift.unlockTimestamp = p.unlockTimestamp;
@@ -306,15 +455,15 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
         gift.handle = p.handle;
         gift.cardTheme = p.cardTheme;
         gift.message = p.message;
-
-        _recordGift(giftId, p);
     }
 
     /// @dev Announces a fully stored gift. Isolated because the event's
-    ///      14 arguments (four of them strings) fill a whole stack frame.
+    ///      16 arguments (four of them strings) fill a whole stack frame.
     /// @param giftId Id of the gift already written to `_gifts`.
     /// @param p Original deposit; only the display strings are read here.
-    function _recordGift(bytes32 giftId, DepositParams calldata p) private {
+    /// @param payToken Payment token spent on the swap route, else zero.
+    /// @param payAmount Raw payment units spent, else zero.
+    function _recordGift(bytes32 giftId, DepositParams calldata p, address payToken, uint256 payAmount) private {
         Gift storage gift = _gifts[giftId];
         emit GiftCreated(
             giftId,
@@ -330,7 +479,9 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
             p.platform,
             p.handle,
             p.cardTheme,
-            p.message
+            p.message,
+            payToken,
+            payAmount
         );
     }
 
@@ -339,6 +490,41 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors {
     function setTrustedSigner(address signer) external onlyOwner {
         trustedSigner = signer;
         emit TrustedSignerChanged(signer);
+    }
+
+    /// @notice Sets the Uniswap v3 router and quoter the swap route trades
+    ///         through. Owner only.
+    /// @dev Both must be nonzero: the swap path reverts `SwapRouterNotSet`
+    ///      until they are configured. The escrow only ever calls the
+    ///      router; the quoter serves the frontend's pre-swap quotes.
+    /// @param router Router executing `exactInputSingle`.
+    /// @param quoter Quoter for pre-swap quotes.
+    function setSwapRouter(address router, address quoter) external onlyOwner {
+        if (router == address(0) || quoter == address(0)) revert SwapRouterNotSet();
+        swapRouter = router;
+        swapQuoter = quoter;
+        emit SwapRouterSet(router, quoter);
+    }
+
+    /// @notice Registers a payment token for `createGiftWithSwap`, or
+    ///         disables one. Owner only.
+    /// @dev A payment token is never gifteable as stock: enabling one that
+    ///      is already an approved stock token reverts `TokenRoleConflict`,
+    ///      and `setApprovedToken` refuses the reverse direction. Decimals
+    ///      are captured here and must be 1..8, so the swap cost basis
+    ///      normalizes into the 8-dec USD basis by multiplication alone.
+    /// @param token Payment token (USDC).
+    /// @param enabled Whether swap gifts may pay in `token`.
+    function setPayToken(address token, bool enabled) external onlyOwner {
+        if (enabled) {
+            if (_approvedTokens[token].enabled) revert TokenRoleConflict(token);
+            uint8 payDecimals = IERC20Metadata(token).decimals();
+            if (payDecimals == 0 || payDecimals > 8) revert PayTokenDecimalsUnsupported(payDecimals);
+            payTokens[token] = PayToken({enabled: true, decimals: payDecimals});
+        } else {
+            payTokens[token].enabled = false;
+        }
+        emit PayTokenSet(token, enabled);
     }
 
     /// @notice Blocks new deposits. Claims and refunds stay open. Owner only.

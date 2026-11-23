@@ -7,9 +7,12 @@
 # a fixed 1e18. sharesUI is display-only: the authoritative share value
 # is frozen on-chain in the claim receipt, so the web layer renders it
 # from token state, never from this index. costBasisUSD fields hold the
-# contract's raw 8-decimal basis. Pots carry handleHash only (pot events
-# never include platform/handle strings), so resolve display names
-# through StreamerPortfolio.
+# contract's raw 8-decimal basis. payToken/payAmount carry the swap
+# route's payment leg verbatim (the zero address and zero for
+# stock-paid gifts, exactly as the escrow emits them); a swap gift's
+# costBasisUSD is the sender's real spend, not the feed answer. Pots
+# carry handleHash only (pot events never include platform/handle
+# strings), so resolve display names through StreamerPortfolio.
 
 # A gift's state machine, mirroring the escrow: PENDING from creation,
 # then exactly one of CLAIMED or REFUNDED, never both.
@@ -46,6 +49,8 @@ type GiftEntity {
   cardTheme: String!
   message: String!
   nftTokenId: BigInt
+  payToken: String!
+  payAmount: BigInt!
 }
 
 # Raw-unit and raw-basis sums for one streamer identity, keyed by handleHash.

@@ -6,8 +6,10 @@
 // token's share multiplier (sharesUI is derived at read time in the web
 // layer). tokenDecimals comes from the ApprovedTokenSet registry row
 // (Task 38), so consumers format raw amounts at the token's own scale,
-// never a fixed 1e18. String params are stored verbatim, never assumed
-// single-line.
+// never a fixed 1e18. payToken and payAmount ride verbatim from the
+// event (the zero address and zero for stock-paid gifts), so consumers
+// can tell the two routes apart. String params are stored verbatim,
+// never assumed single-line.
 
 import type { EvmOnEventHandler, Global } from "envio";
 
@@ -61,6 +63,8 @@ export const onGiftCreated: EvmOnEventHandler<GiftCreatedEvent> = async ({ event
     cardTheme: p.cardTheme,
     message: p.message,
     nftTokenId: undefined,
+    payToken: p.payToken,
+    payAmount: p.payAmount,
   });
 
   const existing = await context.StreamerPortfolio.get(p.handleHash);
