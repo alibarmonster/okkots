@@ -58,10 +58,31 @@ of showing zeros.
 Verification:
 
 ```bash
-cd contracts && forge test          # 93 passing, 2 opt-in skips
+cd contracts && forge test          # 104 passing, 2 opt-in skips
 cd backend  && bun run test         # indexer handlers and schema
 cd frontend && bun run test         # money formatting, voucher, overlay
 ```
+
+## Testnet
+
+The mock stack can also run for real on Base Sepolia: `contracts/script/DeployTestnet.s.sol` deploys
+the 18-dec mock stock, a $100.00 feed, `MockUSDC`, the fixed-rate `MockSwapRouter` (one stock unit per
+dollar), the escrow and the receipt NFT, wires the approved stock, the USDC pay token, the router and
+the trusted signer, funds the router's stock inventory, and writes every address plus the chain id to
+`deployments/base-sepolia.json`. The script is pinned to chain id 84532, so a mistaken RPC can never
+land the mock stack on Base mainnet.
+
+Run it with `./scripts/deploy-testnet.sh`. It reads `DEPLOYER_PK`, `SIGNER_PK` and
+`BASE_SEPOLIA_RPC_URL` from `.env`, and refuses to broadcast while the deployer holds under 0.001 ETH
+with `deployer needs sepolia eth: fund <address>` — fund that address from a Base Sepolia faucet
+first. Re-running deploys a fresh stack and overwrites the JSON sheet, so the sheet always matches
+the chain; anyone can mint test USDC straight from the mock's open faucet.
+
+After deploying, verify the wiring with `./scripts/check-testnet.sh`: it reads the JSON sheet and
+prints one line per on-chain assertion — the escrow has code, the stock is approved, USDC is an
+enabled pay token, the router matches, the signer matches — exiting non-zero on the first mismatch.
+A USDC-paid gift through the router then costs the sender exactly what the receipt shows, while the
+plain stock-paid route keeps quoting the feed.
 
 ## Status
 

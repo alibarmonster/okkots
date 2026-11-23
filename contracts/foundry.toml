@@ -3,11 +3,15 @@ solc = "0.8.24"
 src = "src"
 test = "test"
 libs = ["lib"]
-# via-ir: GiftCreated carries 14 args incl. 4 strings; legacy codegen overflows
+# via-ir: GiftCreated carries 16 args incl. 4 strings; legacy codegen overflows
 via_ir = true
 optimizer = true
-# DeployMocks writes the address sheet for the recorded demo
-fs_permissions = [{ access = "read-write", path = "./docs/notes" }]
+# DeployMocks writes the local address sheet; DeployTestnet writes the
+# repo-root deployments sheet read by scripts/check-testnet.sh
+fs_permissions = [
+    { access = "read-write", path = "./docs/notes" },
+    { access = "read-write", path = "../deployments" },
+]
 
 [fuzz]
 runs = 5000
