@@ -11,6 +11,8 @@
     "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
+    "@privy-io/react-auth": "^3.52.0",
+    "@privy-io/server-auth": "^1.32.5",
     "clsx": "^2.1.1",
     "lucide-react": "^1.77.0",
     "motion": "^14.14.0",

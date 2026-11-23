@@ -1,7 +1,9 @@
 "use client";
-// Claim route per Task 32: loads the routed gift, asks the voucher API
-// for a signed ClaimAuth (the dev session is the link itself, labelled
-// below), then submits claimGift / claimMilestoneGift — through the
+// Claim route per Task A: loads the routed gift, then takes the session's
+// identity — in privy mode the linked X/Twitch handle plus the embedded
+// wallet, posted with a Privy access token the API verifies; in dev mode
+// the link itself, labelled below — asks the voucher API for a signed
+// ClaimAuth, then submits claimGift / claimMilestoneGift through the
 // configured CDP paymaster when the API reports one, else as a plain
 // transaction carrying the visible "gas not sponsored" notice.
 import { useEffect, useState } from "react";
@@ -9,6 +11,7 @@ import { useParams } from "next/navigation";
 
 import { type Address, getEscrowAddress } from "../../../lib/chain";
 import { UnlockType, encodeClaimGift, encodeClaimMilestoneGift, readGift, type Gift } from "../../../lib/escrow";
+import { useSession } from "../../../lib/session";
 import type { ClaimAuth, MilestoneClaimAuth } from "../../../lib/voucher";
 
 declare global {
@@ -21,6 +24,7 @@ interface VoucherResponse {
   auth: { giftId: string; handleHash: string; recipient: string; milestoneHash?: string; deadline: string };
   signature?: `0x${string}`;
   sponsored?: boolean;
+  mode?: "dev" | "privy";
   error?: string;
 }
 
@@ -30,11 +34,14 @@ interface RelayResponse {
   error?: string;
 }
 
-/** Voucher request as the claim API expects it. */
-function postClaim(body: Record<string, unknown>): Promise<Response> {
+/**
+ * Voucher request as the claim API expects it. In privy mode the headers
+ * carry the access token the API verifies identity against.
+ */
+function postClaim(body: Record<string, unknown>, headers?: Record<string, string>): Promise<Response> {
   return fetch("/api/claim", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   });
 }
@@ -46,6 +53,7 @@ function statusWord(status: Gift["status"]) {
 
 export default function ClaimPage() {
   const { giftId } = useParams<{ giftId: string }>();
+  const session = useSession();
   const [gift, setGift] = useState<Gift | null>(null);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
@@ -62,20 +70,39 @@ export default function ClaimPage() {
     setError(undefined);
     setNotice(undefined);
     setTxHash(undefined);
+    if (session.mode === "privy" && !session.ready) return setNotice("privy session is still loading");
+    if (session.mode === "privy" && !session.user) {
+      void session.login();
+      return setNotice("log in with your X or Twitch account to claim as your handle");
+    }
     if (!window.ethereum) return setError("no injected wallet found");
     try {
-      const accounts = (await window.ethereum.request({ method: "eth_requestAccounts" })) as Address[];
-      const recipient = accounts[0];
-      const res = await postClaim({ giftId, platform: gift.platform, handle: gift.handle, recipient });
-      const body = (await res.json()) as VoucherResponse;
-      if (!res.ok) return setError(body.error ?? `claim API failed: HTTP ${res.status}`);
-      const { auth: raw, signature, sponsored } = body;
+      let recipient: Address;
+      const headers: Record<string, string> = {};
+      if (session.mode === "privy") {
+        if (!session.user?.wallet) return setError("your privy account has no embedded wallet to receive the gift");
+        recipient = session.user.wallet;
+        const token = await session.getAccessToken();
+        if (!token) return setError("no privy access token — log in again");
+        headers.authorization = `Bearer ${token}`;
+      } else {
+        const accounts = (await window.ethereum.request({ method: "eth_requestAccounts" })) as Address[];
+        recipient = accounts[0];
+      }
+      const body =
+        session.mode === "privy"
+          ? { giftId, recipient }
+          : { giftId, platform: gift.platform, handle: gift.handle, recipient };
+      const res = await postClaim(body, headers);
+      const voucher = (await res.json()) as VoucherResponse;
+      if (!res.ok) return setError(voucher.error ?? `claim API failed: HTTP ${res.status}`);
+      const { auth: raw, signature, sponsored } = voucher;
       const auth = { ...raw, deadline: BigInt(raw.deadline) } as ClaimAuth & MilestoneClaimAuth;
       if (!signature) return setError("claim API returned no signature");
 
       if (sponsored) {
         setNotice("gas sponsored — submitting through the configured paymaster");
-        const relay = await postClaim({ giftId, platform: gift.platform, handle: gift.handle, recipient, submit: true });
+        const relay = await postClaim({ ...body, submit: true }, headers);
         const relayBody = (await relay.json()) as RelayResponse;
         if (!relay.ok) return setError(relayBody.error ?? relayBody.response ?? `paymaster relay failed: HTTP ${relay.status}`);
         setNotice(`paymaster accepted the claim${relayBody.response ? `: ${relayBody.response}` : ""}`);
@@ -99,9 +126,21 @@ export default function ClaimPage() {
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-16">
       <h1 className="break-words text-4xl font-bold">Claim gift</h1>
-      <p className="text-sm text-amber-400 break-words">
-        dev session — identity unverified: anyone with this link claims as the
-        handle; real OAuth arrives with Privy
+      <p className="text-sm break-words">
+        {session.mode === "privy" ? (
+          session.user ? (
+            <span className="text-emerald-400">
+              privy session — @{session.user.handle} on {session.user.platform}
+            </span>
+          ) : (
+            <span className="text-amber-400">privy session — not logged in</span>
+          )
+        ) : (
+          <span className="text-amber-400">
+            dev session — no OAuth: anyone with this link claims as the
+            handle; set NEXT_PUBLIC_PRIVY_APP_ID for the real flow
+          </span>
+        )}
       </p>
       {gift && (
         <div className="flex flex-col gap-1">
@@ -122,7 +161,7 @@ export default function ClaimPage() {
         disabled={!gift}
         onClick={claim}
       >
-        Claim gift
+        {session.mode === "privy" && !session.user ? "Log in and claim" : "Claim gift"}
       </button>
     </main>
   );

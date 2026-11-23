@@ -36,17 +36,22 @@ instead of silently pretending.
 | `NEXT_PUBLIC_RPC_URL` | all chain reads/writes | falls back to the public Base RPC; reads may be slower |
 | `NEXT_PUBLIC_ESCROW_ADDRESS` | gift, claim, dashboard | gift form shows "chain not wired", claim and chain reads throw — deposits and claims cannot work |
 | `NEXT_PUBLIC_BUILDER_CODE` | gift | deposit call data is sent unsuffixed |
+| `NEXT_PUBLIC_PRIVY_APP_ID` | claim, dashboard | session falls back to the labelled dev session — no OAuth |
+| `PRIVY_APP_SECRET` | claim API | `POST /api/claim` answers token-authenticated requests with 503 instead of silently downgrading them |
 | `SIGNER_PK` | claim | `POST /api/claim` returns 503 "claim signer not configured"; no voucher, no claim |
 | `CDP_PAYMASTER_URL` | claim | claims fall back to a plain transaction with the visible "gas not sponsored — no paymaster configured" notice |
-| `NEXT_PUBLIC_INDEXER_HTTP` | dashboard, overlay data checks | dashboard throws "indexer not configured" instead of showing zeros |
+| `NEXT_PUBLIC_INDEXER_HTTP` | dashboard, overlay data checks | dashboard shows "indexer not configured" instead of zeros |
 | `NEXT_PUBLIC_INDEXER_WS` | overlay | overlay shows "indexer not configured" instead of a live portfolio |
 
 ## What is stubbed without credentials
 
-- **Dev session.** Identity is the URL's `platform` + `handle`; the claim page
-  labels it "dev session — identity unverified: anyone with this link claims
-  as the handle". Real OAuth (Privy) replaces it later and is one route
-  handler.
+- **Dev session.** Without `NEXT_PUBLIC_PRIVY_APP_ID` identity is the
+  routed `platform` + `handle`, labelled "dev session — no OAuth" so no
+  one mistakes it for a verified login. With Privy configured the claim
+  page logs in through Privy, reads the linked X/Twitch account and the
+  embedded wallet from `lib/session`, and `POST /api/claim` verifies the
+  access token with `@privy-io/server-auth` — identity and recipient come
+  from the verified Privy record, never the request body.
 - **No `SIGNER_PK`.** The voucher API refuses to sign, so the claim flow stops
   with a 503 rather than pretending.
 - **No `CDP_PAYMASTER_URL`.** Claims still work as plain transactions from
