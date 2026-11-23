@@ -23,28 +23,42 @@ token, Docker for `envio dev`, and Foundry (`~/.foundry/bin`) on PATH for the
 verification script.
 
 1. `bun install`
-2. `bun run codegen` — regenerate types after any `config.yaml` or
+2. `bun run codegen` — regenerate types after any `config.template.yaml` or
    `schema.graphql` change
 3. Copy `.env.example` to `.env` and set `ENVIO_API_TOKEN`
-4. `bun run dev` — local pipeline + GraphQL playground at
-   http://localhost:8080
+4. `bun run dev` — regenerates `config.yaml` (see below), then runs the local
+   pipeline + GraphQL playground at http://localhost:8080
+5. `bun run check` — proves the endpoint is up: POSTs one query hitting every
+   entity root, prints row counts, exits non-zero when the endpoint is down
+   or a root is missing
 
 The indexer host is a 2 GB VM: never leave `envio dev` or its Postgres
 running while compiling (contracts or TypeScript). Stop it with Ctrl-C before
 `forge build`.
 
-## Chains and start blocks
+## Generated config.yaml
 
-`config.yaml` registers `StonkGiftEscrow` on two chains:
+`config.yaml` is not committed — it is generated from
+`config.template.yaml` by `scripts/write-config.ts`, so no deployment
+address is hardcoded in the tree. `bun run dev` regenerates it first;
+`bun run config` regenerates it alone. It reads:
 
-| chain         | id    | `start_block`       | address                            |
-| ------------- | ----- | -------------------- | ---------------------------------- |
-| Base          | 8453  | `0` (placeholder)   | `0x0…0` placeholder                |
-| Base Sepolia | 84532 | `0` (placeholder)   | `0x0…0` placeholder                |
+| variable         | meaning                             | default                        |
+| ---------------- | ----------------------------------- | ------------------------------ |
+| `CHAIN_ID`       | chain to index                      | `84532` (local anvil Base Sepolia) |
+| `RPC_URL`        | ingest RPC, used as the data-source | `http://127.0.0.1:8545`       |
+| `ESCROW_ADDRESS` | deployed escrow to index           | zero placeholder (indexes nothing) |
+| `START_BLOCK`    | first block to index                | `0`                            |
 
-Both values carry `TODO` markers in `config.yaml` and must point at a real
-deployment (address + deployment block) before the first `envio dev` run;
-starting at 0 on a live chain wastes the RPC budget replaying empty history.
+The generated chain entry pins the RPC with `for: sync` — right for a local
+chain, where HyperSync would instead read the real Base Sepolia and never see
+anvil's events. A real-chain deployment that wants HyperSync drops the `rpc`
+block after generating, or points `RPC_URL` at the endpoint it wants.
+
+The end-to-end path — anvil, deploy, indexer, mint, one gift, the indexer
+seeing the gift — is driven by `./scripts/demo-local.sh` at the repo root,
+which reuses `scripts/dev-local.sh` for the chain half and fails loudly at
+the first stage that does not produce what it should.
 
 ## Environment
 

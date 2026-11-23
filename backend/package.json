@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "codegen": "envio codegen",
-    "dev": "envio dev",
+    "config": "tsx scripts/write-config.ts",
+    "dev": "tsx scripts/write-config.ts && envio dev",
+    "check": "tsx scripts/indexer-check.ts",
     "verify": "tsx scripts/verify-totals.ts",
     "test": "node --import tsx --test test/*.test.ts",
     "lint": "tsc --noEmit"

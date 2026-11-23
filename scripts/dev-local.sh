@@ -82,10 +82,23 @@ addr() {
 }
 ESCROW=$(addr StonkGiftEscrow)
 TOKEN=$(addr MockB20)
+FEED=$(addr MockAggregator)
+NFT=$(addr StonkGiftNFT)
 [ -n "$ESCROW" ] && [ -n "$TOKEN" ] || { echo "could not read deployed addresses (checked $BROADCAST and $REPORT)"; exit 1; }
 
 echo "→ escrow  $ESCROW"
 echo "→ token   $TOKEN"
+
+# Machine-readable address sheet shared with check-local.sh and
+# demo-local.sh, so no other script re-parses the broadcast.
+cat > "$ROOT/.local-stack.env" <<EOF
+CHAIN_ID=$CHAIN_ID
+RPC=$RPC
+ESCROW=$ESCROW
+TOKEN=$TOKEN
+FEED=$FEED
+NFT=$NFT
+EOF
 
 cat > "$ROOT/frontend/.env.local" <<EOF
 NEXT_PUBLIC_RPC_URL=$RPC
@@ -102,6 +115,13 @@ echo "mint test stock to your address:"
 echo "  cast send $TOKEN \"mint(address,uint256)\" <YOUR_ADDRESS> 100000000000000000000 \\"
 echo "    --rpc-url $RPC --private-key $ANVIL_KEY"
 echo
+
+# NO_WEB: the chain half only — anvil, deploy, env files. The indexer
+# demo (scripts/demo-local.sh) builds on exactly this state.
+if [ "${NO_WEB:-0}" = "1" ]; then
+  echo "→ NO_WEB=1 — skipping the web server; ./scripts/demo-local.sh picks up from here"
+  exit 0
+fi
 
 port_busy() {
   if command -v lsof >/dev/null 2>&1; then

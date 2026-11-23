@@ -43,6 +43,12 @@ instead of silently pretending.
 | `NEXT_PUBLIC_INDEXER_HTTP` | dashboard, overlay data checks | dashboard shows "indexer not configured" instead of zeros |
 | `NEXT_PUBLIC_INDEXER_WS` | overlay | overlay shows "indexer not configured" instead of a live portfolio |
 
+The indexer endpoints point at the Envio HyperIndex in `backend/` (GraphQL
+on port 8080 for `envio dev`). The whole local path — chain, deploy,
+indexer, one gift, the indexer seeing it — is provable in one run with
+`./scripts/demo-local.sh` at the repo root; `bun run check` in `backend/`
+proves a live endpoint without the rest of the stack.
+
 ## What is stubbed without credentials
 
 - **Dev session.** Without `NEXT_PUBLIC_PRIVY_APP_ID` identity is the
