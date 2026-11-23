@@ -1,5 +1,7 @@
 // Landing page. Ink hero, paper body, halftone footer. Five bands: the claim, how a gift moves,
 // what chat sees, what the contract guarantees, and the way in. See docs/design.md.
+// The overlay link only claims "live" when the indexer endpoint is configured;
+// unconfigured, it says demo and the overlay itself shows its notice.
 import Link from "next/link";
 
 import { CoinCrewHero, type CoinAgent } from "@/components/ui/coin-crew-hero/coin-crew-hero";
@@ -13,6 +15,9 @@ import { GlyphMapCard } from "@/components/ui/glyph-map-card/glyph-map-card";
 
 const GIFT_HREF = "/gift/twitch/alice";
 const OVERLAY_HREF = "/overlay/twitch/alice";
+
+/** True when the indexer GraphQL endpoint is wired, so "live" is honest. */
+const INDEXER_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_INDEXER_HTTP);
 
 /** Riso ink, warm and two neutrals: the only coin faces the page uses. */
 const COINS: CoinAgent[] = [
@@ -140,6 +145,9 @@ export default function Home() {
             <a href="#portfolio" className="hover:text-ink">
               Portfolio
             </a>
+            <Link href="/dashboard" className="hover:text-ink">
+              Dashboard
+            </Link>
             <a href="#guarantees" className="hover:text-ink">
               Guarantees
             </a>
@@ -179,7 +187,7 @@ export default function Home() {
                 href={OVERLAY_HREF}
                 className="text-[15px] text-paper underline decoration-warm decoration-2 underline-offset-[6px] hover:decoration-[3px]"
               >
-                See a live overlay
+                {INDEXER_CONFIGURED ? "See a live overlay" : "See the overlay (demo data)"}
               </Link>
             </div>
             <ul className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-on-ink-muted">
