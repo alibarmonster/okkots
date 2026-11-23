@@ -8,7 +8,7 @@ reads the same portfolio data.
 
 | Route | Purpose |
 | --- | --- |
-| `/gift/[platform]/[handle]` | Viewer picks a token, amount (≤280-byte message, theme, unlock type), sees the cost basis from the feed price with a staleness badge, and deposits through the injected wallet with the Builder Code suffix on the call data. |
+| `/gift/[platform]/[handle]` | Viewer picks a token, amount (≤280-byte message, theme, unlock type), sees the cost basis from the feed price with a staleness badge, and deposits through the injected wallet with the Builder Code suffix on the call data. With `NEXT_PUBLIC_PAY_TOKEN_ADDRESS` set, the pay switch also offers USDC: either `createGiftWithSwap` in one transaction, or a wallet-side `approve` → `exactInputSingle` → `depositGift` — both quoted up front with a slippage floor and a 30-second staleness gate. |
 | `/claim/[giftId]` | The linked creator requests a signed voucher from `POST /api/claim`, then submits `claimGift` / `claimMilestoneGift` — through the CDP paymaster when configured, else as a plain transaction with the visible "gas not sponsored" notice. |
 | `/overlay/[platform]/[handle]` | Transparent 1920×1080 OBS browser source: total value, pending vs claimed, top gifter, last five gifts. Subscribes to the indexer's GraphQL WebSocket and reconnects with backoff. |
 | `/dashboard?platform=…&handle=…` | Per-handle portfolio value, pending and claimed amounts, gifts received/sent, and the connected wallet's positions with refund actions that appear only after expiry. |
@@ -36,6 +36,10 @@ instead of silently pretending.
 | `NEXT_PUBLIC_RPC_URL` | all chain reads/writes | falls back to the public Base RPC; reads may be slower |
 | `NEXT_PUBLIC_ESCROW_ADDRESS` | gift, claim, dashboard | gift form shows "chain not wired", claim and chain reads throw — deposits and claims cannot work |
 | `NEXT_PUBLIC_BUILDER_CODE` | gift | deposit call data is sent unsuffixed |
+| `NEXT_PUBLIC_PAY_TOKEN_ADDRESS` | gift | USDC pay option stays off, the form names this var |
+| `NEXT_PUBLIC_SWAP_ROUTER_ADDRESS` | gift | "swap, then gift" route is off; the atomic route still works |
+| `NEXT_PUBLIC_QUOTER_ADDRESS` | gift | quotes use the labelled mock rate (`NEXT_PUBLIC_MOCK_SWAP_RATE`, stock units per whole USD) |
+| `NEXT_PUBLIC_MOCK_SWAP_RATE` | gift | no effect while the quoter is set; otherwise quoting names both vars instead of guessing a price |
 | `NEXT_PUBLIC_PRIVY_APP_ID` | claim, dashboard | session falls back to the labelled dev session — no OAuth |
 | `PRIVY_APP_SECRET` | claim API | `POST /api/claim` answers token-authenticated requests with 503 instead of silently downgrading them |
 | `SIGNER_PK` | claim | `POST /api/claim` returns 503 "claim signer not configured"; no voucher, no claim |
@@ -68,3 +72,8 @@ proves a live endpoint without the rest of the stack.
   missing instead of rendering zeros. The end-to-end path is still checkable
   via `bun run smoke`, which replays escrow logs through the indexer's own
   handlers in memory.
+- **No pay token / quoter.** The gift form keeps its stock route and
+  labels the USDC option off with the exact env var to set. With a pay
+  token and `NEXT_PUBLIC_MOCK_SWAP_RATE` but no quoter, USDC quotes come
+  from the mock rate and say so — the Base Sepolia stack matches it at
+  rate `1` against the deployed 18-dec mock stock.

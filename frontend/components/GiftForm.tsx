@@ -4,12 +4,40 @@
 // units, and the deposit submitted through the injected wallet with the
 // Builder Code suffix on the call data. Task 38: the amount parses at
 // the token's own decimals — read from the escrow registry with the feed
-// price — never a fixed 18.
-import { useState } from "react";
-import { keccak256, parseUnits, stringToBytes } from "viem";
+// price — never a fixed 18. USDC task (2026-11-23): the pay switch —
+// stock as before, or USDC through either a wallet-side swap
+// (approve → exactInputSingle → depositGift, three named steps) or the
+// escrow's atomic createGiftWithSwap — both quoted up front with a
+// slippage floor and a 30-second staleness gate, and every pay failure
+// named and retryable with a fresh quote, never a generic "failed".
+import { useEffect, useState } from "react";
+import { formatUnits, keccak256, parseUnits, stringToBytes } from "viem";
 
 import { type Address, getEscrowAddress } from "../lib/chain";
-import { UnlockType, encodeDepositGift, readFeedPrice, withBuilderCode, type FeedPrice } from "../lib/escrow";
+import {
+  UnlockType,
+  encodeCreateGiftWithSwap,
+  encodeDepositGift,
+  readFeedPrice,
+  withBuilderCode,
+  type DepositParams,
+  type FeedPrice,
+} from "../lib/escrow";
+import {
+  DEFAULT_POOL_FEE,
+  QUOTE_STALE_AFTER_SECONDS,
+  SWAP_DEADLINE_SECONDS,
+  SWAP_FAILURE_MESSAGES,
+  classifySwapFailure,
+  encodeApprove,
+  encodeExactInputSingle,
+  minOutFor,
+  quoteUsdcToStock,
+  readStockBalance,
+  waitForTx,
+  type SwapFailureKind,
+  type SwapQuote,
+} from "../lib/swap";
 import { formatUSD, valueUSD } from "../lib/format";
 
 declare global {
@@ -23,6 +51,20 @@ const THEMES = ["stonks", "rocket", "midnight"];
 const CLAIM_WINDOW_SECONDS = 604800n;
 /** Past this age a feed answer is labelled "last close", not live. */
 const STALE_AFTER_SECONDS = 3600;
+/** Slippage choices in basis points, per the task's 0.5 / 1 / 2 % ladder. */
+const SLIPPAGE_CHOICES = [50, 100, 200];
+/** The pay token is 6-dec USDC, so USD amounts parse at six places.
+ *  ponytail: a second pay token with other decimals would need the
+ *  escrow's payTokens registry read; add that when one ships. */
+const PAY_TOKEN_DECIMALS = 6;
+/** Wallet-route steps, each shown with its own state. */
+const WALLET_ROUTE_STEPS = ["Approve USDC", "Swap to stock", "Deposit gift"] as const;
+type StepState = "pending" | "active" | "done";
+
+type PayCurrency = "stock" | "usdc";
+type UsdcRoute = "wallet" | "atomic";
+/** Quote plus the input key it answers for, so edited inputs never submit stale numbers. */
+type KeyedQuote = SwapQuote & { key: string };
 
 function pad(n: number) {
   return String(n).padStart(2, "0");
@@ -39,6 +81,19 @@ function byteLength(s: string) {
   return new TextEncoder().encode(s).length;
 }
 
+/** Pay-token amount in raw 6-dec units; undefined when empty, unparsable or zero. */
+function parsePayAmount(v: string): bigint | undefined {
+  const trimmed = v.trim();
+  if (!trimmed) return undefined;
+  let raw: bigint;
+  try {
+    raw = parseUnits(trimmed, PAY_TOKEN_DECIMALS);
+  } catch {
+    return undefined;
+  }
+  return raw > 0n ? raw : undefined;
+}
+
 /** Props: routed platform and handle the gift is addressed to. */
 export interface GiftFormProps {
   platform: string;
@@ -47,8 +102,10 @@ export interface GiftFormProps {
 
 /**
  * Viewer-side deposit form for one (platform, handle).
- * Submits `depositGift` via `eth_sendTransaction` from the injected wallet;
- * validates amount and the 280-byte message cap before any wallet call.
+ * Pays in stock (`depositGift`) or USDC — either swapped in the user's
+ * wallet then deposited, or atomically through the escrow's
+ * `createGiftWithSwap`. Validates amount and the 280-byte message cap
+ * before any wallet call.
  */
 export default function GiftForm({ platform, handle }: GiftFormProps) {
   const [token, setToken] = useState("");
@@ -63,9 +120,39 @@ export default function GiftForm({ platform, handle }: GiftFormProps) {
   const [error, setError] = useState<string>();
   const [txHash, setTxHash] = useState<`0x${string}`>();
 
+  // USDC pay state: currency, route, slippage, quote and its failure surface
+  const [payCurrency, setPayCurrency] = useState<PayCurrency>("stock");
+  const [usdcRoute, setUsdcRoute] = useState<UsdcRoute>("atomic");
+  const [slippageBps, setSlippageBps] = useState(100);
+  const [quote, setQuote] = useState<KeyedQuote | null>(null);
+  const [steps, setSteps] = useState<StepState[]>(["pending", "pending", "pending"]);
+  const [swapFailure, setSwapFailure] = useState<{ kind: SwapFailureKind; message: string } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
   const escrowConfigured = Boolean(process.env.NEXT_PUBLIC_ESCROW_ADDRESS);
+  const payToken = process.env.NEXT_PUBLIC_PAY_TOKEN_ADDRESS as Address | undefined;
+  const swapRouter = process.env.NEXT_PUBLIC_SWAP_ROUTER_ADDRESS as Address | undefined;
+  const usdcAvailable = escrowConfigured && Boolean(payToken);
+  const usdcMissing = [
+    !escrowConfigured && "NEXT_PUBLIC_ESCROW_ADDRESS",
+    !payToken && "NEXT_PUBLIC_PAY_TOKEN_ADDRESS",
+  ].filter(Boolean) as string[];
+
+  // one tick per second while USDC pay is on, so quote age stays honest
+  useEffect(() => {
+    if (payCurrency !== "usdc") return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [payCurrency]);
+
   const stale = feed !== null && Math.floor(Date.now() / 1000) - feed.updatedAt > STALE_AFTER_SECONDS;
   const preview = feed && Number(amount) > 0 ? formatUSD(valueUSD(Number(amount), feed.price)) : undefined;
+  const quoteAge = quote ? Math.max(0, Math.floor((now - quote.fetchedAt) / 1000)) : 0;
+  const quoteStale = quote !== null && quoteAge > QUOTE_STALE_AFTER_SECONDS;
+  const currentQuoteKey = quote ? `${token.trim()}|${parsePayAmount(amount) ?? 0n}` : "";
+  const sendDisabled =
+    payCurrency === "usdc" &&
+    (!quote || quoteStale || quote.key !== currentQuoteKey || !parsePayAmount(amount));
 
   async function loadPrice() {
     setError(undefined);
@@ -80,7 +167,47 @@ export default function GiftForm({ platform, handle }: GiftFormProps) {
     }
   }
 
-  async function submit() {
+  /** Shared gift fields for every pay route, keyed to `nowSec`. */
+  function giftParams(amountRaw: bigint, nowSec: bigint): DepositParams {
+    const unlock = unlockType === UnlockType.TIME
+      ? BigInt(Math.floor(new Date(unlockAt).getTime() / 1000))
+      : nowSec;
+    return {
+      token: token.trim() as Address,
+      amount: amountRaw,
+      platform,
+      handle,
+      cardTheme: theme,
+      message,
+      unlockTimestamp: unlock,
+      expiryTimestamp: unlock + CLAIM_WINDOW_SECONDS,
+      unlockType,
+      milestoneHash: unlockType === UnlockType.MILESTONE
+        ? keccak256(stringToBytes(milestoneSpec))
+        : `0x${"0".repeat(64)}`,
+      maxCostBasisUSD: 0n,
+    };
+  }
+
+  async function connectWallet(): Promise<Address> {
+    const accounts = (await window.ethereum!.request({ method: "eth_requestAccounts" })) as string[];
+    return accounts[0] as Address;
+  }
+
+  /**
+   * Sends one transaction through the injected wallet. Escrow-bound
+   * calls carry the Builder Code suffix; router and token calls stay
+   * strict ABI, which the router requires to decode.
+   */
+  async function send(from: Address, to: Address, data: `0x${string}`): Promise<`0x${string}`> {
+    const escrow = process.env.NEXT_PUBLIC_ESCROW_ADDRESS;
+    const tx = escrow && to.toLowerCase() === escrow.toLowerCase()
+      ? withBuilderCode({ from, to, data })
+      : { from, to, data };
+    return (await window.ethereum!.request({ method: "eth_sendTransaction", params: [tx] })) as `0x${string}`;
+  }
+
+  async function submitStock() {
     setTxHash(undefined);
     setError(undefined);
     const trimmed = token.trim() as Address;
@@ -99,34 +226,113 @@ export default function GiftForm({ platform, handle }: GiftFormProps) {
         return setError("amount is required");
       }
       if (raw <= 0n) return setError("amount is required");
-      const accounts = (await window.ethereum.request({ method: "eth_requestAccounts" })) as string[];
-      const from = accounts[0] as Address;
-      const unlock = unlockType === UnlockType.TIME
-        ? BigInt(Math.floor(new Date(unlockAt).getTime() / 1000))
-        : BigInt(Math.floor(Date.now() / 1000));
-      const data = encodeDepositGift({
-        token: trimmed,
-        amount: raw,
-        platform,
-        handle,
-        cardTheme: theme,
-        message,
-        unlockTimestamp: unlock,
-        expiryTimestamp: unlock + CLAIM_WINDOW_SECONDS,
-        unlockType,
-        milestoneHash: unlockType === UnlockType.MILESTONE
-          ? keccak256(stringToBytes(milestoneSpec))
-          : `0x${"0".repeat(64)}`,
-        maxCostBasisUSD: 0n,
-      });
-      const hash = (await window.ethereum.request({
-        method: "eth_sendTransaction",
-        params: [withBuilderCode({ from, to: getEscrowAddress(), data })],
-      })) as `0x${string}`;
-      setTxHash(hash);
+      const from = await connectWallet();
+      const data = encodeDepositGift(giftParams(raw, BigInt(Math.floor(Date.now() / 1000))));
+      setTxHash(await send(from, getEscrowAddress(), data));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
+  }
+
+  /** Quotes the typed USDC amount into the typed stock, or names why it cannot. */
+  async function loadQuote(): Promise<KeyedQuote | null> {
+    setError(undefined);
+    const stockToken = token.trim() as Address;
+    if (!stockToken) {
+      setError("token address is required");
+      return null;
+    }
+    const amountIn = parsePayAmount(amount);
+    if (!amountIn) {
+      setError("amount is required");
+      return null;
+    }
+    if (!payToken) {
+      setError("usdc pay not wired: set NEXT_PUBLIC_PAY_TOKEN_ADDRESS");
+      return null;
+    }
+    try {
+      const q = await quoteUsdcToStock({ tokenIn: payToken, tokenOut: stockToken, amountIn, fee: DEFAULT_POOL_FEE });
+      const keyed = { ...q, key: `${stockToken}|${amountIn}` };
+      setQuote(keyed);
+      return keyed;
+    } catch (e) {
+      setQuote(null);
+      setError(e instanceof Error ? e.message : String(e));
+      return null;
+    }
+  }
+
+  async function submitUsdc(q: KeyedQuote | null) {
+    setTxHash(undefined);
+    setSwapFailure(null);
+    const stockToken = token.trim() as Address;
+    const amountIn = parsePayAmount(amount);
+    if (!stockToken) return setError("token address is required");
+    if (!amountIn) return setError("amount is required");
+    if (byteLength(message) > 280) return setError("message exceeds 280 bytes");
+    if (!window.ethereum) return setError("no injected wallet found");
+    if (!q || q.key !== `${stockToken}|${amountIn}`) return setError("quote the swap first");
+    if (Math.floor((Date.now() - q.fetchedAt) / 1000) > QUOTE_STALE_AFTER_SECONDS) {
+      return setError("quote is stale — press Get quote");
+    }
+    // a dust quote can floor to zero; one unit keeps MinStockOutZero away
+    const minStockOut = minOutFor(q.amountOut, slippageBps) || 1n;
+    const nowSec = BigInt(Math.floor(Date.now() / 1000));
+    const deadline = nowSec + BigInt(SWAP_DEADLINE_SECONDS);
+    try {
+      const from = await connectWallet();
+      if (usdcRoute === "atomic") {
+        const data = encodeCreateGiftWithSwap(
+          giftParams(0n, nowSec),
+          { tokenIn: payToken!, amountIn, minStockOut, fee: DEFAULT_POOL_FEE, deadline },
+        );
+        setTxHash(await send(from, getEscrowAddress(), data));
+        return;
+      }
+      // wallet route: approve → swap → deposit, three prompts, each named
+      if (!swapRouter) throw new Error("swap router not configured: set NEXT_PUBLIC_SWAP_ROUTER_ADDRESS");
+      setSteps(["active", "pending", "pending"]);
+      await send(from, payToken!, encodeApprove(swapRouter, amountIn));
+      setSteps(["done", "active", "pending"]);
+      const balanceBefore = await readStockBalance(stockToken, from);
+      const swapHash = await send(from, swapRouter, encodeExactInputSingle({
+        tokenIn: payToken!,
+        tokenOut: stockToken,
+        fee: DEFAULT_POOL_FEE,
+        recipient: from,
+        deadline,
+        amountIn,
+        amountOutMinimum: minStockOut,
+      }));
+      await waitForTx(swapHash);
+      const received = (await readStockBalance(stockToken, from)) - balanceBefore;
+      if (received < minStockOut) {
+        setSteps(["done", "done", "pending"]);
+        setSwapFailure({ kind: "slippage", message: SWAP_FAILURE_MESSAGES.slippage });
+        return;
+      }
+      setSteps(["done", "done", "active"]);
+      setTxHash(await send(from, getEscrowAddress(), encodeDepositGift(giftParams(received, nowSec))));
+      setSteps(["done", "done", "done"]);
+    } catch (e) {
+      const kind = classifySwapFailure(e);
+      if (kind) setSwapFailure({ kind, message: SWAP_FAILURE_MESSAGES[kind] });
+      else setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function submit() {
+    if (payCurrency === "usdc") return void (await submitUsdc(quote));
+    return void (await submitStock());
+  }
+
+  /** Every pay failure retries the same way: a fresh quote, then the route again. */
+  async function retryWithFreshQuote() {
+    if (!swapFailure) return;
+    setSwapFailure(null);
+    const fresh = await loadQuote();
+    if (fresh) await submitUsdc(fresh);
   }
 
   return (
@@ -135,6 +341,31 @@ export default function GiftForm({ platform, handle }: GiftFormProps) {
         <p className="text-amber-400">
           chain not wired: set NEXT_PUBLIC_ESCROW_ADDRESS — deposits will fail
         </p>
+      )}
+      <fieldset className="flex gap-4">
+        <legend>Pay with</legend>
+        <label>
+          <input
+            type="radio"
+            name="pay-currency"
+            checked={payCurrency === "stock"}
+            onChange={() => setPayCurrency("stock")}
+          />{" "}
+          Stock
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="pay-currency"
+            disabled={!usdcAvailable}
+            checked={payCurrency === "usdc"}
+            onChange={() => setPayCurrency("usdc")}
+          />{" "}
+          USDC
+        </label>
+      </fieldset>
+      {usdcMissing.length > 0 && (
+        <p className="text-amber-400">usdc pay not wired: set {usdcMissing.join(" and ")}</p>
       )}
       <div className="flex gap-2">
         <div className="flex flex-1 flex-col gap-1">
@@ -146,16 +377,27 @@ export default function GiftForm({ platform, handle }: GiftFormProps) {
             onChange={(e) => setToken(e.target.value)}
           />
         </div>
-        <button
-          type="button"
-          className="mt-6 rounded border border-neutral-700 px-3 py-1"
-          onClick={loadPrice}
-        >
-          Load price
-        </button>
+        {payCurrency === "stock" && (
+          <button
+            type="button"
+            className="mt-6 rounded border border-neutral-700 px-3 py-1"
+            onClick={loadPrice}
+          >
+            Load price
+          </button>
+        )}
+        {payCurrency === "usdc" && (
+          <button
+            type="button"
+            className="mt-6 rounded border border-neutral-700 px-3 py-1"
+            onClick={() => void loadQuote()}
+          >
+            Get quote
+          </button>
+        )}
       </div>
       <div className="flex flex-col gap-1">
-        <label htmlFor="amount">Amount</label>
+        <label htmlFor="amount">{payCurrency === "usdc" ? "Amount (USDC)" : "Amount"}</label>
         <input
           id="amount"
           inputMode="decimal"
@@ -164,7 +406,7 @@ export default function GiftForm({ platform, handle }: GiftFormProps) {
           onChange={(e) => setAmount(e.target.value)}
         />
       </div>
-      {feed && (
+      {payCurrency === "stock" && feed && (
         <p>
           Feed price {formatUSD(feed.price)}{" "}
           <span className={stale ? "text-amber-400" : "text-emerald-400"}>
@@ -172,7 +414,75 @@ export default function GiftForm({ platform, handle }: GiftFormProps) {
           </span>
         </p>
       )}
-      {preview && <p>Cost basis preview: ≈ {preview}</p>}
+      {payCurrency === "stock" && preview && <p>Cost basis preview: ≈ {preview}</p>}
+      {payCurrency === "usdc" && (
+        <fieldset className="flex gap-4">
+          <legend>Route</legend>
+          <label>
+            <input
+              type="radio"
+              name="usdc-route"
+              disabled={!swapRouter}
+              checked={usdcRoute === "wallet"}
+              onChange={() => setUsdcRoute("wallet")}
+            />{" "}
+            Swap, then gift
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="usdc-route"
+              checked={usdcRoute === "atomic"}
+              onChange={() => setUsdcRoute("atomic")}
+            />{" "}
+            One transaction
+          </label>
+        </fieldset>
+      )}
+      {payCurrency === "usdc" && !swapRouter && (
+        <p className="text-amber-400">
+          swap router not wired: set NEXT_PUBLIC_SWAP_ROUTER_ADDRESS — the one-transaction route still works
+        </p>
+      )}
+      {payCurrency === "usdc" && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor="slippage">Slippage</label>
+          <select
+            id="slippage"
+            className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1"
+            value={slippageBps}
+            onChange={(e) => setSlippageBps(Number(e.target.value))}
+          >
+            {SLIPPAGE_CHOICES.map((bps) => (
+              <option key={bps} value={bps}>{bps / 100}%</option>
+            ))}
+          </select>
+        </div>
+      )}
+      {payCurrency === "usdc" && quote && (
+        <div className="flex flex-col gap-1">
+          <p className="break-words">
+            Quoted {formatUnits(quote.amountOut, quote.stockDecimals)} stock
+            {quote.mock && (
+              <span className="text-amber-400"> (mock rate — set NEXT_PUBLIC_QUOTER_ADDRESS for live quotes)</span>
+            )}{" "}
+            · quote age {quoteAge}s
+            {quoteStale && <span className="text-amber-400"> — stale, press Get quote</span>}
+          </p>
+          <p>You pay {formatUSD(Number(amount) || 0)} USDC</p>
+          <p className="break-words">
+            Worst case {formatUnits(minOutFor(quote.amountOut, slippageBps) || 1n, quote.stockDecimals)} stock at{" "}
+            {slippageBps / 100}% slippage
+          </p>
+        </div>
+      )}
+      {payCurrency === "usdc" && usdcRoute === "wallet" && (
+        <ol aria-label="swap steps" className="flex flex-col gap-1">
+          {WALLET_ROUTE_STEPS.map((label, i) => (
+            <li key={label}>{label} — {steps[i]}</li>
+          ))}
+        </ol>
+      )}
       <div className="flex flex-col gap-1">
         <label htmlFor="message">Message</label>
         <textarea
@@ -231,10 +541,23 @@ export default function GiftForm({ platform, handle }: GiftFormProps) {
         </div>
       )}
       {error && <p role="alert" className="break-words text-red-400">{error}</p>}
+      {swapFailure && (
+        <div className="flex flex-col gap-1">
+          <p role="alert" className="break-words text-red-400">{swapFailure.message}</p>
+          <button
+            type="button"
+            className="rounded border border-neutral-700 px-3 py-1"
+            onClick={retryWithFreshQuote}
+          >
+            Retry with a fresh quote
+          </button>
+        </div>
+      )}
       {txHash && <p className="break-all text-emerald-400">Sent: {txHash}</p>}
       <button
         type="button"
-        className="rounded bg-emerald-600 px-4 py-2 font-semibold"
+        className="rounded bg-emerald-600 px-4 py-2 font-semibold disabled:opacity-50"
+        disabled={sendDisabled}
         onClick={submit}
       >
         Send gift

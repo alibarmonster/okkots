@@ -1,7 +1,9 @@
 // Typed read client for StonkGiftEscrow. Gifts and feed prices come straight
 // from the chain through viem; the per-handle portfolio comes from the
 // indexer's GraphQL endpoint because the escrow exposes no per-handle view;
-// gift transactions share the Builder Code suffix helper.
+// gift transactions share the Builder Code suffix helper. Stock-paid gifts
+// encode `depositGift`; USDC-paid gifts encode `createGiftWithSwap` with
+// both structs in the escrow's exact field order.
 import { encodeFunctionData, parseAbi } from "viem";
 
 import { type Address, type Client, getEscrowAddress, getPublicClient } from "./chain";
@@ -85,7 +87,13 @@ const refundAbi = parseAbi([
   "function refundContribution(bytes32 potId, address contributor)",
 ]);
 
-/** Everything `depositGift` needs, mirroring the escrow's `DepositParams`. */
+const createWithSwapAbi = parseAbi([
+  "function createGiftWithSwap((address,uint256,string,string,string,string,uint64,uint64,uint8,bytes32,uint256),(address,uint256,uint256,uint24,uint256)) returns (bytes32 giftId)",
+]);
+
+/**
+ * Everything `depositGift` needs, mirroring the escrow's `DepositParams`.
+ */
 export interface DepositParams {
   token: Address;
   amount: bigint;
@@ -99,6 +107,20 @@ export interface DepositParams {
   milestoneHash: `0x${string}`;
   /** Zero skips the on-chain slippage guard. */
   maxCostBasisUSD: bigint;
+}
+
+/** The swap leg of `createGiftWithSwap`, mirroring the escrow's `SwapParams`. */
+export interface SwapParams {
+  /** Enabled pay token pulled from the sender. */
+  tokenIn: Address;
+  /** Raw pay-token units to pull and swap. */
+  amountIn: bigint;
+  /** Stock floor the swap must deliver; zero reverts on chain. */
+  minStockOut: bigint;
+  /** Uniswap v3 pool fee tier for tokenIn → stock. */
+  fee: number;
+  /** Latest acceptable swap time; the escrow requires `now <= deadline`. */
+  deadline: bigint;
 }
 
 /**
@@ -124,6 +146,38 @@ export function encodeDepositGift(p: DepositParams): `0x${string}` {
       p.milestoneHash,
       p.maxCostBasisUSD,
     ]],
+  });
+}
+
+/**
+ * Encodes a `createGiftWithSwap` call: the gift struct followed by the
+ * swap struct, field order mirroring the escrow exactly — read off
+ * `StonkGiftEscrow.sol`, never guessed. On this route the escrow ignores
+ * `p.amount` and `p.maxCostBasisUSD`; pass zeros.
+ * @param p Gift parameters, as `depositGift` takes them.
+ * @param s Swap leg; `tokenIn` must be an enabled pay token.
+ * @returns Call data for `eth_sendTransaction`.
+ */
+export function encodeCreateGiftWithSwap(p: DepositParams, s: SwapParams): `0x${string}` {
+  return encodeFunctionData({
+    abi: createWithSwapAbi,
+    functionName: "createGiftWithSwap",
+    args: [
+      [
+        p.token,
+        p.amount,
+        p.platform,
+        p.handle,
+        p.cardTheme,
+        p.message,
+        p.unlockTimestamp,
+        p.expiryTimestamp,
+        p.unlockType,
+        p.milestoneHash,
+        p.maxCostBasisUSD,
+      ],
+      [s.tokenIn, s.amountIn, s.minStockOut, s.fee, s.deadline],
+    ],
   });
 }
 
@@ -219,6 +273,26 @@ export async function readFeedPrice(token: Address, client: Client = getPublicCl
   const [, answer, , updatedAt] = round;
   if (answer <= 0n) throw new Error(`feed for ${token} returned a non-positive answer`);
   return { price: Number(answer) / 1e8, updatedAt: Number(updatedAt), decimals: Number(approved.decimals) };
+}
+
+/**
+ * Reads one approved token's own decimals from the escrow registry, so
+ * swap quotes and share displays scale by the token's real precision.
+ * @param token Approved B20 token address.
+ * @param client Optional viem client override.
+ * @throws Error when the token is not registered on the escrow.
+ */
+export async function readTokenDecimals(token: Address, client: Client = getPublicClient()): Promise<number> {
+  const approved = (await client.readContract({
+    address: getEscrowAddress(),
+    abi: escrowAbi,
+    functionName: "approvedToken",
+    args: [token],
+  })) as unknown as { enabled: boolean; decimals: bigint };
+  if (!approved.enabled) {
+    throw new Error(`token ${token} is not approved on the escrow`);
+  }
+  return Number(approved.decimals);
 }
 
 interface RawPortfolio {

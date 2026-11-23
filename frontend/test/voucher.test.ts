@@ -3,6 +3,9 @@
 // ClaimAuth / MilestoneClaimAuth typehashes byte for byte, the API
 // rejects an unknown gift id, and the claim page renders the
 // "gas not sponsored" notice when no paymaster is configured.
+// Hex fixtures carry explicit `0x${string}` types: a template built from
+// `String.repeat` widens to plain `string`, which the typed viem params
+// reject.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // JSX stays out of this file (the plan names it .ts), so the page renders
@@ -38,14 +41,14 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ giftId: `0x${"ab".repeat(32)}` }),
 }));
 
-const PK = `0x${"01".repeat(32)}`;
+const PK = `0x${"01".repeat(32)}` as `0x${string}`;
 const SIGNER = privateKeyToAccount(PK).address;
-const ESCROW = `0x${"1".repeat(40)}`;
-const GIFT_ID = `0x${"ab".repeat(32)}`;
-const RECIPIENT = `0x${"b".repeat(40)}`;
+const ESCROW = `0x${"1".repeat(40)}` as `0x${string}`;
+const GIFT_ID = `0x${"ab".repeat(32)}` as `0x${string}`;
+const RECIPIENT = `0x${"b".repeat(40)}` as `0x${string}`;
 const DEADLINE = 1700000000n;
-const HANDLE_HASH = `0x${"cd".repeat(32)}`;
-const MILESTONE_HASH = `0x${"ef".repeat(32)}`;
+const HANDLE_HASH = `0x${"cd".repeat(32)}` as `0x${string}`;
+const MILESTONE_HASH = `0x${"ef".repeat(32)}` as `0x${string}`;
 /** EIP712Domain(string name,string version,uint256 chainId,address verifyingContract). */
 const DOMAIN_TYPEHASH = "0x8b73c3c69bb8fe3d512ecc4cf759cc79239f7b179b0ffacaa9a75d522b39400f";
 const domain = eip712Domain(ESCROW, 8453);

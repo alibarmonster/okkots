@@ -16,31 +16,11 @@ vi.mock("next/font/google", () => {
 
 import Layout from "../app/layout";
 import Page from "../app/page";
+import { stubLandingDom } from "./jsdom-landing";
 
 // The landing page draws on canvases and runs render loops; jsdom has neither,
 // so the drawing effects bail and the page renders as its DOM shell.
-beforeAll(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-  const inertObserver = class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
-  vi.stubGlobal("ResizeObserver", inertObserver);
-  vi.stubGlobal("IntersectionObserver", inertObserver);
-  vi.stubGlobal("requestAnimationFrame", () => 0);
-  // jsdom ships no matchMedia; a never-matching query list is enough to render.
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn(() => ({
-      matches: false,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-    })),
-  );
-});
+beforeAll(() => stubLandingDom());
 
 afterAll(() => {
   vi.unstubAllGlobals();

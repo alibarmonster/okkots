@@ -19,6 +19,9 @@ const OVERLAY_HREF = "/overlay/twitch/alice";
 /** True when the indexer GraphQL endpoint is wired, so "live" is honest. */
 const INDEXER_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_INDEXER_HTTP);
 
+/** USDC pay claims appear only while the pay token env is wired. */
+const USDC_PAY_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_PAY_TOKEN_ADDRESS);
+
 /** Riso ink, warm and two neutrals: the only coin faces the page uses. */
 const COINS: CoinAgent[] = [
   { color: "#123f8c", mood: "happy" },
@@ -42,6 +45,26 @@ const STEPS = [
     body: "Their social login signs the claim. Shares and a receipt NFT land.",
   },
 ];
+
+/** Shown between the tabs only while USDC pay is configured; nothing on the
+ *  page claims USDC support otherwise. */
+const USDC_PAY_FEATURE: DotBurstFeature = {
+  id: "usdc",
+  title: "Pay in USDC",
+  description: "Swap into the stock and gift it, one signature.",
+  color: "#c41766",
+  card: (
+    <FeatureNote
+      app="okkots"
+      title="Paid 25 USDC"
+      body="Swapped into 0.43 AAPLc and locked in escrow in one transaction."
+      chip="atomic"
+      accent="#c41766"
+    >
+      <span className="font-mono text-sm tabular-nums">1 prompt · 0.43 shares</span>
+    </FeatureNote>
+  ),
+};
 
 const FEATURES: DotBurstFeature[] = [
   {
@@ -112,6 +135,7 @@ const FEATURES: DotBurstFeature[] = [
       </FeatureNote>
     ),
   },
+  ...(USDC_PAY_CONFIGURED ? [USDC_PAY_FEATURE] : []),
 ];
 
 const GUARANTEES = [
