@@ -178,11 +178,59 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
         address[] contributors;
     }
 
+    /// @notice Optimistic lifecycle of a pot's milestone. NONE until someone
+    ///         proposes; PROPOSED during the challenge window; DISPUTED once
+    ///         a contributor escalates (only a signer voucher or a signer
+    ///         rejection moves it from there); RESOLVED after an undisputed
+    ///         window, which unlocks `claimResolvedPot`; REJECTED after the
+    ///         signer rules the milestone false, which leaves the pot to
+    ///         per-contributor refunds.
+    enum MilestoneStage {
+        NONE,
+        PROPOSED,
+        DISPUTED,
+        RESOLVED,
+        REJECTED
+    }
+
+    /// @notice Optimistic resolution state for one pot. `recipient` is fixed
+    ///         at proposal time because the unsigned claim path has no
+    ///         voucher to bind it to. `bond` is the dispute stake in the
+    ///         pot's own token: folded into the payout when the signer
+    ///         upholds the milestone, refunded to `disputer` on rejection.
+    struct PotMilestone {
+        MilestoneStage stage;
+        address proposer;
+        address recipient;
+        address disputer;
+        uint64 proposedAt;
+        uint256 bond;
+        string proofURI;
+    }
+
+    /// @notice Signed signer ruling that a pot's milestone is false;
+    ///         rejects the proposal and refunds the disputer's bond. A
+    ///         dedicated typehash keeps it from replaying as a claim.
+    struct PotRejectionAuth {
+        bytes32 potId;
+        bytes32 milestoneHash;
+        uint256 deadline;
+    }
+
+    /// @notice EIP-712 typehash for `PotRejectionAuth`.
+    bytes32 public constant POT_REJECTION_TYPEHASH =
+        keccak256("PotRejectionAuth(bytes32 potId,bytes32 milestoneHash,uint256 deadline)");
+
     uint256 internal constant MAX_MESSAGE_LENGTH = 280;
     uint256 internal constant MAX_PLATFORM_LENGTH = 16;
     uint256 internal constant MAX_THEME_LENGTH = 32;
     uint256 internal constant MIN_CLAIM_WINDOW = 24 hours;
     uint256 internal constant MAX_POT_CONTRIBUTORS = 8;
+
+    /// @notice Dispute stake as a fraction of the pot total: 1%. Proportional
+    ///         by design, so a dust contribution can never buy a cheap grief
+    ///         on a large pot, and a small pot never prices out a whistleblower.
+    uint256 internal constant DISPUTE_BOND_BPS = 100;
 
     /// @notice Tag mixing pot ids apart from gift ids, which hash the same
     ///         field types otherwise.
@@ -190,6 +238,19 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
 
     /// @notice Address whose EIP-712 signatures authorize claims.
     address public trustedSigner;
+
+    /// @notice Signer queued by `setTrustedSigner`, applied only after
+    ///         `SIGNER_CHANGE_DELAY`. Zero while nothing is queued.
+    address public pendingSigner;
+
+    /// @notice Earliest timestamp `applyTrustedSigner` accepts the queue.
+    uint64 public signerChangeAt;
+
+    /// @notice Delay a signer rotation must sit queued before it applies,
+    ///         so a compromised owner key cannot silently reroute payouts:
+    ///         the queue is public for a full day first. The bootstrap set
+    ///         (no signer configured yet) applies immediately.
+    uint256 public constant SIGNER_CHANGE_DELAY = 1 days;
 
     /// @notice When true, `depositGift` rejects new deposits; claims and
     ///         refunds stay open so pausing never traps funds.
@@ -204,6 +265,10 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
     ///         and tests can wire their own NFT instance. Claims mint one
     ///         receipt per gift or pot; unset means payouts skip minting.
     address public nft;
+
+    /// @notice Window a proposed pot milestone stays open for contributor
+    ///         disputes before it can finalize. Stream-paced: 30 minutes.
+    uint64 public challengeWindow = 30 minutes;
 
     /// @notice Uniswap v3 router `createGiftWithSwap` trades through;
     ///         zero until `setSwapRouter` configures it.
@@ -222,9 +287,11 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
     mapping(bytes32 => Pot) private _pots;
     mapping(bytes32 => mapping(address => Contribution)) private _contributions;
     mapping(address => uint256) public potNonce;
+    mapping(bytes32 => PotMilestone) private _potMilestones;
 
     event ApprovedTokenSet(address indexed token, bool enabled, address feed, bytes32 policyId, uint8 decimals);
     event TrustedSignerChanged(address indexed signer);
+    event TrustedSignerQueued(address indexed signer, uint64 effectiveAt);
 
     event SwapRouterSet(address indexed router, address indexed quoter);
     event PayTokenSet(address indexed token, bool enabled);
@@ -273,6 +340,14 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
     );
     event PotClaimed(bytes32 indexed potId, address indexed recipient, uint256 nftTokenId, uint256 total);
     event PotContributionRefunded(bytes32 indexed potId, address indexed contributor, uint256 amount);
+
+    event PotMilestoneProposed(
+        bytes32 indexed potId, address indexed proposer, address recipient, string proofURI, uint64 challengeDeadline
+    );
+    event PotMilestoneDisputed(bytes32 indexed potId, address indexed disputer, uint256 bond);
+    event PotMilestoneResolved(bytes32 indexed potId);
+    event PotMilestoneRejected(bytes32 indexed potId, address indexed disputer, uint256 bond);
+    event ChallengeWindowSet(uint64 window);
 
     constructor() Ownable(msg.sender) EIP712("okkots StonkGift", "1") {}
 
@@ -485,11 +560,37 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
         );
     }
 
-    /// @notice Rotates the address whose signatures authorize claims. Owner only.
-    /// @param signer New trusted claim signer.
+    /// @notice Queues a rotation of the address whose signatures authorize
+    ///         claims. Owner only. The queued signer becomes active only
+    ///         through `applyTrustedSigner` after `SIGNER_CHANGE_DELAY`, so
+    ///         every payout keeps honouring the current signer during the
+    ///         public delay. Bootstrapping the first signer applies
+    ///         immediately, and a fresh queue overwrites a pending one.
+    /// @param signer New trusted claim signer; zero reverts.
     function setTrustedSigner(address signer) external onlyOwner {
-        trustedSigner = signer;
-        emit TrustedSignerChanged(signer);
+        if (signer == address(0)) revert SignerZero();
+        if (trustedSigner == address(0)) {
+            // bootstrap: nothing is signed yet, so there is nothing to protect
+            trustedSigner = signer;
+            emit TrustedSignerChanged(signer);
+            return;
+        }
+        pendingSigner = signer;
+        // casting to 'uint64' is safe because block timestamps fit in uint64 until year 2554
+        // forge-lint: disable-next-line(unsafe-typecast)
+        signerChangeAt = uint64(block.timestamp) + uint64(SIGNER_CHANGE_DELAY);
+        emit TrustedSignerQueued(signer, signerChangeAt);
+    }
+
+    /// @notice Applies the queued signer once its delay has elapsed.
+    ///         Permissionless: the queue itself is the authorization.
+    function applyTrustedSigner() external {
+        if (pendingSigner == address(0)) revert NoPendingSignerChange();
+        if (block.timestamp < signerChangeAt) revert SignerChangeTooEarly();
+        trustedSigner = pendingSigner;
+        pendingSigner = address(0);
+        signerChangeAt = 0;
+        emit TrustedSignerChanged(trustedSigner);
     }
 
     /// @notice Sets the Uniswap v3 router and quoter the swap route trades
@@ -809,13 +910,158 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
 
         _requireAuthorizedRecipient(pot.token, auth.recipient);
 
+        // basis over live contributions only, captured before a dispute bond
+        // can join the payout, so the bond never dilutes the receipt's basis
+        uint256 basis = _weightedCostBasis(potId);
         pot.status = PotStatus.CLAIMED;
         uint256 payout = pot.total;
+        PotMilestone storage m = _potMilestones[potId];
+        if (m.stage == MilestoneStage.DISPUTED && m.bond != 0) {
+            // a signed claim on a disputed pot is the signer upholding the
+            // milestone: the bad-faith dispute bond joins the payout
+            payout += m.bond;
+            pot.total = payout;
+            m.bond = 0;
+        }
         _payExact(pot.token, auth.recipient, payout);
-        uint256 nftTokenId = _mintReceipt(
-            pot.token, potId, auth.recipient, payout, _weightedCostBasis(potId), pot.platform, pot.handle, "", ""
-        );
+        uint256 nftTokenId = _mintReceipt(pot.token, potId, auth.recipient, payout, basis, pot.platform, pot.handle, "", "");
         emit PotClaimed(potId, auth.recipient, nftTokenId, payout);
+    }
+
+    /// @notice Optimistic resolution state for `potId`; all fields zero when
+    ///         nobody proposed a milestone for the pot.
+    function potMilestone(bytes32 potId) external view returns (PotMilestone memory) {
+        return _potMilestones[potId];
+    }
+
+    /// @notice Proposes that a pot's milestone happened, naming the payout
+    ///         recipient and a proof link. Permissionless by design: a
+    ///         proposal alone moves nothing, and it can only finalize after
+    ///         the challenge window, so spam costs the proposer gas and
+    ///         nothing else. The recipient is frozen here because the later
+    ///         unsigned claim has no voucher to bind it to.
+    /// @param potId PENDING pot whose milestone is asserted.
+    /// @param recipient Payout address for the unsigned claim path.
+    /// @param proofURI Link to the evidence (clip, VOD, screenshot).
+    function proposePotMilestone(bytes32 potId, address recipient, string calldata proofURI) external {
+        Pot storage pot = _pots[potId];
+        if (pot.status != PotStatus.PENDING) revert PotNotPending();
+        if (block.timestamp >= pot.expiry) revert Expired();
+        if (recipient == address(0)) revert RecipientZero();
+        PotMilestone storage m = _potMilestones[potId];
+        if (m.stage != MilestoneStage.NONE) revert MilestoneStageInvalid();
+
+        m.stage = MilestoneStage.PROPOSED;
+        m.proposer = msg.sender;
+        m.recipient = recipient;
+        // casting to 'uint64' is safe because block timestamps fit in uint64 until year 2554
+        // forge-lint: disable-next-line(unsafe-typecast)
+        m.proposedAt = uint64(block.timestamp);
+        m.proofURI = proofURI;
+        emit PotMilestoneProposed(potId, msg.sender, recipient, proofURI, m.proposedAt + challengeWindow);
+    }
+
+    /// @notice Escalates a proposed milestone to the signer, staking a bond
+    ///         of 1% of the pot total in the pot's own token. Only a live
+    ///         contributor may dispute — the participants with money at
+    ///         stake are the jury pool — and the bond makes a bad-faith
+    ///         dispute self-harming instead of a free permanent grief.
+    /// @param potId Pot whose PROPOSED milestone is contested.
+    function disputePotMilestone(bytes32 potId) external {
+        Pot storage pot = _pots[potId];
+        if (pot.status != PotStatus.PENDING) revert PotNotPending();
+        PotMilestone storage m = _potMilestones[potId];
+        if (m.stage != MilestoneStage.PROPOSED) revert MilestoneStageInvalid();
+        if (block.timestamp >= m.proposedAt + challengeWindow) revert ChallengeWindowClosed();
+        if (_contributions[potId][msg.sender].amount == 0) revert NotParticipant();
+
+        uint256 bond = (pot.total * DISPUTE_BOND_BPS) / 10_000;
+        if (bond == 0) bond = 1;
+
+        m.stage = MilestoneStage.DISPUTED;
+        m.disputer = msg.sender;
+        m.bond = bond;
+        // stage flips before the pull, so even a hostile token cannot
+        // re-enter into a second dispute of the same proposal
+        _pullExact(pot.token, bond);
+        emit PotMilestoneDisputed(potId, msg.sender, bond);
+    }
+
+    /// @notice Finalizes an undisputed proposal once its challenge window
+    ///         closed. Anyone may call; the wait itself is the guard.
+    /// @param potId Pot whose PROPOSED milestone has gone unchallenged.
+    function finalizePotMilestone(bytes32 potId) external {
+        Pot storage pot = _pots[potId];
+        if (pot.status != PotStatus.PENDING) revert PotNotPending();
+        PotMilestone storage m = _potMilestones[potId];
+        if (m.stage != MilestoneStage.PROPOSED) revert MilestoneStageInvalid();
+        if (block.timestamp < m.proposedAt + challengeWindow) revert ChallengeWindowOpen();
+        m.stage = MilestoneStage.RESOLVED;
+        emit PotMilestoneResolved(potId);
+    }
+
+    /// @notice Pays a RESOLVED pot to the recipient frozen at proposal time,
+    ///         with no signature at all: the undisputed window is the
+    ///         authorization. The voucher path (`claimPot`) stays available
+    ///         as the signer's fast path and as the arbiter of disputes.
+    /// @param potId Pot whose milestone finalized as RESOLVED.
+    function claimResolvedPot(bytes32 potId) external {
+        Pot storage pot = _pots[potId];
+        if (pot.status != PotStatus.PENDING) revert PotNotPending();
+        PotMilestone storage m = _potMilestones[potId];
+        if (m.stage != MilestoneStage.RESOLVED) revert MilestoneStageInvalid();
+        if (block.timestamp >= pot.expiry) revert Expired();
+
+        _requireAuthorizedRecipient(pot.token, m.recipient);
+
+        pot.status = PotStatus.CLAIMED;
+        uint256 payout = pot.total;
+        _payExact(pot.token, m.recipient, payout);
+        uint256 nftTokenId = _mintReceipt(
+            pot.token, potId, m.recipient, payout, _weightedCostBasis(potId), pot.platform, pot.handle, "", ""
+        );
+        emit PotClaimed(potId, m.recipient, nftTokenId, payout);
+    }
+
+    /// @notice Signer ruling that a disputed pot's milestone is false:
+    ///         refunds the disputer's bond in full and marks the milestone
+    ///         REJECTED, leaving the pot PENDING so contributors refund
+    ///         their own stakes. The whistleblower is never punished for a
+    ///         correct dispute.
+    /// @param potId Pot whose DISPUTED milestone the signer rejects.
+    /// @param auth Rejection authorization signed by the trusted signer.
+    /// @param signature EIP-712 signature over `hashPotRejectionAuth(auth)`.
+    function rejectPotMilestone(bytes32 potId, PotRejectionAuth calldata auth, bytes calldata signature) external {
+        Pot storage pot = _pots[potId];
+        if (pot.status != PotStatus.PENDING) revert PotNotPending();
+        if (block.timestamp > auth.deadline) revert Expired();
+        if (auth.potId != potId || auth.milestoneHash != pot.milestoneHash) revert InvalidSignature();
+        if (ECDSA.recover(hashPotRejectionAuth(auth), signature) != trustedSigner) revert InvalidSignature();
+
+        PotMilestone storage m = _potMilestones[potId];
+        if (m.stage != MilestoneStage.DISPUTED) revert MilestoneStageInvalid();
+
+        uint256 bond = m.bond;
+        m.stage = MilestoneStage.REJECTED;
+        m.bond = 0;
+        if (bond != 0) _payExact(pot.token, m.disputer, bond);
+        emit PotMilestoneRejected(potId, m.disputer, bond);
+    }
+
+    /// @notice EIP-712 digest of `auth`, exposed so the trusted signer and
+    ///         the tests produce the exact bytes `rejectPotMilestone`
+    ///         recovers from.
+    /// @param auth Rejection authorization to hash.
+    /// @return Typed-data digest of `auth`.
+    function hashPotRejectionAuth(PotRejectionAuth calldata auth) public view returns (bytes32) {
+        return _hashTypedDataV4(keccak256(abi.encode(POT_REJECTION_TYPEHASH, auth.potId, auth.milestoneHash, auth.deadline)));
+    }
+
+    /// @notice Sets the dispute window for pot milestone proposals. Owner only.
+    /// @param window New challenge window, in seconds.
+    function setChallengeWindow(uint64 window) external onlyOwner {
+        challengeWindow = window;
+        emit ChallengeWindowSet(window);
     }
 
     /// @notice Returns the caller's live contribution from a PENDING pot.

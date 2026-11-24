@@ -139,16 +139,36 @@ contract AdminTest is Test {
     }
 
     function test_setTrustedSigner_rotatesSignatures() public {
-        bytes32 giftId = _deposit();
-        StonkGiftEscrow.ClaimAuth memory auth = _auth(giftId, bob);
-        bytes memory staleSignature = _signWith(SIGNER_PK, auth);
+        bytes32 first = _deposit();
+        bytes32 second = _deposit();
 
         address newSigner = vm.addr(NEW_SIGNER_PK);
         vm.expectEmit(true, false, false, false);
-        emit StonkGiftEscrow.TrustedSignerChanged(newSigner);
+        emit StonkGiftEscrow.TrustedSignerQueued(newSigner, uint64(block.timestamp + 1 days));
         escrow.setTrustedSigner(newSigner);
+        assertEq(escrow.pendingSigner(), newSigner);
+        // the queue does not rotate anything by itself
+        assertEq(escrow.trustedSigner(), vm.addr(SIGNER_PK));
+
+        // during the public delay the current signer still authorizes claims
+        StonkGiftEscrow.ClaimAuth memory firstAuth = _auth(first, bob);
+        vm.prank(relayer);
+        escrow.claimGift(firstAuth, _signWith(SIGNER_PK, firstAuth));
+
+        // applying early reverts; after the delay anyone may apply
+        vm.expectRevert(StonkGiftErrors.SignerChangeTooEarly.selector);
+        escrow.applyTrustedSigner();
+        vm.warp(block.timestamp + 1 days);
+        vm.expectEmit(true, false, false, false);
+        emit StonkGiftEscrow.TrustedSignerChanged(newSigner);
+        vm.prank(relayer);
+        escrow.applyTrustedSigner();
+        assertEq(escrow.trustedSigner(), newSigner);
+        assertEq(escrow.pendingSigner(), address(0));
 
         // the old signer's authorization dies with the rotation
+        StonkGiftEscrow.ClaimAuth memory auth = _auth(second, bob);
+        bytes memory staleSignature = _signWith(SIGNER_PK, auth);
         vm.prank(relayer);
         vm.expectRevert(StonkGiftErrors.InvalidSignature.selector);
         escrow.claimGift(auth, staleSignature);
@@ -156,7 +176,39 @@ contract AdminTest is Test {
         // the new signer's signature pays the same gift
         vm.prank(relayer);
         escrow.claimGift(auth, _signWith(NEW_SIGNER_PK, auth));
-        assertEq(token.balanceOf(bob), AMOUNT);
+        assertEq(token.balanceOf(bob), 2 * AMOUNT);
+    }
+
+    function test_signerRotation_queueLifecycle() public {
+        address first = makeAddr("firstSigner");
+        address second = makeAddr("secondSigner");
+
+        // a fresh queue overwrites the pending one
+        escrow.setTrustedSigner(first);
+        uint64 effectiveAt = escrow.signerChangeAt();
+        escrow.setTrustedSigner(second);
+        assertEq(escrow.pendingSigner(), second);
+        assertEq(escrow.signerChangeAt(), effectiveAt);
+
+        // the zero address is never a valid signer
+        vm.expectRevert(StonkGiftErrors.SignerZero.selector);
+        escrow.setTrustedSigner(address(0));
+
+        // once applied, nothing is queued anymore
+        vm.warp(effectiveAt);
+        escrow.applyTrustedSigner();
+        vm.expectRevert(StonkGiftErrors.NoPendingSignerChange.selector);
+        escrow.applyTrustedSigner();
+    }
+
+    function test_setChallengeWindow_ownerOnlyAndApplies() public {
+        address eve = makeAddr("eveWindow");
+        vm.prank(eve);
+        vm.expectRevert(StonkGiftErrors.NotOwner.selector);
+        escrow.setChallengeWindow(1 hours);
+
+        escrow.setChallengeWindow(1 hours);
+        assertEq(escrow.challengeWindow(), 1 hours);
     }
 
     function test_admin_onlyOwner() public {

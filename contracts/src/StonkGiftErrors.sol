@@ -139,4 +139,30 @@ interface StonkGiftErrors {
     /// @dev Pay token reports zero decimals or more than eight, which the
     ///      8-decimal USD cost-basis normalization cannot express.
     error PayTokenDecimalsUnsupported(uint8 decimals);
+
+    /// @dev Pot milestone operation reached in the wrong stage (propose on
+    ///      an already-proposed milestone, finalize on a disputed one,
+    ///      unsigned claim before resolution, and so on).
+    error MilestoneStageInvalid();
+
+    /// @dev Finalize requested while the challenge window is still open.
+    error ChallengeWindowOpen();
+
+    /// @dev Dispute requested after the challenge window closed.
+    error ChallengeWindowClosed();
+
+    /// @dev Dispute requested by an address with no live contribution.
+    error NotParticipant();
+
+    /// @dev Milestone proposal named the zero address as payout recipient.
+    error RecipientZero();
+
+    /// @dev Queued signer rotation applied before its delay elapsed.
+    error SignerChangeTooEarly();
+
+    /// @dev Signer rotation applied with nothing queued.
+    error NoPendingSignerChange();
+
+    /// @dev Signer rotation queued the zero address.
+    error SignerZero();
 }

@@ -15,6 +15,10 @@ audience has gifted aggregates into a live portfolio rendered as a stream overla
 | `indexer/` | Event indexer feeding the overlay in real time |
 | `web/` | Viewer app, creator dashboard, OBS browser source |
 
+The Stocks Maxxing feature plan — optimistic milestone resolution, the
+meme/community surfaces and their implementation notes — lives in
+[`FEATURES.md`](FEATURES.md).
+
 ## Surfaces
 
 The web app serves three surfaces plus a dashboard; see `web/README.md` for
@@ -58,7 +62,7 @@ of showing zeros.
 Verification:
 
 ```bash
-cd contracts && forge test          # 104 passing, 2 opt-in skips
+cd contracts && forge test          # 117 passing, 2 opt-in skips
 cd backend  && bun run test         # indexer handlers and schema
 cd frontend && bun run test         # money formatting, voucher, overlay
 ```
