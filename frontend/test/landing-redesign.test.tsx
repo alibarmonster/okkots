@@ -1,0 +1,132 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { giftHref } from "../components/landing/start-gift-form";
+import { stubLandingDom } from "./jsdom-landing";
+
+async function renderHome() {
+  const { default: Page } = await import("../app/page");
+  render(<Page />);
+}
+
+beforeAll(() => stubLandingDom());
+afterEach(() => {
+  cleanup();
+  vi.resetModules();
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("landing redesign", () => {
+  it("renders the coin crew hero heading, ticker marquee, and platform glyph cards", async () => {
+    await renderHome();
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Gift a stock. Not a tip." }),
+    ).toBeDefined();
+
+    expect(
+      screen.getByRole("region", { name: "Tokenized stock prices on Base" }),
+    ).toBeDefined();
+    expect(screen.getAllByText("AAPLc").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("$231.36").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("+1.42%").length).toBeGreaterThanOrEqual(1);
+
+    const imgs = Array.from(document.querySelectorAll("img"));
+    expect(imgs.some((img) => img.getAttribute("src") === "/logos/nvidia.svg")).toBe(true);
+
+    expect(screen.getByRole("heading", { level: 3, name: "YouTube" })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 3, name: "Twitch" })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 3, name: "Kick" })).toBeDefined();
+  });
+
+  it("validates handles and builds gift route URLs in giftHref", () => {
+    expect(giftHref("twitch", "@alice")).toEqual({ href: "/gift/twitch/alice" });
+    expect(giftHref("x", "  ")).toEqual({ error: "Enter the creator's handle." });
+    expect(giftHref("x", "bad handle!")).toEqual({
+      error: "Handles use letters, numbers and underscores.",
+    });
+  });
+
+  it("renders TakeoverNav with OKKOTS brand, Open menu button, and Sign in button", async () => {
+    const { SiteHeader } = await import("../components/landing/site-header");
+    render(<SiteHeader />);
+
+    expect(screen.getByRole("link", { name: "OKKOTS" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("button", { name: "Open menu" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeDefined();
+    expect(screen.getByRole("navigation", { name: "Main" }).className).toContain("w-[min(100%,38rem)]");
+  });
+
+  it("connects Sign in button to Privy session login", async () => {
+    const login = vi.fn();
+    const { buildPrivySession, SessionContext } = await import("../lib/session");
+    const { SiteHeader } = await import("../components/landing/site-header");
+    const session = buildPrivySession({
+      ready: true,
+      user: null,
+      login,
+      logout: async () => {},
+      getAccessToken: async () => null,
+    });
+    render(
+      <SessionContext.Provider value={session}>
+        <SiteHeader />
+      </SessionContext.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows signed-in handle and Sign out button calling Privy logout", async () => {
+    const logout = vi.fn(async () => {});
+    const { buildPrivySession, SessionContext } = await import("../lib/session");
+    const { SiteHeader } = await import("../components/landing/site-header");
+    const session = buildPrivySession({
+      ready: true,
+      user: { linkedAccounts: [{ type: "twitch_oauth", username: "rani" }] },
+      login: () => {},
+      logout,
+      getAccessToken: async () => "token",
+    });
+    render(
+      <SessionContext.Provider value={session}>
+        <SiteHeader />
+      </SessionContext.Provider>,
+    );
+
+    expect(screen.getByRole("link", { name: "@rani" }).getAttribute("href")).toBe("/dashboard");
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("routes registered okkots usernames to /[handle] and rejects unregistered ones", () => {
+    expect(giftHref("okkots", "@alice")).toEqual({ href: "/alice" });
+    expect(giftHref("okkots", "@unregistered")).toEqual({
+      error: "@unregistered is not registered on okkots.",
+    });
+  });
+
+  it("renders CreatorGiftPage only for registered okkots usernames", async () => {
+    const { default: CreatorGiftPage } = await import("../components/CreatorGiftPage");
+    const { resetRegistryForTests } = await import("../lib/registry");
+    resetRegistryForTests();
+
+    render(<CreatorGiftPage handle="alice" />);
+    expect(screen.getByRole("heading", { level: 1, name: "Alice" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "AAPLc" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "NVDAc" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Send gift" })).toBeDefined();
+
+    cleanup();
+
+    render(<CreatorGiftPage handle="unregistered" />);
+    expect(
+      screen.getByRole("heading", { level: 1, name: "@unregistered is not registered on okkots" }),
+    ).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Send gift" })).toBeNull();
+  });
+});

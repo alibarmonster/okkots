@@ -1,40 +1,45 @@
 @import "tailwindcss";
 
 /*
- * okkots landing palette: a two-plate riso print. Values come from the `riso` tone of
- * dot-screen-footer so the footer and the page are the same ink. See docs/design.md §2.
+ * okkots palette: crisp editorial white with deep midnight ink and Base blue (#0052ff).
+ * Keeps every semantic token name shared across gift, claim, overlay and dashboard pages.
  */
 @theme {
-  --color-paper: #f6f0e2;
-  --color-paper-2: #efe7d6;
-  --color-ink: #123f8c;
-  --color-ink-deep: #0d2f6b;
+  --color-paper: #fafbfd;
+  --color-paper-2: #f1f3f8;
+  --color-ink: #0a0f1f;
+  --color-ink-deep: #050812;
   --color-warm: #f0458f;
   --color-warm-soft: #fbd3e4;
   --color-graphite: #1c1917;
   --color-gain: #15803d;
   --color-loss: #b91c1c;
+  --color-success: #15803d;
+  --color-destructive: #b91c1c;
+
+  --color-azure: #0052ff;
+  --color-azure-600: #0041cc;
+  --color-azure-50: #eef3ff;
+  --color-line: #e2e5ee;
+  --color-mist: #f1f3f8;
 
   /* Semantic aliases the hantui components read by name. */
-  --color-background: #f6f0e2;
-  --color-foreground: #123f8c;
-  --color-border: #d8d0bd;
-  /* Muted text on paper: 6.54:1. Anything lighter failed the contrast pass. */
-  --color-muted-foreground: #4a5570;
-  /* Muted text on the ink plate: 6.57:1. */
-  --color-on-ink-muted: #c6d3ea;
-  /* Small warm text: 5.05:1 on paper. The bright riso warm stays for display sizes only. */
+  --color-background: #fafbfd;
+  --color-foreground: #0a0f1f;
+  --color-border: #e2e5ee;
+  --color-muted-foreground: #535b6e;
+  --color-on-ink-muted: #a3acc2;
   --color-warm-ink: #c41766;
   --color-warm-on-ink: #ff9ec7;
   --color-secondary: #1c1917;
-  --color-text-secondary: #414a5c;
-  --color-surface-2: #efe7d6;
-  --color-ring: #123f8c;
-  --color-input: #d8d0bd;
+  --color-text-secondary: #3c4456;
+  --color-surface-2: #f1f3f8;
+  --color-ring: #0052ff;
+  --color-input: #d5d9e4;
 
-  --font-sans: var(--font-source-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: var(--font-fira-code), ui-monospace, "SFMono-Regular", Menlo, monospace;
-  --font-display: var(--font-playfair), ui-serif, Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-host-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-dm-mono), ui-monospace, monospace;
+  --font-display: var(--font-host-grotesk), ui-sans-serif, system-ui, sans-serif;
 
   /* Motion curves (review-animations STANDARDS): strong versions of the built-in keywords,
      so `ease-out`/`ease-in-out` utilities land on these, not the browser defaults. */
@@ -42,7 +47,103 @@
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
-/* The hantui components ask for this variable by name; playfair stands in for Geist Serif. */
 :root {
-  --font-geist-serif: var(--font-playfair);
+  --font-geist-serif: var(--font-host-grotesk);
+  --font-geist-mono: var(--font-dm-mono);
+  --surface: #eef1f7;
+  --success: #15803d;
+  --destructive: #b91c1c;
+  --foreground: #0a0f1f;
+}
+
+::selection {
+  background: #0052ff;
+  color: #fff;
+}
+
+html {
+  caret-color: #0052ff;
+  scrollbar-color: #c3c9d6 transparent;
+}
+
+:focus-visible {
+  outline: 2px solid #0052ff;
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes word-rise {
+  from {
+    transform: translate3d(0, 105%, 0);
+  }
+}
+
+@keyframes fade-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes marquee {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.split-word {
+  display: inline-block;
+  animation: word-rise 900ms var(--ease-out) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.hero-rise {
+  animation: fade-rise 800ms var(--ease-out) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.hero-fade {
+  animation: fade-in 1000ms var(--ease-out) both;
+  animation-delay: var(--d, 0ms);
+}
+
+.marquee {
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.marquee-track {
+  animation: marquee 48s linear infinite;
+}
+
+.marquee:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .split-word {
+    animation: none;
+  }
+
+  .hero-rise,
+  .hero-fade {
+    animation: fade-in 300ms ease both;
+    animation-delay: var(--d, 0ms);
+  }
+
+  .marquee-track {
+    animation: none;
+  }
+
+  .marquee {
+    overflow-x: auto;
+  }
 }

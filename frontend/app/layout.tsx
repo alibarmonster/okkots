@@ -1,31 +1,24 @@
-// App Router root layout: loads Tailwind, the three faces the landing page prints with, and the
-// document shell every surface (gift, claim, overlay, dashboard) renders inside. Providers mounts
+// App Router root layout: loads Tailwind, Host Grotesk & DM Mono, and the document shell
+// every surface (gift, claim, overlay, dashboard) renders inside. Providers mounts
 // Privy only when NEXT_PUBLIC_PRIVY_APP_ID is set; unconfigured, the tree is unchanged.
 import type { Metadata } from "next";
-import { Fira_Code, Playfair_Display, Source_Sans_3 } from "next/font/google";
+import { DM_Mono, Host_Grotesk } from "next/font/google";
 
 import "./globals.css";
 import { Providers } from "./providers";
 
-/** Body face. Preloaded: it sets almost every word on the page. */
-const sourceSans = Source_Sans_3({
+/** Primary sans and display face. */
+const hostGrotesk = Host_Grotesk({
   subsets: ["latin"],
-  variable: "--font-source-sans",
+  variable: "--font-host-grotesk",
   display: "swap",
 });
 
-/** Display face for headlines; stands in for Geist Serif via `--font-geist-serif`. */
-const playfair = Playfair_Display({
+/** Mono face for tickers, amounts, handles and durations. */
+const dmMono = DM_Mono({
   subsets: ["latin"],
-  variable: "--font-playfair",
-  display: "swap",
-  preload: false,
-});
-
-/** Mono face for labels, prices and receipt figures. */
-const firaCode = Fira_Code({
-  subsets: ["latin"],
-  variable: "--font-fira-code",
+  weight: ["400", "500"],
+  variable: "--font-dm-mono",
   display: "swap",
   preload: false,
 });
@@ -42,7 +35,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${sourceSans.variable} ${playfair.variable} ${firaCode.variable}`}
+      className={`${hostGrotesk.variable} ${dmMono.variable}`}
     >
       <body className="min-h-dvh bg-paper font-sans text-ink antialiased">
         <Providers>{children}</Providers>

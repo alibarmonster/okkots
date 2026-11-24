@@ -17,8 +17,10 @@ vi.mock("../lib/escrow", async (orig) => {
   return { ...actual, readPortfolio: vi.fn() };
 });
 
+import CreatorGiftPage from "../components/CreatorGiftPage";
 import DashboardPage from "../app/dashboard/page";
 import { readPortfolio } from "../lib/escrow";
+import { resetRegistryForTests } from "../lib/registry";
 import { buildPrivySession, SessionContext } from "../lib/session";
 import { handleHash } from "../lib/voucher";
 
@@ -40,6 +42,7 @@ function portfolio() {
 }
 
 beforeEach(() => {
+  resetRegistryForTests();
   savedEnv = {};
   for (const key of ENV_KEYS) {
     savedEnv[key] = process.env[key];
@@ -52,6 +55,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetRegistryForTests();
   vi.unstubAllGlobals();
   for (const key of ENV_KEYS) {
     const value = savedEnv[key];
@@ -144,5 +148,26 @@ describe("dashboard", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(
       "execution reverted: NotYetExpired()",
     );
+  });
+
+  it("registers an okkots-only username in the dashboard so /[handle] works immediately", async () => {
+    render(<DashboardPage />);
+
+    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "kaito" } });
+    fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Kaito" } });
+    fireEvent.change(screen.getByLabelText("Creator bio"), {
+      target: { value: "Live coding & tokenized equities." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Register username" }));
+
+    expect(screen.getByRole("link", { name: "Open gift page" }).getAttribute("href")).toBe("/kaito");
+    expect(screen.getByRole("link", { name: "Visit /kaito" }).getAttribute("href")).toBe("/kaito");
+
+    cleanup();
+
+    render(<CreatorGiftPage handle="kaito" />);
+    expect(screen.getByRole("heading", { level: 1, name: "Kaito" })).toBeDefined();
+    expect(screen.getByText("Live coding & tokenized equities.")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Send gift" })).toBeDefined();
   });
 });

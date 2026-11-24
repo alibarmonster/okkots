@@ -11,7 +11,7 @@ import { getGlyphAtlas, loadGlyphFont, monoFontFamily, type GlyphAtlas } from "@
 import { rampGlyphs } from "@/lib/glyph/ramp";
 import { sampleImage, sampleSource, type GlyphSample } from "@/lib/glyph/sample-image";
 
-export type GlyphMapTone = "green" | "indigo" | "ember" | "mono" | "riso";
+export type GlyphMapTone = "green" | "indigo" | "ember" | "mono" | "riso" | "youtube" | "twitch" | "kick";
 export type GlyphMapRamp = "classic" | "binary" | "blocks";
 
 export interface GlyphMapWatcher {
@@ -70,6 +70,9 @@ const TONES: Record<GlyphMapTone, ToneColors> = {
   ember: { ground: "#fff1e8", ink: "#a3320a", soft: "#f0a47e", hot: "#ee6316", panel: "#a3320a", panelFg: "#fff7f2", panelMuted: "#ffd9c4" },
   mono: { ground: "#f4f4f5", ink: "#18181b", soft: "#a1a1aa", hot: "#52525b", panel: "#18181b", panelFg: "#fafafa", panelMuted: "#d4d4d8" },
   riso: { ground: "#f6f0e2", ink: "#123f8c", soft: "#9db4e0", hot: "#f0458f", panel: "#123f8c", panelFg: "#f6f0e2", panelMuted: "#c9d6ea" },
+  youtube: { ground: "#fff6f5", ink: "#ff0000", soft: "#ff8a80", hot: "#282828", panel: "#cc0000", panelFg: "#fff7f6", panelMuted: "#ffe1de" },
+  twitch: { ground: "#f6f1ff", ink: "#9146ff", soft: "#c6a6ff", hot: "#1f1235", panel: "#772ce8", panelFg: "#faf7ff", panelMuted: "#e4d7ff" },
+  kick: { ground: "#0b0e0f", ink: "#53fc18", soft: "#2e8c10", hot: "#e9ffe0", panel: "#141a17", panelFg: "#f3fff0", panelMuted: "#a9b8a6" },
 };
 
 const SERIF = "[font-family:var(--font-geist-serif),ui-serif,Georgia,'Times_New_Roman',serif]";

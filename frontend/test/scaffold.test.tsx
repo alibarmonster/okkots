@@ -8,9 +8,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("next/font/google", () => {
   const face = (variable: string) => ({ variable, style: {} });
   return {
-    Source_Sans_3: () => face("--font-source-sans"),
-    Playfair_Display: () => face("--font-playfair"),
-    Fira_Code: () => face("--font-fira-code"),
+    Host_Grotesk: () => face("--font-host-grotesk"),
+    DM_Mono: () => face("--font-dm-mono"),
   };
 });
 

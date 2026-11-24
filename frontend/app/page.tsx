@@ -1,9 +1,15 @@
-// Landing page. Ink hero, paper body, halftone footer. Five bands: the claim, how a gift moves,
-// what chat sees, what the contract guarantees, and the way in. See docs/design.md.
+// Landing page. Onda-inspired editorial structure with CoinCrewHero, tokenized stock marquee,
+// DotBurstFeatureTabs, multi-platform GlyphMapCard overlays (YouTube, Twitch, Kick) and halftone footer.
 // The overlay link only claims "live" when the indexer endpoint is configured;
 // unconfigured, it says demo and the overlay itself shows its notice.
 import Link from "next/link";
 
+import { ProcessSteps, type ProcessStep } from "@/components/landing/process-steps";
+import { ScrollWords } from "@/components/landing/scroll-words";
+import { SiteHeader } from "@/components/landing/site-header";
+import { SplitHeading } from "@/components/landing/split-heading";
+import { StartGiftForm } from "@/components/landing/start-gift-form";
+import { TickerMarquee } from "@/components/landing/ticker-marquee";
 import { CoinCrewHero, type CoinAgent } from "@/components/ui/coin-crew-hero/coin-crew-hero";
 import {
   DotBurstFeatureTabs,
@@ -11,10 +17,10 @@ import {
   type DotBurstFeature,
 } from "@/components/ui/dot-burst-feature-tabs/dot-burst-feature-tabs";
 import { DotScreenFooter } from "@/components/ui/dot-screen-footer/dot-screen-footer";
-import { GlyphMapCard } from "@/components/ui/glyph-map-card/glyph-map-card";
+import { GlyphMapCard, type GlyphMapTone } from "@/components/ui/glyph-map-card/glyph-map-card";
 
-const GIFT_HREF = "/gift/twitch/alice";
-const OVERLAY_HREF = "/overlay/twitch/alice";
+const GIFT_HREF = "/alice";
+const OVERLAY_HREF = "/overlay/okkots/alice";
 
 /** True when the indexer GraphQL endpoint is wired, so "live" is honest. */
 const INDEXER_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_INDEXER_HTTP);
@@ -22,26 +28,37 @@ const INDEXER_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_INDEXER_HTTP);
 /** USDC pay claims appear only while the pay token env is wired. */
 const USDC_PAY_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_PAY_TOKEN_ADDRESS);
 
-/** Riso ink, warm and two neutrals: the only coin faces the page uses. */
+const CONTAINER = "mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-12";
+const SECTION = "border-t border-line py-24 md:py-36";
+const H2 = "text-[clamp(2.25rem,4.6vw,4.25rem)] font-medium leading-[0.98] tracking-[-0.04em] text-balance";
+const SIDE_P = "text-[17px] leading-relaxed text-ink/70";
+
 const COINS: CoinAgent[] = [
-  { color: "#123f8c", mood: "happy" },
+  { color: "#0052ff", mood: "happy" },
   { color: "#f0458f", mood: "grin" },
-  { color: "#efe7d6", mood: "wink" },
-  { color: "#1c1917", mood: "cool" },
+  { color: "#eef1f7", mood: "wink" },
+  { color: "#0a0f1f", mood: "cool" },
+  { color: "#f5b83d", mood: "surprised" },
+  { color: "#8fb0ff", mood: "shy" },
 ];
 
-const TICKERS = ["AAPLc", "NVDAc", "TSLAc", "SPYc"];
-
-const STEPS = [
-  { n: "01", k: "Pick", body: "A ticker, an amount, one line of text, a card theme." },
+const STEPS: ProcessStep[] = [
+  {
+    n: "01",
+    k: "Pick",
+    meta: "under a minute",
+    body: "A ticker, an amount, one line of text, a card theme.",
+  },
   {
     n: "02",
     k: "Lock",
+    meta: "until claimed or expired",
     body: "The shares sit in the escrow contract. Unclaimed, they return to you.",
   },
   {
     n: "03",
     k: "Claim",
+    meta: "one social login",
     body: "Their social login signs the claim. Shares and a receipt NFT land.",
   },
 ];
@@ -52,14 +69,14 @@ const USDC_PAY_FEATURE: DotBurstFeature = {
   id: "usdc",
   title: "Pay in USDC",
   description: "Swap into the stock and gift it, one signature.",
-  color: "#c41766",
+  color: "#2775ca",
   card: (
     <FeatureNote
       app="okkots"
       title="Paid 25 USDC"
       body="Swapped into 0.43 AAPLc and locked in escrow in one transaction."
       chip="atomic"
-      accent="#c41766"
+      accent="#2775ca"
     >
       <span className="font-mono text-sm tabular-nums">1 prompt · 0.43 shares</span>
     </FeatureNote>
@@ -71,14 +88,14 @@ const FEATURES: DotBurstFeature[] = [
     id: "gift",
     title: "Gift a real stock",
     description: "Any approved B20 equity, from a dollar up.",
-    color: "#123f8c",
+    color: "#0052ff",
     card: (
       <FeatureNote
         app="okkots"
         title="AAPLc gift"
         body="You sent 0.25 AAPLc to @alice with a note."
         chip="in escrow"
-        accent="#123f8c"
+        accent="#0052ff"
       >
         <span className="font-mono text-2xl tabular-nums">$57.84</span>
       </FeatureNote>
@@ -88,14 +105,14 @@ const FEATURES: DotBurstFeature[] = [
     id: "escrow",
     title: "Locked, refundable",
     description: "Unclaimed gifts return to the sender after expiry.",
-    color: "#f0458f",
+    color: "#e23d82",
     card: (
       <FeatureNote
         app="okkots"
         title="Gift expires in 7 days"
         body="If it is never claimed, the shares go back to you."
         chip="refundable"
-        accent="#f0458f"
+        accent="#e23d82"
       >
         <span className="font-mono text-sm tabular-nums">unlock · 21 Nov 2026</span>
       </FeatureNote>
@@ -105,7 +122,7 @@ const FEATURES: DotBurstFeature[] = [
     id: "claim",
     title: "Claim without gas",
     description: "Smart-wallet claim, paymaster sponsored.",
-    color: "#0d2f6b",
+    color: "#0a0f1f",
     card: (
       <FeatureNote
         app="okkots"
@@ -122,14 +139,14 @@ const FEATURES: DotBurstFeature[] = [
     id: "overlay",
     title: "Live on stream",
     description: "Pending and claimed, counted apart.",
-    color: "#1c1917",
+    color: "#003ecb",
     card: (
       <FeatureNote
         app="OBS overlay"
         title="Chat's Portfolio"
         body="A refunded gift never inflates the number chat is proud of."
         chip="live"
-        accent="#123f8c"
+        accent="#003ecb"
       >
         <span className="font-mono text-2xl tabular-nums">$1,204.61</span>
       </FeatureNote>
@@ -138,228 +155,269 @@ const FEATURES: DotBurstFeature[] = [
   ...(USDC_PAY_CONFIGURED ? [USDC_PAY_FEATURE] : []),
 ];
 
-const GUARANTEES = [
-  ["escrow", "Shares sit in the contract, never in a wallet we control."],
-  ["clawback", "A gift that is never claimed goes back to its sender, and only to them."],
-  ["signed claims", "Every claim carries a signer authorization bound to the handle hash."],
-  ["policy", "Payout honours the token's own transfer policy, so compliance is enforced on chain."],
+const GUARANTEES: [string, string][] = [
+  ["Escrow", "Shares sit in the contract, never in a wallet we control."],
+  ["Clawback", "A gift that is never claimed goes back to its sender, and only to them."],
+  ["Signed claims", "Every claim carries a signer authorization bound to the handle hash."],
+  [
+    "Policy",
+    "Payout honours the token's own transfer policy, so compliance is enforced on chain.",
+  ],
 ];
 
-const PORTFOLIO_ROWS = [
+const PORTFOLIO_ROWS: [string, string][] = [
   ["pending", "held in escrow, still the sender's"],
   ["claimed", "shares delivered, receipt minted"],
   ["refunded", "returned after expiry, out of both columns"],
 ];
 
+const OVERLAY_CARDS: {
+  id: string;
+  image: string;
+  imageAlt: string;
+  tone: GlyphMapTone;
+  ramp: "blocks" | "classic" | "binary";
+  title: string;
+  description: string;
+  watchers: { people: { name: string }[]; total: number };
+  offsetClass?: string;
+}[] = [
+  {
+    id: "youtube",
+    image: "/glyph/youtube.svg",
+    imageAlt: "YouTube logo drawn in glyphs",
+    tone: "youtube",
+    ramp: "blocks",
+    title: "YouTube",
+    description: "The same overlay, added as an OBS browser source on a YouTube Live stream.",
+    watchers: {
+      people: [{ name: "kaito" }, { name: "rani" }, { name: "bejo" }],
+      total: 213,
+    },
+  },
+  {
+    id: "twitch",
+    image: "/glyph/twitch.svg",
+    imageAlt: "Twitch logo drawn in glyphs",
+    tone: "twitch",
+    ramp: "classic",
+    title: "Twitch",
+    description: "Gifts sent to a Twitch handle, claimed with a Twitch login.",
+    watchers: {
+      people: [{ name: "kaito" }, { name: "rani" }, { name: "bejo" }],
+      total: 482,
+    },
+    offsetClass: "md:mt-20",
+  },
+  {
+    id: "kick",
+    image: "/glyph/kick.svg",
+    imageAlt: "Kick logo drawn in glyphs",
+    tone: "kick",
+    ramp: "binary",
+    title: "Kick",
+    description: "The same overlay, added as an OBS browser source on a Kick stream.",
+    watchers: {
+      people: [{ name: "kaito" }, { name: "rani" }, { name: "bejo" }],
+      total: 96,
+    },
+    offsetClass: "md:mt-10",
+  },
+];
+
 export default function Home() {
   return (
-    <main className="min-h-dvh bg-paper text-ink">
-      <header className="sticky top-0 z-50 border-b border-ink/15 bg-paper">
-        <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-8 px-6">
-          <Link href="/" className="font-display text-[22px] tracking-[-0.01em]">
-            okkots<span className="text-warm">.</span>
-          </Link>
-          <nav
-            aria-label="Primary"
-            className="hidden items-center gap-7 text-[14px] text-muted-foreground md:flex"
-          >
-            <a href="#how" className="hover:text-ink">
-              How it works
-            </a>
-            <a href="#portfolio" className="hover:text-ink">
-              Portfolio
-            </a>
-            <Link href="/dashboard" className="hover:text-ink">
-              Dashboard
-            </Link>
-            <a href="#guarantees" className="hover:text-ink">
-              Guarantees
-            </a>
-          </nav>
-          <Link
-            href={GIFT_HREF}
-            className="ml-auto inline-flex h-10 items-center rounded-full bg-ink px-5 text-[14px] font-medium text-paper transition-[background-color,transform] duration-[160ms] ease-out hover:bg-ink-deep active:scale-[0.97]"
-          >
-            Send a gift
-          </Link>
-        </div>
-      </header>
+    <>
+      <SiteHeader />
+      <main id="main" className="bg-paper text-ink">
+        {/* Hero */}
+        <CoinCrewHero
+          agents={COINS}
+          speed={0.8}
+          track={{ from: [0.58, 1.14], to: [1.14, 0.06] }}
+          narrowTrack={{ from: [-0.08, 0.40], to: [0.76, -0.14] }}
+          maxCoin={240}
+          className="min-h-[100svh] rounded-none bg-paper p-0 sm:p-0"
+        >
+          <div className={`${CONTAINER} flex flex-1 flex-col justify-center pt-24 pb-10 md:pt-28 md:pb-14`}>
+            <div className="my-auto max-w-[44rem]">
+              <SplitHeading
+                as="h1"
+                lines={["Gift a stock.", "Not a tip."]}
+                className="text-[clamp(3.25rem,8.4vw,8rem)] font-medium leading-[0.9] tracking-[-0.04em] text-ink"
+              />
 
-      {/* Hero floods the top with the ink plate; the coins sit on paper inside it.
-          Both columns hang from one line 96px under the header rule, so the hero
-          opens on the same edge every band below it uses. */}
-      <section className="bg-ink text-paper">
-        <div className="mx-auto grid max-w-[1200px] gap-12 px-6 pt-16 pb-16 md:grid-cols-[1.1fr_1fr] md:items-start md:gap-16 md:pt-24 md:pb-24">
-          <div>
-            <h1 className="font-display text-[clamp(2.8rem,5.6vw,4.75rem)] leading-[0.96] tracking-[-0.02em] text-paper">
-              Gift a stock.
-              <br />
-              Not a tip.
-            </h1>
-            <p className="mt-7 max-w-[44ch] text-[17px] leading-[1.65] text-on-ink-muted">
-              Send a slice of a tokenized stock to a streamer by handle. It waits in escrow, they
-              claim it with a social login, and chat watches it grow on stream.
-            </p>
-            <div className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-4">
-              <Link
-                href={GIFT_HREF}
-                className="inline-flex h-12 items-center rounded-full bg-paper px-7 text-[15px] font-medium text-ink transition-[background-color,transform] duration-[160ms] ease-out hover:bg-paper-2 active:scale-[0.97]"
+              <div
+                className="hero-rise mt-8 max-w-md"
+                style={{ "--d": "700ms" } as React.CSSProperties}
               >
-                Send a gift
-              </Link>
+                <p className="text-[17px] leading-relaxed text-ink/75">
+                  Send a slice of a tokenized stock to a streamer by handle. It waits in escrow,
+                  they claim it with a social login, and chat watches it grow on stream.
+                </p>
+
+                <StartGiftForm variant="compact" className="mt-7" />
+
+                <div className="mt-5">
+                  <Link
+                    href={OVERLAY_HREF}
+                    className="text-[14px] font-medium text-ink underline decoration-azure decoration-2 underline-offset-[6px] transition-colors hover:text-azure-600"
+                  >
+                    {INDEXER_CONFIGURED ? "See a live overlay" : "See the overlay (demo data)"}
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </div>
+        </CoinCrewHero>
+
+        <TickerMarquee />
+
+        {/* Why */}
+        <section id="why" aria-label="Why a stock" className={SECTION}>
+          <div className={CONTAINER}>
+            <div className="lg:w-9/12">
+              <ScrollWords
+                lead="A tip is spent before the stream ends. A share of a real company stays, and chat can watch it grow."
+                rest="Tokenized equities on Base, sent by handle, held in escrow until the creator claims them."
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* How */}
+        <section id="how" className={SECTION}>
+          <div className={CONTAINER}>
+            <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
+              <h2 className={`${H2} lg:col-span-7`}>
+                Three steps, and the money never leaves the stock.
+              </h2>
+              <p className={`${SIDE_P} lg:col-span-4 lg:col-start-9`}>
+                No wallet setup for the creator. Pick a ticker, lock it in escrow, and they claim it
+                with a social login.
+              </p>
+            </div>
+            <div className="mt-16 md:mt-24">
+              <ProcessSteps steps={STEPS} />
+            </div>
+          </div>
+        </section>
+
+        {/* Features */}
+        <section id="features" className={SECTION}>
+          <div className={CONTAINER}>
+            <DotBurstFeatureTabs
+              heading={<>Between the tip and the claim.</>}
+              items={FEATURES}
+              interval={6}
+              dotDensity={0.35}
+            />
+          </div>
+        </section>
+
+        {/* Overlay */}
+        <section id="overlay" className={SECTION}>
+          <div className={CONTAINER}>
+            <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
+              <h2 className={`${H2} lg:col-span-7`}>One overlay. Every stream.</h2>
+              <div className="lg:col-span-4 lg:col-start-9">
+                <p className={SIDE_P}>
+                  Chat&apos;s portfolio renders as a browser source, so it sits in YouTube, Twitch
+                  and Kick scenes alike. Pending and claimed are counted apart, so a refund never
+                  flatters the total.
+                </p>
+                <ul className="mt-6 space-y-2.5 border-t border-line pt-6">
+                  {PORTFOLIO_ROWS.map(([k, v]) => (
+                    <li key={k} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                      <span className="w-24 font-mono text-[12px] tracking-[0.08em] text-warm-ink">
+                        {k}
+                      </span>
+                      <span className="text-[14px] text-text-secondary">{v}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div className="mt-16 grid gap-x-8 gap-y-14 md:mt-24 md:grid-cols-3">
+              {OVERLAY_CARDS.map((card) => (
+                <div key={card.id} className={card.offsetClass}>
+                  <GlyphMapCard
+                    image={card.image}
+                    imageAlt={card.imageAlt}
+                    tone={card.tone}
+                    ramp={card.ramp}
+                    title={card.title}
+                    description={card.description}
+                    location="Base · escrow"
+                    label="Overlay · sample"
+                    cell={8}
+                    watchers={card.watchers}
+                    className="max-w-none"
+                  />
+                  <p className="mt-3 text-[13px] text-muted-foreground">
+                    Browser source · 1920×1080
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-12 flex flex-col items-center gap-2 text-center">
+              <p className="text-[12px] text-muted-foreground">
+                Sample overlays, not live chain data.
+              </p>
               <Link
                 href={OVERLAY_HREF}
-                className="text-[15px] text-paper underline decoration-warm decoration-2 underline-offset-[6px] hover:decoration-[3px]"
+                className="text-[14px] font-medium text-ink underline decoration-azure decoration-2 underline-offset-[6px] transition-colors hover:text-azure-600"
               >
                 {INDEXER_CONFIGURED ? "See a live overlay" : "See the overlay (demo data)"}
               </Link>
             </div>
-            <ul className="mt-10 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-on-ink-muted">
-              {TICKERS.map((t) => (
-                <li key={t} className="border border-paper/35 px-2.5 py-1 font-mono text-paper">
-                  {t}
-                </li>
+          </div>
+        </section>
+
+        {/* Guarantees */}
+        <section id="guarantees" className="bg-ink py-24 text-paper md:py-36">
+          <div className={CONTAINER}>
+            <h2 className={`${H2} text-paper`}>What the contract guarantees.</h2>
+            <dl className="mt-16 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+              {GUARANTEES.map(([k, v]) => (
+                <div key={k} className="border-t border-paper/20 pt-6">
+                  <dt className="text-[17px] font-medium text-paper">{k}</dt>
+                  <dd className="mt-3 text-[15px] leading-[1.6] text-on-ink-muted">{v}</dd>
+                </div>
               ))}
-              <li className="ml-1">+ every approved B20 equity</li>
-            </ul>
+            </dl>
+            <p className="mt-14 max-w-[66ch] text-[13px] leading-[1.6] text-on-ink-muted">
+              Tokenized stocks are offered to eligible persons outside the US; eligibility is
+              enforced by the token&apos;s own transfer policy.
+            </p>
           </div>
+        </section>
 
-          {/* The coins stay a real interactive object; the page owns every word on the hero.
-              The component's demo copy and pill stay off the plate. */}
-          <CoinCrewHero
-            title={<span className="sr-only">Coin crew</span>}
-            description={null}
-            cta={null}
-            agents={COINS}
-            speed={0.8}
-            className="min-h-[22rem] rounded-none border-0 bg-paper p-0 text-ink md:min-h-[26rem]"
-          />
-        </div>
-      </section>
-
-      {/* How a gift moves */}
-      <section id="how" className="border-b border-ink/15">
-        <div className="mx-auto max-w-[1200px] px-6 py-16 md:py-24">
-          <div className="flex flex-wrap items-baseline justify-between gap-4">
-            <h2 className="font-display text-[clamp(1.7rem,2.6vw,2.25rem)] leading-[1.05]">
-              Three steps, and the money never leaves the stock.
-            </h2>
-            <p className="text-[14px] text-muted-foreground">no wallet setup for the creator</p>
-          </div>
-          {/* The grid runs into the band's gutters so the first slip's text lands on the
-              heading's edge; the hairlines between slips carry the inset for the rest. */}
-          <ol className="mt-10 -mx-6 grid gap-px bg-ink/20 md:grid-cols-3">
-            {STEPS.map((s) => (
-              <li key={s.n} className="bg-paper px-6 py-6">
-                <p className="font-mono text-[12px] tracking-[0.1em] text-muted-foreground">
-                  {s.n}
+        {/* Start */}
+        <section id="start" className={SECTION}>
+          <div className={CONTAINER}>
+            <div className="grid gap-12 lg:grid-cols-12 lg:items-end">
+              <div className="min-w-0 lg:col-span-6">
+                <h2 className="text-[clamp(3rem,6.5vw,6rem)] font-medium leading-[0.92] tracking-[-0.04em] text-balance text-ink">
+                  Send the first stock.
+                </h2>
+                <p className="mt-6 max-w-[44ch] text-[17px] leading-[1.65] text-ink/70">
+                  Pick a handle, pick a ticker, write one line. The rest is escrow and a link.
                 </p>
-                <h3 className="mt-2 font-display text-[22px]">{s.k}</h3>
-                <p className="mt-2 max-w-[34ch] text-[15px] leading-[1.6] text-graphite">{s.body}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      {/* What it does: same container, gutters and 64/96 rhythm as every other band. */}
-      <div className="mx-auto max-w-[1200px] px-6 py-16 md:py-24">
-        <DotBurstFeatureTabs
-          heading={<>Between the tip and the claim.</>}
-          items={FEATURES}
-          interval={6}
-          dotDensity={0.35}
-        />
-      </div>
-
-      {/* Portfolio */}
-      <section
-        id="portfolio"
-        className="mx-auto grid max-w-[1200px] items-center gap-12 px-6 py-16 md:grid-cols-[1fr_0.95fr] md:py-24"
-      >
-        <div>
-          <h2 className="font-display text-[clamp(1.9rem,3vw,2.6rem)] leading-[1.05]">
-            One pool chat can watch.
-          </h2>
-          <p className="mt-5 max-w-[48ch] text-[16px] leading-[1.65] text-graphite">
-            Every gift lands in a public portfolio the stream renders live: pending in one column,
-            claimed in the other, so a refund never flatters the total.
-          </p>
-          <ul className="mt-8 space-y-3 border-t border-ink/20 pt-6">
-            {PORTFOLIO_ROWS.map(([k, v]) => (
-              <li key={k} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <span className="w-24 font-mono text-[12px] tracking-[0.08em] text-warm-ink">
-                  {k}
-                </span>
-                <span className="text-[15px] text-graphite">{v}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <GlyphMapCard
-            label="Live overlay"
-            title="@alice · twitch"
-            description="Sample data: production renders the live event stream."
-            location="Base · escrow"
-            ramp="blocks"
-            cell={8}
-            tone="riso"
-            watchers={{
-              people: [{ name: "kaito" }, { name: "rani" }, { name: "bejo" }],
-              total: 213,
-            }}
-          />
-          <p className="mt-3 text-center text-[12px] text-muted-foreground">
-            sample overlay · not live chain data
-          </p>
-        </div>
-      </section>
-
-      {/* Guarantees */}
-      <section id="guarantees" className="bg-ink text-paper">
-        <div className="mx-auto max-w-[1200px] px-6 py-16 md:py-24">
-          <h2 className="font-display text-[clamp(1.7rem,2.6vw,2.25rem)] leading-[1.05] text-paper">
-            What the contract guarantees.
-          </h2>
-          <dl className="mt-10 grid gap-8 md:grid-cols-4">
-            {GUARANTEES.map(([k, v]) => (
-              <div key={k} className="border-t border-paper/30 pt-4">
-                <dt className="font-mono text-[12px] tracking-[0.1em] uppercase text-warm-on-ink">
-                  {k}
-                </dt>
-                <dd className="mt-2 text-[14px] leading-[1.6] text-on-ink-muted">{v}</dd>
               </div>
-            ))}
-          </dl>
-          <p className="mt-12 max-w-[66ch] text-[13px] leading-[1.6] text-on-ink-muted">
-            Tokenized stocks are offered to eligible persons outside the US; eligibility is enforced
-            by the token&apos;s own transfer policy.
-          </p>
-        </div>
-      </section>
+              <div className="min-w-0 lg:col-span-5 lg:col-start-8">
+                <StartGiftForm variant="large" />
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
 
-      <section className="mx-auto max-w-[1200px] px-6 py-16 text-center md:py-24">
-        <h2 className="font-display text-[clamp(2.2rem,4vw,3.2rem)] leading-[1.05]">
-          Send the first stock.
-        </h2>
-        <p className="mx-auto mt-4 max-w-[44ch] text-[16px] leading-[1.65] text-graphite">
-          Pick a handle, pick a ticker, write one line. The rest is escrow and a link.
-        </p>
-        <Link
-          href={GIFT_HREF}
-          className="mt-8 inline-flex h-12 items-center rounded-full bg-ink px-7 text-[15px] font-medium text-paper transition-[background-color,transform] duration-[160ms] ease-out hover:bg-ink-deep active:scale-[0.97]"
-        >
-          Send a gift
-        </Link>
-      </section>
-
-      {/* Halftone footer: displacement only for fine hover pointers, on a backing store
-          capped at 1.5x, so the print stays alive without crawling on retina. Grain is
-          off: at any strength that survives review it never reaches the eye, and the
-          plates carry the print alone. */}
       <DotScreenFooter
-        tone="riso"
+        tone="ink"
+        palette={{ ground: "#0a0f1f", ink: "#e9edf6", warm: "#f0458f" }}
         plates={2}
         angle={15}
         gap={8}
@@ -396,6 +454,6 @@ export default function Home() {
           },
         ]}
       />
-    </main>
+    </>
   );
 }

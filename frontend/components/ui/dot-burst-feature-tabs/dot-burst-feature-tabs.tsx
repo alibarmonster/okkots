@@ -441,7 +441,7 @@ export function DotBurstFeatureTabs({
     >
       {/* Narrow: heading, stage, list. Wide: heading and list centered beside the stage. */}
       <div className="grid gap-x-12 gap-y-7 [grid-template-areas:'heading'_'stage'_'list'] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] @3xl:grid-rows-[1fr_auto_auto_1fr] @3xl:[grid-template-areas:'._stage'_'heading_stage'_'list_stage'_'._stage']">
-        <h2 className="text-[clamp(1.75rem,4.4cqi,2.6rem)] leading-[1.08] font-semibold tracking-[-0.02em] text-balance text-foreground [grid-area:heading]">{heading}</h2>
+        <h2 className="text-[clamp(1.75rem,4.4cqi,2.6rem)] leading-[1.08] font-medium tracking-[-0.04em] text-balance text-foreground [grid-area:heading]">{heading}</h2>
         <div className="flex flex-col gap-7 [grid-area:list]">
           <div role="tablist" aria-orientation="vertical" aria-label="Features" className="flex flex-col">
             {items.map((item, i) => {
@@ -467,7 +467,7 @@ export function DotBurstFeatureTabs({
                       onClick={() => go(i, true)}
                       onKeyDown={(e) => onTabKey(e, i)}
                       className={cn(
-                        "flex w-full cursor-pointer items-center px-4 pt-3.5 text-left text-[16px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring rounded-xl",
+                        "flex w-full cursor-pointer items-center px-4 pt-3.5 text-left text-[16px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring rounded-xl",
                         open ? "pb-1 text-foreground" : "pb-3.5 text-muted-foreground hover:text-foreground",
                       )}
                     >

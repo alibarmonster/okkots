@@ -14,13 +14,20 @@ export interface CoinAgent {
   mood: CoinMood;
 }
 
-export interface CoinCrewHeroProps extends Omit<ComponentProps<"section">, "title" | "children"> {
+export interface CoinTrack {
+  from: [number, number];
+  to: [number, number];
+}
+
+export interface CoinCrewHeroProps extends Omit<ComponentProps<"section">, "title"> {
   /** Headline, top left. @default "Meet your new team" */
   title?: ReactNode;
   /** Two-line description under the headline. Pass `null` to omit it when the host page carries the copy. */
   description?: ReactNode;
   /** The pill call to action. Pass `href` for a link or `onClick` for a button; pass `null` to omit the pill when the host page supplies its own CTA. @default { label: "Hire the crew", href: "#" } */
   cta?: { label: string; href?: string; onClick?: () => void } | null;
+  /** Optional custom hero foreground rendered instead of the default title/description/cta block. */
+  children?: ReactNode;
   /** The coins in the parade, in order. @default a seeded crew drawn from `palette` */
   agents?: CoinAgent[];
   /** Colors for the default crew. @default eight bright flats */
@@ -29,6 +36,14 @@ export interface CoinCrewHeroProps extends Omit<ComponentProps<"section">, "titl
   speed?: number;
   /** Seed for the default crew, blinks and new moods. @default "crew" */
   seed?: string | number;
+  /** Diagonal belt endpoints as fractions of card width and height. */
+  track?: CoinTrack;
+  /** Diagonal belt endpoints used when card width is below `narrowBelow`. */
+  narrowTrack?: CoinTrack;
+  /** Width threshold in px below which `narrowTrack` applies. @default 768 */
+  narrowBelow?: number;
+  /** Maximum base coin diameter in px. @default 200 */
+  maxCoin?: number;
   /** Called when a coin is poked (clicked, tapped or via the "Poke a coin" button). */
   onPoke?: (agent: CoinAgent, index: number) => void;
 }
@@ -42,36 +57,36 @@ const RIM = 8;
 const INK = "#1c1917";
 
 /** The face, drawn in a -50…50 box. The eyes group is moved and blinked by the loop. */
-function Face({ mood }: { mood: CoinMood }) {
+function Face({ mood, ink = INK }: { mood: CoinMood; ink?: string }) {
   const eyes = (() => {
     switch (mood) {
       case "grin":
-        return <path d="M-19 2q5-8 10 0M9 2q5-8 10 0" stroke={INK} strokeWidth="4" fill="none" strokeLinecap="round" />;
+        return <path d="M-19 2q5-8 10 0M9 2q5-8 10 0" stroke={ink} strokeWidth="4" fill="none" strokeLinecap="round" />;
       case "wink":
         return (
           <>
-            <circle cx="-13" cy="0" r="5" fill={INK} />
-            <path d="M8 2q5-7 10 0" stroke={INK} strokeWidth="4" fill="none" strokeLinecap="round" />
+            <circle cx="-13" cy="0" r="5" fill={ink} />
+            <path d="M8 2q5-7 10 0" stroke={ink} strokeWidth="4" fill="none" strokeLinecap="round" />
           </>
         );
       case "sleepy":
-        return <path d="M-19 0q6 5 12 0M7 0q6 5 12 0" stroke={INK} strokeWidth="4" fill="none" strokeLinecap="round" />;
+        return <path d="M-19 0q6 5 12 0M7 0q6 5 12 0" stroke={ink} strokeWidth="4" fill="none" strokeLinecap="round" />;
       case "squint":
-        return <path d="M-19-5l9 5-9 5M19-5l-9 5 9 5" stroke={INK} strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />;
+        return <path d="M-19-5l9 5-9 5M19-5l-9 5 9 5" stroke={ink} strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />;
       case "surprised":
         return (
           <>
-            <ellipse cx="-13" cy="0" rx="5" ry="7.5" fill={INK} />
-            <ellipse cx="13" cy="0" rx="5" ry="7.5" fill={INK} />
+            <ellipse cx="-13" cy="0" rx="5" ry="7.5" fill={ink} />
+            <ellipse cx="13" cy="0" rx="5" ry="7.5" fill={ink} />
           </>
         );
       case "cool":
-        return <path d="M-24-5h48v4q0 9-10 9h-6q-6 0-8-6-2 6-8 6h-6q-10 0-10-9z" fill={INK} />;
+        return <path d="M-24-5h48v4q0 9-10 9h-6q-6 0-8-6-2 6-8 6h-6q-10 0-10-9z" fill={ink} />;
       default:
         return (
           <>
-            <circle cx="-13" cy={mood === "sad" ? 2 : 0} r="5" fill={INK} />
-            <circle cx="13" cy={mood === "sad" ? 2 : 0} r="5" fill={INK} />
+            <circle cx="-13" cy={mood === "sad" ? 2 : 0} r="5" fill={ink} />
+            <circle cx="13" cy={mood === "sad" ? 2 : 0} r="5" fill={ink} />
           </>
         );
     }
@@ -80,20 +95,20 @@ function Face({ mood }: { mood: CoinMood }) {
     switch (mood) {
       case "grin":
       case "squint":
-        return <path d="M-14 12h28q0 15-14 15t-14-15z" fill={INK} />;
+        return <path d="M-14 12h28q0 15-14 15t-14-15z" fill={ink} />;
       case "sleepy":
       case "shy":
-        return <path d="M-5 17q5 4 10 0" stroke={INK} strokeWidth="3.5" fill="none" strokeLinecap="round" />;
+        return <path d="M-5 17q5 4 10 0" stroke={ink} strokeWidth="3.5" fill="none" strokeLinecap="round" />;
       case "surprised":
-        return <ellipse cx="0" cy="19" rx="5.5" ry="7" fill={INK} />;
+        return <ellipse cx="0" cy="19" rx="5.5" ry="7" fill={ink} />;
       case "meh":
-        return <path d="M-9 18h18" stroke={INK} strokeWidth="4" strokeLinecap="round" />;
+        return <path d="M-9 18h18" stroke={ink} strokeWidth="4" strokeLinecap="round" />;
       case "sad":
-        return <path d="M-10 22q10-9 20 0" stroke={INK} strokeWidth="4" fill="none" strokeLinecap="round" />;
+        return <path d="M-10 22q10-9 20 0" stroke={ink} strokeWidth="4" fill="none" strokeLinecap="round" />;
       case "cool":
-        return <path d="M-8 18q9 5 16-3" stroke={INK} strokeWidth="4" fill="none" strokeLinecap="round" />;
+        return <path d="M-8 18q9 5 16-3" stroke={ink} strokeWidth="4" fill="none" strokeLinecap="round" />;
       default:
-        return <path d="M-12 14q12 12 24 0" stroke={INK} strokeWidth="4" fill="none" strokeLinecap="round" />;
+        return <path d="M-12 14q12 12 24 0" stroke={ink} strokeWidth="4" fill="none" strokeLinecap="round" />;
     }
   })();
   const blush = mood === "happy" || mood === "shy" || mood === "grin";
@@ -119,6 +134,15 @@ const shade = (hex: string, k: number) => {
   const n = Number.parseInt(hex.replace("#", "").padEnd(6, "0").slice(0, 6), 16);
   const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v * k));
   return `rgb(${c.join(",")})`;
+};
+
+const faceInk = (hex: string) => {
+  const n = Number.parseInt(hex.replace("#", "").padEnd(6, "0").slice(0, 6), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  return lum < 0.35 ? "#eef1f7" : INK;
 };
 
 type Mode = "line" | "held" | "flung" | "return";
@@ -165,10 +189,15 @@ export function CoinCrewHero({
     </>
   ),
   cta = { label: "Hire the crew", href: "#" },
+  children,
   agents,
   palette = PALETTE,
   speed = 1,
   seed = "crew",
+  track,
+  narrowTrack,
+  narrowBelow = 768,
+  maxCoin = 200,
   onPoke,
   className,
   ...props
@@ -186,9 +215,9 @@ export function CoinCrewHero({
   const cardRef = useRef<HTMLElement>(null);
   const coinRefs = useRef<(HTMLDivElement | null)[]>([]);
   const engine = useRef<{ poke: (slot: number) => void } | null>(null);
-  const live = useRef({ speed, onPoke, crew, reduceMotion, slots });
+  const live = useRef({ speed, onPoke, crew, reduceMotion, slots, track, narrowTrack, narrowBelow, maxCoin });
   useEffect(() => {
-    live.current = { speed, onPoke, crew, reduceMotion, slots };
+    live.current = { speed, onPoke, crew, reduceMotion, slots, track, narrowTrack, narrowBelow, maxCoin };
   });
 
   useEffect(() => {
@@ -226,9 +255,13 @@ export function CoinCrewHero({
 
     /** Where slot i sits on the belt: position along the diagonal, size and tilt. */
     const place = (i: number) => {
+      const { track: wide, narrowTrack: narrow, narrowBelow: bp } = live.current;
+      const active = width < bp && narrow ? narrow : wide ?? { from: [0.36, 1.14], to: [1.16, -0.2] };
+      const [fx, fy] = active.from;
+      const [tx, ty] = active.to;
       const s = (((i + belt) / SLOTS) % 1 + 1) % 1;
-      const x = width * (0.36 + s * 0.8);
-      const y = height * (1.14 - s * 1.34);
+      const x = width * (fx + s * (tx - fx));
+      const y = height * (fy + s * (ty - fy));
       const size = base * (1.15 - s * 0.62);
       return { s, x, y, size };
     };
@@ -236,7 +269,7 @@ export function CoinCrewHero({
     const measure = () => {
       width = card.clientWidth;
       height = card.clientHeight;
-      base = Math.max(64, Math.min(200, Math.min(width * 0.235, height * 0.42)));
+      base = Math.max(64, Math.min(live.current.maxCoin, Math.min(width * 0.235, height * 0.42)));
       card.style.setProperty("--coin", `${base}px`);
     };
 
@@ -511,21 +544,27 @@ export function CoinCrewHero({
       {...props}
     >
       {/* On a narrow card the copy wraps before the coin line instead of running over the coins. */}
-      <div className="relative z-[60] flex max-w-[min(22rem,60cqw)] flex-col gap-4">
-        <h1 className="text-[clamp(2.5rem,5.5vw,4rem)] leading-[1.02] font-semibold tracking-[-0.025em] text-balance text-foreground">{title}</h1>
-        <p className="text-[15px] leading-relaxed text-text-secondary">{description}</p>
-        {cta ? (
-          cta.href !== undefined ? (
-            <a href={cta.href} onClick={cta.onClick} className={cn(ctaClass, "mt-2")}>
-              {cta.label}
-            </a>
-          ) : (
-            <button type="button" onClick={cta.onClick} className={cn(ctaClass, "mt-2")}>
-              {cta.label}
-            </button>
-          )
-        ) : null}
-      </div>
+      {children ? (
+        <div className="pointer-events-none relative z-[60] flex flex-1 flex-col [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_input]:select-text [&_label]:pointer-events-auto">
+          {children}
+        </div>
+      ) : (
+        <div className="relative z-[60] flex max-w-[min(22rem,60cqw)] flex-col gap-4">
+          <h1 className="text-[clamp(2.5rem,5.5vw,4rem)] leading-[1.02] font-semibold tracking-[-0.025em] text-balance text-foreground">{title}</h1>
+          <p className="text-[15px] leading-relaxed text-text-secondary">{description}</p>
+          {cta ? (
+            cta.href !== undefined ? (
+              <a href={cta.href} onClick={cta.onClick} className={cn(ctaClass, "mt-2")}>
+                {cta.label}
+              </a>
+            ) : (
+              <button type="button" onClick={cta.onClick} className={cn(ctaClass, "mt-2")}>
+                {cta.label}
+              </button>
+            )
+          ) : null}
+        </div>
+      )}
 
       <div aria-hidden="true" className="absolute inset-0">
         {slots.map((slot, i) => {
@@ -549,7 +588,7 @@ export function CoinCrewHero({
                 />
               ))}
               <span className="absolute inset-0 overflow-hidden rounded-full" style={{ background: agent.color }}>
-                <Face mood={slot.mood} />
+                <Face mood={slot.mood} ink={faceInk(agent.color)} />
               </span>
             </div>
           );

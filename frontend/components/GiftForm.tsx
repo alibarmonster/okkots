@@ -98,6 +98,8 @@ function parsePayAmount(v: string): bigint | undefined {
 export interface GiftFormProps {
   platform: string;
   handle: string;
+  presets?: { symbol: string; name: string; address: Address }[];
+  quickAmounts?: number[];
 }
 
 /**
@@ -107,7 +109,7 @@ export interface GiftFormProps {
  * `createGiftWithSwap`. Validates amount and the 280-byte message cap
  * before any wallet call.
  */
-export default function GiftForm({ platform, handle }: GiftFormProps) {
+export default function GiftForm({ platform, handle, presets, quickAmounts }: GiftFormProps) {
   const [token, setToken] = useState("");
   const [amount, setAmount] = useState("");
   const [message, setMessage] = useState("");
@@ -367,6 +369,30 @@ export default function GiftForm({ platform, handle }: GiftFormProps) {
       {usdcMissing.length > 0 && (
         <p className="text-amber-400">usdc pay not wired: set {usdcMissing.join(" and ")}</p>
       )}
+      {presets && presets.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-neutral-400">Tokenized stock</span>
+          <div className="flex flex-wrap gap-2">
+            {presets.map((preset) => {
+              const selected = token.toLowerCase() === preset.address.toLowerCase();
+              return (
+                <button
+                  key={preset.symbol}
+                  type="button"
+                  onClick={() => setToken(preset.address)}
+                  className={
+                    selected
+                      ? "rounded-full border border-azure bg-azure px-3 py-1 font-mono text-xs font-medium text-white"
+                      : "rounded-full border border-neutral-700 px-3 py-1 font-mono text-xs hover:border-neutral-500"
+                  }
+                >
+                  {preset.symbol}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div className="flex gap-2">
         <div className="flex flex-1 flex-col gap-1">
           <label htmlFor="token">Token</label>
@@ -405,6 +431,20 @@ export default function GiftForm({ platform, handle }: GiftFormProps) {
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
         />
+        {quickAmounts && quickAmounts.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-2">
+            {quickAmounts.map((amt) => (
+              <button
+                key={amt}
+                type="button"
+                onClick={() => setAmount(String(amt))}
+                className="rounded-full border border-neutral-700 px-3 py-1 font-mono text-xs hover:border-neutral-500"
+              >
+                ${amt}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       {payCurrency === "stock" && feed && (
         <p>

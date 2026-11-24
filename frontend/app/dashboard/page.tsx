@@ -1,17 +1,17 @@
 "use client";
-// Creator dashboard per Task C: identity comes from lib/session — in
-// privy mode the signed-in account, in dev mode the URL's platform+handle
-// query, labelled below. The data surface is explicit about what it is
-// showing: a loading skeleton with the final layout while fetching, an
-// "indexer not configured" notice naming the env var when
-// NEXT_PUBLIC_INDEXER_HTTP is unset — never zeros pretending to be data —
-// and the live portfolio plus the connected wallet's positions with
-// refund actions that only exist after expiry. A failed refund surfaces
-// the revert reason out of the wallet error chain, not a generic message.
+// Creator dashboard: Saweria/SociaBuzz-style creator hub with platform-only
+// okkots username registration, live portfolio stats, OBS overlay widget,
+// quick gift link preview, and connected wallet escrow positions.
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-import PortfolioTable, { type Position } from "../../components/PortfolioTable";
+import { OverlayWidgetCard } from "../../components/dashboard/OverlayWidgetCard";
+import { PositionsSection } from "../../components/dashboard/PositionsSection";
+import { QuickGiftLinkCard } from "../../components/dashboard/QuickGiftLinkCard";
+import { StatsGrid, type DashboardDataState } from "../../components/dashboard/StatsGrid";
+import { UsernameCard } from "../../components/dashboard/UsernameCard";
+import { SiteHeader } from "../../components/landing/site-header";
+import { type Position } from "../../components/PortfolioTable";
 import { type Address, getEscrowAddress } from "../../lib/chain";
 import {
   type Portfolio,
@@ -19,7 +19,7 @@ import {
   encodeRefundExpiredGift,
   readPortfolio,
 } from "../../lib/escrow";
-import { formatUSD } from "../../lib/format";
+import { OKKOTS_PLATFORM, type CreatorProfile } from "../../lib/registry";
 import { useSession } from "../../lib/session";
 import { handleHash } from "../../lib/voucher";
 
@@ -27,14 +27,6 @@ declare global {
   interface Window {
     ethereum?: { request(args: { method: string; params?: unknown[] }): Promise<unknown> };
   }
-}
-
-/** What the data surface is showing; "unconfigured" is never "live with zeros". */
-type DataState = "loading" | "unconfigured" | "live" | "error";
-
-/** Raw 8-decimal cost basis → USD number. */
-function usd(basis: bigint): number {
-  return Number(basis) / 1e8;
 }
 
 function errorMessage(e: unknown): string {
@@ -46,9 +38,6 @@ function errorMessage(e: unknown): string {
  * providers nest the node's revert text under `error`/`data`/`reason` —
  * so a failed refund names the contract's revert instead of a generic
  * "transaction failed".
- * @param e The rejection from `eth_sendTransaction`.
- * @returns The revert reason when the chain carries one, else the top
- *          error message.
  */
 function revertReason(e: unknown): string {
   let cur: unknown = e;
@@ -84,12 +73,6 @@ const POSITIONS_QUERY = `
   }
 `;
 
-/**
- * Open positions of `sender` in the routed handle: its sent gifts (minus
- * refunded ones) and its live stakes in the handle's pots.
- * @throws Error when the indexer query fails, so the page renders a
- *         notice instead of an empty table.
- */
 async function fetchPositions(sender: Address, hash: `0x${string}`): Promise<{ positions: Position[]; giftsSent: number }> {
   const endpoint = process.env.NEXT_PUBLIC_INDEXER_HTTP;
   if (!endpoint) throw new Error("indexer not configured: set NEXT_PUBLIC_INDEXER_HTTP");
@@ -133,20 +116,27 @@ async function fetchPositions(sender: Address, hash: `0x${string}`): Promise<{ p
   return { positions: [...gifts, ...stakes], giftsSent: data.giftsSent.length };
 }
 
-/** Skeleton labels in the live grid's order, so loading never shifts layout. */
-const GRID_KEYS = ["portfolio value", "pending", "claimed", "gifts received", "gifts sent"];
-
 function Dashboard() {
   const searchParams = useSearchParams();
   const session = useSession();
   const urlPlatform = searchParams.get("platform");
   const urlHandle = searchParams.get("handle");
-  const platform = session.mode === "privy" ? session.user?.platform : urlPlatform ?? undefined;
-  const handle = session.mode === "privy" ? session.user?.handle : urlHandle ?? undefined;
+  const [registeredProfile, setRegisteredProfile] = useState<CreatorProfile | null>(null);
+
+  const platform = registeredProfile
+    ? OKKOTS_PLATFORM
+    : session.mode === "privy"
+      ? session.user?.platform
+      : urlPlatform ?? undefined;
+  const handle = registeredProfile
+    ? registeredProfile.handle
+    : session.mode === "privy"
+      ? session.user?.handle
+      : urlHandle ?? undefined;
   const hash = platform && handle ? handleHash(platform, handle) : undefined;
   const indexerConfigured = Boolean(process.env.NEXT_PUBLIC_INDEXER_HTTP);
 
-  const [state, setState] = useState<DataState>("loading");
+  const [state, setState] = useState<DashboardDataState>("loading");
   const [portfolio, setPortfolio] = useState<Portfolio>();
   const [wallet, setWallet] = useState<Address>();
   const [positions, setPositions] = useState<Position[]>();
@@ -216,115 +206,90 @@ function Dashboard() {
     }
   }
 
+  const creatorHandle = registeredProfile?.handle ?? handle;
+  const ownerId = session.user ? `${session.user.platform}:${session.user.handle}` : undefined;
+
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-4 px-6 py-16">
-      <h1 className="break-words text-4xl font-bold">Creator dashboard</h1>
-      <p className="text-sm break-words">
-        {session.mode === "privy" ? (
-          session.user ? (
-            <span className="text-emerald-400">
-              privy session — @{session.user.handle} on {session.user.platform}
-            </span>
-          ) : (
-            <span className="text-amber-400">privy session — log in to see your dashboard</span>
-          )
-        ) : (
-          <span className="text-amber-400">
-            dev session — identity from the URL query (?platform=&amp;handle=),
-            unverified; set NEXT_PUBLIC_PRIVY_APP_ID for the real flow
-          </span>
+    <>
+      <SiteHeader />
+      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-5 pt-24 pb-16 sm:px-8">
+        <header className="flex flex-col gap-2">
+          <h1 className="break-words text-4xl font-semibold tracking-[-0.03em] text-ink">
+            Creator dashboard
+          </h1>
+          <p className="text-sm break-words">
+            {session.mode === "privy" ? (
+              session.user ? (
+                <span className="text-emerald-600">
+                  privy session — @{session.user.handle} on {session.user.platform}
+                </span>
+              ) : (
+                <span className="text-amber-600">privy session — log in to see your dashboard</span>
+              )
+            ) : (
+              <span className="text-amber-600">
+                dev session — identity from the URL query (?platform=&amp;handle=),
+                unverified; set NEXT_PUBLIC_PRIVY_APP_ID for the real flow
+              </span>
+            )}
+          </p>
+        </header>
+
+        {session.mode === "privy" && !session.user && (
+          <button
+            type="button"
+            className="w-fit cursor-pointer rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            disabled={!session.ready}
+            onClick={() => void session.login()}
+          >
+            Log in with X or Twitch
+          </button>
         )}
-      </p>
-      {session.mode === "privy" && !session.user && (
-        <button
-          type="button"
-          className="w-fit rounded bg-emerald-600 px-4 py-2 font-semibold disabled:opacity-50"
-          disabled={!session.ready}
-          onClick={() => void session.login()}
-        >
-          Log in with X or Twitch
-        </button>
-      )}
-      {!hash && state === "error" && session.mode === "dev" && (
-        <p role="alert" className="break-words text-red-400">
-          missing platform or handle query parameter, e.g. /dashboard?platform=x&amp;handle=streamer
-        </p>
-      )}
-      {state === "unconfigured" && (
-        <p role="status" className="break-words text-amber-400">
-          indexer not configured: set NEXT_PUBLIC_INDEXER_HTTP — no live data
-          is shown rather than a portfolio of zeros
-        </p>
-      )}
-      {state === "loading" && (
-        <dl className="grid grid-cols-2 gap-x-10 sm:grid-cols-5" aria-busy="true" data-testid="portfolio-skeleton">
-          {GRID_KEYS.map((k) => (
-            <div key={k}>
-              <dt className="text-neutral-500">{k}</dt>
-              <dd className="mt-1 h-6 w-24 animate-pulse rounded bg-neutral-500/30" />
-            </div>
-          ))}
-        </dl>
-      )}
-      {state === "live" && portfolio && (
-        <section className="flex flex-col gap-1">
-          <h2 className="break-words text-2xl font-bold">
-            @{portfolio.handle} on {portfolio.platform}
-          </h2>
-          <dl className="grid grid-cols-2 gap-x-10 sm:grid-cols-5">
-            <div>
-              <dt className="text-neutral-500">portfolio value</dt>
-              <dd className="font-semibold">
-                {formatUSD(usd(portfolio.pendingCostBasis + portfolio.claimedCostBasis))}
-                <small className="ml-1 text-neutral-500">deposit cost basis</small>
-              </dd>
-            </div>
-            <div>
-              <dt className="text-neutral-500">pending</dt>
-              <dd>{portfolio.pendingAmount.toString()} raw units</dd>
-            </div>
-            <div>
-              <dt className="text-neutral-500">claimed</dt>
-              <dd>{portfolio.claimedAmount.toString()} raw units</dd>
-            </div>
-            <div>
-              <dt className="text-neutral-500">gifts received</dt>
-              <dd>{portfolio.totalGifts}</dd>
-            </div>
-            <div>
-              <dt className="text-neutral-500">gifts sent</dt>
-              <dd>{giftsSent ?? "—"}</dd>
-            </div>
-          </dl>
-        </section>
-      )}
-      {!hash && session.mode === "privy" && !error && (
-        <p className="break-words text-neutral-500">waiting for your handle from the privy session…</p>
-      )}
-      {error && (
-        <p role="alert" className="break-words text-red-400">{error}</p>
-      )}
-      {txHash && <p className="break-all text-emerald-400">Sent: {txHash}</p>}
-      <button
-        type="button"
-        className="w-fit rounded bg-emerald-600 px-4 py-2 font-semibold"
-        onClick={connect}
-      >
-        {wallet ? "Wallet connected" : "Connect wallet"}
-      </button>
-      {wallet && positions && (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-2xl font-bold">Your positions in this handle</h2>
-          <PortfolioTable now={Math.floor(Date.now() / 1000)} positions={positions} onRefund={refund} />
-        </section>
-      )}
-    </main>
+
+        {!hash && state === "error" && session.mode === "dev" && (
+          <p role="alert" className="break-words text-sm text-red-600">
+            missing platform or handle query parameter, e.g. /dashboard?platform=x&amp;handle=streamer
+          </p>
+        )}
+
+        <UsernameCard
+          currentHandle={registeredProfile?.handle ?? (platform === OKKOTS_PLATFORM ? handle : undefined)}
+          ownerId={ownerId}
+          onRegistered={(profile) => setRegisteredProfile(profile)}
+        />
+
+        <StatsGrid state={state} portfolio={portfolio} giftsSent={giftsSent} />
+
+        {!hash && session.mode === "privy" && !error && (
+          <p className="break-words text-sm text-muted-foreground">
+            waiting for your handle from the privy session…
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="break-words text-sm text-red-600">{error}</p>
+        )}
+        {txHash && <p className="break-all text-sm text-emerald-600">Sent: {txHash}</p>}
+
+        <div className="grid gap-6 md:grid-cols-2">
+          <QuickGiftLinkCard handle={creatorHandle} />
+          <OverlayWidgetCard handle={creatorHandle} />
+        </div>
+
+        <PositionsSection
+          wallet={wallet}
+          positions={positions}
+          now={Math.floor(Date.now() / 1000)}
+          onConnect={connect}
+          onRefund={refund}
+        />
+      </main>
+    </>
   );
 }
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<main className="px-6 py-16">loading</main>}>
+    <Suspense fallback={<main className="px-6 pt-24 pb-16">loading</main>}>
       <Dashboard />
     </Suspense>
   );

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400" viewBox="0 0 500 400">
+<defs>
+  <radialGradient id="h" cx="50%" cy="50%" r="55%"><stop offset="0" stop-color="#bdbdbd"/><stop offset="1" stop-color="#fff"/></radialGradient>
+  <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#4a4a4a"/></linearGradient>
+</defs>
+<rect width="500" height="400" fill="url(#h)"/>
+<g transform="translate(60 138.9) scale(0.40729)">
+  <path fill-rule="evenodd" fill="url(#g)" d="M0 0H100V66.6667H133.333V33.3333H166.667V0H266.667V100H233.333V133.333H200V166.667H233.333V200H266.667V300H166.667V266.667H133.333V233.333H100V300H0V0ZM666.667 0H766.667V66.6667H800V33.3333H833.333V0H933.333V100H900V133.333H866.667V166.667H900V200H933.333V300H833.333V266.667H800V233.333H766.667V300H666.667V0ZM300 0H400V300H300V0ZM533.333 0H466.667V33.3333H433.333V266.667H466.667V300H533.333H633.333V200H533.333V100H633.333V0H533.333Z"/>
+</g>
+</svg>
