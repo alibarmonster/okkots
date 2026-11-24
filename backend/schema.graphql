@@ -109,3 +109,30 @@ type ContributionEntity {
   priceUpdatedAt: BigInt!
   refunded: Boolean!
 }
+
+# A pot milestone's optimistic lifecycle, mirroring the escrow.
+enum MilestoneStage {
+  NONE
+  PROPOSED
+  DISPUTED
+  RESOLVED
+  REJECTED
+}
+
+# Optimistic resolution state of one pot, keyed by potId. Seeded by
+# PotMilestoneProposed, which freezes the payout recipient and the proof
+# link; disputes, finalization and signer rejection update the row in
+# place. bond is the dispute stake in the pot's raw token units: zero
+# again once an upheld claim folds it into the payout or a rejection
+# refunds it. An upheld PotClaimed event already carries the folded bond
+# inside its total, so no pot arithmetic changes here.
+type PotMilestoneEntity {
+  id: ID!
+  stage: MilestoneStage!
+  proposer: String!
+  recipient: String!
+  disputer: String
+  challengeDeadline: BigInt!
+  bond: BigInt!
+  proofURI: String!
+}

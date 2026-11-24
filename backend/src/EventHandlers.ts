@@ -9,6 +9,10 @@ import {
   onPotContributionRefunded,
   onPotContributed,
   onPotCreated,
+  onPotMilestoneDisputed,
+  onPotMilestoneProposed,
+  onPotMilestoneRejected,
+  onPotMilestoneResolved,
 } from "./handlers/Pots";
 
 indexer.onEvent(
@@ -49,4 +53,24 @@ indexer.onEvent(
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "PotContributionRefunded" },
   onPotContributionRefunded,
+);
+
+indexer.onEvent(
+  { contract: "StonkGiftEscrow", event: "PotMilestoneProposed" },
+  onPotMilestoneProposed,
+);
+
+indexer.onEvent(
+  { contract: "StonkGiftEscrow", event: "PotMilestoneDisputed" },
+  onPotMilestoneDisputed,
+);
+
+indexer.onEvent(
+  { contract: "StonkGiftEscrow", event: "PotMilestoneResolved" },
+  onPotMilestoneResolved,
+);
+
+indexer.onEvent(
+  { contract: "StonkGiftEscrow", event: "PotMilestoneRejected" },
+  onPotMilestoneRejected,
 );

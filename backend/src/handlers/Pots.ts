@@ -19,6 +19,10 @@ export type PotCreatedEvent = EscrowEvents["PotCreated"];
 export type PotContributedEvent = EscrowEvents["PotContributed"];
 export type PotClaimedEvent = EscrowEvents["PotClaimed"];
 export type PotContributionRefundedEvent = EscrowEvents["PotContributionRefunded"];
+export type PotMilestoneProposedEvent = EscrowEvents["PotMilestoneProposed"];
+export type PotMilestoneDisputedEvent = EscrowEvents["PotMilestoneDisputed"];
+export type PotMilestoneResolvedEvent = EscrowEvents["PotMilestoneResolved"];
+export type PotMilestoneRejectedEvent = EscrowEvents["PotMilestoneRejected"];
 
 /** Row id for one contributor's stake in one pot. */
 function contributionId(potId: string, contributor: string): string {
@@ -128,4 +132,66 @@ export const onPotContributionRefunded: EvmOnEventHandler<PotContributionRefunde
         ? 0n
         : (pot.costBasisUSD * pot.total - contribution.costBasisUSD * contribution.amount) / newTotal,
   });
+};
+
+// Optimistic pot milestones (F1): propose seeds the row with the frozen
+// recipient and proof link, dispute stakes the bond and escalates,
+// finalize resolves an undisputed proposal, and the signer's rejection
+// refunds the bond. Guards mirror the contract's stage checks so an
+// illegal transition fails loudly. Pot arithmetic never changes here:
+// an upheld claim's folded bond arrives inside PotClaimed.total.
+
+/** Seed the milestone row; the pot itself must already exist. */
+export const onPotMilestoneProposed: EvmOnEventHandler<PotMilestoneProposedEvent> = async ({ event, context }) => {
+  const p = event.params;
+  await context.PotEntity.getOrThrow(p.potId);
+
+  context.PotMilestoneEntity.set({
+    id: p.potId,
+    stage: "PROPOSED",
+    proposer: p.proposer,
+    recipient: p.recipient,
+    disputer: undefined,
+    challengeDeadline: p.challengeDeadline,
+    bond: 0n,
+    proofURI: p.proofURI,
+  });
+};
+
+/** Escalate to the signer: only a PROPOSED milestone can be disputed. */
+export const onPotMilestoneDisputed: EvmOnEventHandler<PotMilestoneDisputedEvent> = async ({ event, context }) => {
+  const p = event.params;
+  const milestone = await context.PotMilestoneEntity.getOrThrow(p.potId);
+  if (milestone.stage !== "PROPOSED") {
+    throw new Error(`dispute of pot ${p.potId} whose milestone is ${milestone.stage}`);
+  }
+
+  context.PotMilestoneEntity.set({
+    ...milestone,
+    stage: "DISPUTED",
+    disputer: p.disputer,
+    bond: p.bond,
+  });
+};
+
+/** Resolve an undisputed proposal; a disputed one can never finalize. */
+export const onPotMilestoneResolved: EvmOnEventHandler<PotMilestoneResolvedEvent> = async ({ event, context }) => {
+  const p = event.params;
+  const milestone = await context.PotMilestoneEntity.getOrThrow(p.potId);
+  if (milestone.stage !== "PROPOSED") {
+    throw new Error(`resolution of pot ${p.potId} whose milestone is ${milestone.stage}`);
+  }
+
+  context.PotMilestoneEntity.set({ ...milestone, stage: "RESOLVED" });
+};
+
+/** Signer rejection: the whistleblower's bond is refunded in full. */
+export const onPotMilestoneRejected: EvmOnEventHandler<PotMilestoneRejectedEvent> = async ({ event, context }) => {
+  const p = event.params;
+  const milestone = await context.PotMilestoneEntity.getOrThrow(p.potId);
+  if (milestone.stage !== "DISPUTED") {
+    throw new Error(`rejection of pot ${p.potId} whose milestone is ${milestone.stage}`);
+  }
+
+  context.PotMilestoneEntity.set({ ...milestone, stage: "REJECTED", bond: 0n });
 };

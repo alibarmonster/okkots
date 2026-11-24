@@ -129,9 +129,13 @@ challengeDeadline)`, `PotMilestoneDisputed(potId, disputer)`,
   an unsigned `claimResolvedPot` never pays before RESOLVED, and the pot's
   non-bond balance is untouched by any dispute call.
 
-**Shipped:** contract + `contracts/test/PotMilestone.t.sol` (11 cases).
-Remaining: indexer handlers (`backend/src/handlers/Pots.ts`) and a status
-badge on the claim page (~0.5 day).
+**Shipped:** contract + `contracts/test/PotMilestone.t.sol` (11 cases), and
+the indexer side — `PotMilestoneEntity` in `backend/schema.graphql`, four
+stage-guarded handlers in `backend/src/handlers/Pots.ts`, event registrations
+and config signatures, plus `backend/test/pot-milestones.test.ts` (4 cases).
+An upheld claim's folded bond arrives inside `PotClaimed.total`, so pot
+arithmetic needed no changes.
+Remaining: a status badge on the claim page (~0.5 day, frontend).
 
 ### F2. Timelocked signer rotation — **IMPLEMENTED**
 
