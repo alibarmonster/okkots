@@ -65,6 +65,7 @@ function fakeContext() {
     GiftEntity: ops(gifts),
     StreamerPortfolio: ops(portfolios),
     GifterReputation: ops(reputations),
+    GifterStats: ops(new Map()),
   } as unknown as EvmOnEventContext;
 
   return { context, gifts, portfolios, reputations };

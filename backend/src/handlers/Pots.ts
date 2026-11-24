@@ -12,6 +12,7 @@
 // aggregates.
 
 import type { EvmOnEventHandler, Global } from "envio";
+import { applyGifterDelta } from "./GifterStats";
 
 type EscrowEvents = Global["config"]["evm"]["contracts"]["StonkGiftEscrow"];
 
@@ -23,6 +24,7 @@ export type PotMilestoneProposedEvent = EscrowEvents["PotMilestoneProposed"];
 export type PotMilestoneDisputedEvent = EscrowEvents["PotMilestoneDisputed"];
 export type PotMilestoneResolvedEvent = EscrowEvents["PotMilestoneResolved"];
 export type PotMilestoneRejectedEvent = EscrowEvents["PotMilestoneRejected"];
+export type PotDisputeBondReclaimedEvent = EscrowEvents["PotDisputeBondReclaimed"];
 
 /** Row id for one contributor's stake in one pot. */
 function contributionId(potId: string, contributor: string): string {
@@ -87,6 +89,17 @@ export const onPotContributed: EvmOnEventHandler<PotContributedEvent> = async ({
     // contributions if a consumer ever needs bit-exact equality.
     costBasisUSD: blendBasis(pot.costBasisUSD, pot.total, p.costBasisUSD, p.amount, p.newTotal),
   });
+
+  await applyGifterDelta(context, {
+    handleHash: pot.handleHash,
+    token: pot.token,
+    sender: p.sender,
+    tokenDecimals: pot.tokenDecimals,
+    giftCountDelta: 0,
+    amountDelta: p.amount,
+    basisDelta: p.costBasisUSD,
+    activityAt: p.priceUpdatedAt,
+  });
 };
 
 /** Settle the pot: status CLAIMED, total records the emitted payout. */
@@ -120,6 +133,17 @@ export const onPotContributionRefunded: EvmOnEventHandler<PotContributionRefunde
   }
 
   const newTotal = pot.total - p.amount;
+
+  await applyGifterDelta(context, {
+    handleHash: pot.handleHash,
+    token: pot.token,
+    sender: p.contributor,
+    tokenDecimals: pot.tokenDecimals,
+    giftCountDelta: 0,
+    amountDelta: -p.amount,
+    basisDelta: -contribution.costBasisUSD,
+    activityAt: contribution.priceUpdatedAt,
+  });
 
   context.ContributionEntity.set({ ...contribution, amount: 0n, refunded: true });
   context.PotEntity.set({
@@ -194,4 +218,15 @@ export const onPotMilestoneRejected: EvmOnEventHandler<PotMilestoneRejectedEvent
   }
 
   context.PotMilestoneEntity.set({ ...milestone, stage: "REJECTED", bond: 0n });
+};
+
+/** Expiry reclaim without a signer ruling: bond zeroed, stage untouched. */
+export const onPotDisputeBondReclaimed: EvmOnEventHandler<PotDisputeBondReclaimedEvent> = async ({ event, context }) => {
+  const p = event.params;
+  const milestone = await context.PotMilestoneEntity.getOrThrow(p.potId);
+  if (milestone.stage !== "DISPUTED") {
+    throw new Error(`bond reclaim of pot ${p.potId} whose milestone is ${milestone.stage}`);
+  }
+
+  context.PotMilestoneEntity.set({ ...milestone, bond: 0n });
 };

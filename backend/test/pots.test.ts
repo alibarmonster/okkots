@@ -75,6 +75,7 @@ function fakeContext() {
     ApprovedTokenEntity: ops(approvedTokens),
     PotEntity: ops(pots),
     ContributionEntity: ops(contributions),
+    GifterStats: ops(new Map()),
   } as unknown as EvmOnEventContext;
 
   return { context, pots, contributions };

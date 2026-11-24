@@ -14,11 +14,13 @@ import type { EvmOnEventContext, PotEntity, PotMilestoneEntity } from "envio";
 import { onApprovedTokenSet, type ApprovedTokenSetEvent } from "../src/handlers/ApprovedTokens";
 import {
   onPotCreated,
+  onPotDisputeBondReclaimed,
   onPotMilestoneDisputed,
   onPotMilestoneProposed,
   onPotMilestoneRejected,
   onPotMilestoneResolved,
   type PotCreatedEvent,
+  type PotDisputeBondReclaimedEvent,
   type PotMilestoneDisputedEvent,
   type PotMilestoneProposedEvent,
   type PotMilestoneRejectedEvent,
@@ -171,6 +173,27 @@ test("dispute stakes the bond and blocks resolution; rejection refunds it", asyn
   const rejected = milestones.get(POT_ID);
   assert.equal(rejected?.stage, "REJECTED");
   assert.equal(rejected?.bond, 0n);
+});
+
+test("expiry reclaim zeroes the bond without touching the stage", async () => {
+  const { context, milestones } = fakeContext();
+  await seedPot(context);
+  await onPotMilestoneProposed({ event: proposedEvent(), context });
+  await onPotMilestoneDisputed({ event: disputedEvent(), context });
+
+  await onPotDisputeBondReclaimed({
+    event: {
+      eventName: "PotDisputeBondReclaimed",
+      contractName: "StonkGiftEscrow",
+      chainId: 84532,
+      params: { potId: POT_ID, disputer: DISPUTER, bond: BOND },
+    } as unknown as PotDisputeBondReclaimedEvent,
+    context,
+  });
+
+  const row = milestones.get(POT_ID);
+  assert.equal(row?.stage, "DISPUTED");
+  assert.equal(row?.bond, 0n);
 });
 
 test("transitions before any proposal fail loudly", async () => {

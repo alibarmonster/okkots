@@ -12,6 +12,7 @@
 // never assumed single-line.
 
 import type { EvmOnEventHandler, Global } from "envio";
+import { applyGifterDelta } from "./GifterStats";
 
 type EscrowEvents = Global["config"]["evm"]["contracts"]["StonkGiftEscrow"];
 
@@ -75,6 +76,17 @@ export const onGiftCreated: EvmOnEventHandler<GiftCreatedEvent> = async ({ event
     pendingAmount: portfolio.pendingAmount + p.amount,
     pendingCostBasis: portfolio.pendingCostBasis + p.costBasisUSD,
   });
+
+  await applyGifterDelta(context, {
+    handleHash: p.handleHash,
+    token: p.token,
+    sender: p.sender,
+    tokenDecimals: approved.decimals,
+    giftCountDelta: 1,
+    amountDelta: p.amount,
+    basisDelta: p.costBasisUSD,
+    activityAt: p.priceUpdatedAt,
+  });
 };
 
 /** Mark the gift CLAIMED, move its sums from pending to claimed, count the gifter. */
@@ -119,5 +131,16 @@ export const onGiftRefunded: EvmOnEventHandler<GiftRefundedEvent> = async ({ eve
     ...portfolio,
     pendingAmount: portfolio.pendingAmount - gift.rawAmount,
     pendingCostBasis: portfolio.pendingCostBasis - gift.costBasisUSD,
+  });
+
+  await applyGifterDelta(context, {
+    handleHash: gift.handleHash,
+    token: gift.token,
+    sender: gift.sender,
+    tokenDecimals: gift.tokenDecimals,
+    giftCountDelta: -1,
+    amountDelta: -gift.rawAmount,
+    basisDelta: -gift.costBasisUSD,
+    activityAt: gift.priceUpdatedAt,
   });
 };

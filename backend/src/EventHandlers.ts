@@ -9,6 +9,7 @@ import {
   onPotContributionRefunded,
   onPotContributed,
   onPotCreated,
+  onPotDisputeBondReclaimed,
   onPotMilestoneDisputed,
   onPotMilestoneProposed,
   onPotMilestoneRejected,
@@ -73,4 +74,9 @@ indexer.onEvent(
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "PotMilestoneRejected" },
   onPotMilestoneRejected,
+);
+
+indexer.onEvent(
+  { contract: "StonkGiftEscrow", event: "PotDisputeBondReclaimed" },
+  onPotDisputeBondReclaimed,
 );

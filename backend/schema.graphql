@@ -73,6 +73,27 @@ type GifterReputation {
   giftsCount: Int!
 }
 
+# Leaderboard aggregates for one (handleHash, token, sender) triple, keyed
+# "{handleHash}-{token}-{sender}" (F3). giftCount counts live gifts
+# (GiftCreated minus GiftRefunded); pot contributions fold into the raw
+# and basis totals without touching giftCount, and both refund events
+# subtract exactly what they added. lastActivityAt rides the event's
+# priceUpdatedAt — the feed round time for stock gifts and contributions,
+# the swap time for USDC gifts — which is the handlers' only timestamp
+# source, so treat it as approximate. Sort by rawTotal or
+# costBasisUSDTotal for the "top gifters" views.
+type GifterStats {
+  id: ID!
+  handleHash: Bytes!
+  token: String!
+  sender: String!
+  tokenDecimals: Int!
+  giftCount: Int!
+  rawTotal: BigInt!
+  costBasisUSDTotal: BigInt!
+  lastActivityAt: BigInt!
+}
+
 # The escrow's approved-token registry, keyed by token address. The
 # ApprovedTokenSet event is the indexer's only source for a token's own
 # decimals — the escrow reads IB20(token).decimals() and re-emits it,
