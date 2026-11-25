@@ -100,6 +100,12 @@ function claimPot(...)   // voucher path, unchanged interface
     // on a DISPUTED pot the signed claim is the signer upholding the
     // milestone: the bond folds into the payout; the receipt's weighted
     // basis is captured before the bond joins, so it is never diluted
+
+function reclaimExpiredDisputeBond(bytes32 potId)
+    // expiry escape: a DISPUTED pot whose signer never ruled must not
+    // confiscate the disputer's stake — after pot.expiry the bond is
+    // reclaimable directly, stage stays DISPUTED, event
+    // PotDisputeBondReclaimed
 ```
 
 - `challengeWindow` is owner-set (`setChallengeWindow`, event
@@ -124,15 +130,17 @@ challengeDeadline)`, `PotMilestoneDisputed(potId, disputer)`,
 - bond tests: upheld milestone folds the bond into the payout; rejected
   milestone refunds the disputer in full; a dust contributor pays the full
   proportional bond; a refunded contributor can no longer dispute.
-- still open: extend `test/invariants/AdversarialInvariant.t.sol` so the
-  handler can drive propose/dispute/finalize/claimResolved/reject and assert
-  an unsigned `claimResolvedPot` never pays before RESOLVED, and the pot's
-  non-bond balance is untouched by any dispute call.
+- still open: none on the contract side — `AdversarialInvariant.t.sol` now
+  fuzzes propose/dispute/finalize/claimResolved/reject/reclaim (16 actions)
+  and the custody invariant tracks outstanding dispute bonds alongside gift
+  and pot liabilities; the no-double-settle invariant covers the unsigned
+  payout path too.
 
-**Shipped:** contract + `contracts/test/PotMilestone.t.sol` (11 cases), and
-the indexer side — `PotMilestoneEntity` in `backend/schema.graphql`, four
-stage-guarded handlers in `backend/src/handlers/Pots.ts`, event registrations
-and config signatures, plus `backend/test/pot-milestones.test.ts` (4 cases).
+**Shipped:** contract + `contracts/test/PotMilestone.t.sol` (12 cases), and
+the indexer side — `PotMilestoneEntity` in `backend/schema.graphql`, five
+stage-guarded handlers in `backend/src/handlers/Pots.ts` (including the
+expiry bond reclaim), event registrations and config signatures, plus
+`backend/test/pot-milestones.test.ts` (5 cases).
 An upheld claim's folded bond arrives inside `PotClaimed.total`, so pot
 arithmetic needed no changes.
 Remaining: a status badge on the claim page (~0.5 day, frontend).
@@ -180,26 +188,29 @@ reverts, `setChallengeWindow` owner-only.
 
 ## P1 — Meme and community surfaces (the track)
 
-### F3. Gifter leaderboard
+### F3. Gifter leaderboard — **IMPLEMENTED**
 
 **What.** "Top gifters" per streamer handle — on the gift page (social proof
-before you gift) and on the overlay (live FOMO during stream). Windows:
-this stream (rolling since the handle's first PENDING/CLAIMED gift) and
-all time.
+before you gift) and on the overlay (live FOMO during stream). Ranked by
+lifetime total deposit cost basis.
 
-**Implementation.** Pure indexer + web; no contract change.
+**Shipped.** No contract change.
 
-- `backend/schema.graphql`: new `GifterStats` entity keyed by
-  `(chain, token, handleHash, sender)` — `giftCount`, `rawTotal`,
-  `costBasisUSDTotal`, `lastGiftAt`. Handlers
-  (`backend/src/handlers/Gifts.ts`, `Pots.ts`) upsert on `GiftCreated` and
-  `PotContributed`; refunds and pot contribution refunds decrement.
-- GraphQL query `topGifters(handleHash, token, first)`.
-- `frontend`: leaderboard component on `/gift/[platform]/[handle]` and an
-  overlay panel; displays sharesUI through the token's display rules the
-  schema already carries (`tokenDecimals`), never raw amounts.
-
-**Estimate:** ~1 day.
+- `backend/schema.graphql`: `GifterStats` keyed
+  `{handleHash}-{token}-{sender}` — `giftCount`, `rawTotal`,
+  `costBasisUSDTotal`, `lastActivityAt`. One shared
+  `applyGifterDelta` (`backend/src/handlers/GifterStats.ts`) credits on
+  `GiftCreated` / `PotContributed` and debits exactly on both refunds;
+  pot contributions never move `giftCount`.
+- `frontend/lib/escrow.ts`: `readTopGifters(handleHash, first)` ranks rows
+  client-side (no ordering syntax beyond the proven filter shape).
+- `frontend/components/TopGifters.tsx` on `/gift/[platform]/[handle]`,
+  honest notices for a missing/failing indexer.
+- Overlay subscribes `GifterStats` in the same socket and renders a top-3
+  leaderboard; the legacy single top-gifter line remains the fallback when
+  no stats are indexed yet.
+- Tests: `backend/test/gifter-stats.test.ts`, `frontend/test/top-gifters.test.tsx`
+  (4 cases), overlay leaderboard case in `overlay-feed.test.tsx`.
 
 ### F4. Shareable claim receipts
 

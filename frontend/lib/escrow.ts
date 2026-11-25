@@ -353,6 +353,62 @@ export async function readPortfolio(handleHash: `0x${string}`): Promise<Portfoli
   };
 }
 
+/** One GifterStats leaderboard row, totals as raw 8-decimal USD strings. */
+export interface TopGifterEntry {
+  id: string;
+  sender: string;
+  giftCount: number;
+  costBasisUSDTotal: bigint;
+}
+
+const GIFTER_STATS_QUERY = `
+  query GifterStats($hash: Bytes!) {
+    GifterStats(filter: { handleHash: { equal: $hash } }) {
+      id
+      sender
+      giftCount
+      costBasisUSDTotal
+    }
+  }
+`;
+
+/**
+ * Reads a handle's top gifters from the indexer's GifterStats rows (F3).
+ * Rows arrive unsorted and are ranked here by total deposit cost basis,
+ * descending, so the query needs no ordering syntax beyond the filter
+ * shape the overlay subscription already uses.
+ * @param handleHash Handle identity from `HandleLib.hash(platform, handle)`.
+ * @param first Leaderboard size; defaults to five.
+ * @throws Error when NEXT_PUBLIC_INDEXER_HTTP is unset or the query fails,
+ *         so the calling surface renders its "indexer missing" notice.
+ */
+export async function readTopGifters(handleHash: `0x${string}`, first = 5): Promise<TopGifterEntry[]> {
+  const endpoint = process.env.NEXT_PUBLIC_INDEXER_HTTP;
+  if (!endpoint) throw new Error("indexer not configured: set NEXT_PUBLIC_INDEXER_HTTP");
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query: GIFTER_STATS_QUERY, variables: { hash: handleHash } }),
+  });
+  if (!res.ok) throw new Error(`indexer query failed: HTTP ${res.status}`);
+  const body = (await res.json()) as {
+    data?: {
+      GifterStats?: { id: string; sender: string; giftCount: number; costBasisUSDTotal: string }[];
+    };
+    errors?: { message: string }[];
+  };
+  if (body.errors?.length) throw new Error(`indexer query failed: ${body.errors[0].message}`);
+  return (body.data?.GifterStats ?? [])
+    .map((row) => ({
+      id: row.id,
+      sender: row.sender,
+      giftCount: row.giftCount,
+      costBasisUSDTotal: BigInt(row.costBasisUSDTotal),
+    }))
+    .sort((a, b) => (a.costBasisUSDTotal < b.costBasisUSDTotal ? 1 : a.costBasisUSDTotal > b.costBasisUSDTotal ? -1 : 0))
+    .slice(0, first);
+}
+
 /**
  * Appends the configured Builder Code suffix to a transaction's call data.
  * An unset NEXT_PUBLIC_BUILDER_CODE returns the transaction unchanged:

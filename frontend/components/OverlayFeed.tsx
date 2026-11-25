@@ -25,6 +25,14 @@ interface OverlayGift {
   message: string;
 }
 
+/** One GifterStats leaderboard row (F3); BigInt fields arrive as strings. */
+interface OverlayStats {
+  id: string;
+  sender: string;
+  giftCount: number;
+  costBasisUSDTotal: string;
+}
+
 /** Props: routed identity plus its HandleLib hash used as the filter. */
 export interface OverlayFeedProps {
   platform: string;
@@ -48,6 +56,9 @@ function subscriptionQuery(hash: `0x${string}`): string {
   return `subscription {
   GiftEntity(filter: { handleHash: { equal: "${hash}" } }) {
     id status sender costBasisUSD cardTheme message
+  }
+  GifterStats(filter: { handleHash: { equal: "${hash}" } }) {
+    id sender giftCount costBasisUSDTotal
   }
 }`;
 }
@@ -90,7 +101,10 @@ function short(address: string): string {
 interface SocketMessage {
   type?: string;
   payload?: {
-    data?: { GiftEntity?: OverlayGift[] | OverlayGift };
+    data?: {
+      GiftEntity?: OverlayGift[] | OverlayGift;
+      GifterStats?: OverlayStats[] | OverlayStats;
+    };
     errors?: { message: string }[];
   };
 }
@@ -105,7 +119,9 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
   const [status, setStatus] = useState<ConnStatus>("connecting");
   const [error, setError] = useState<string>();
   const [gifts, setGifts] = useState<OverlayGift[]>([]);
+  const [stats, setStats] = useState<OverlayStats[]>([]);
   const giftsRef = useRef(new Map<string, OverlayGift>());
+  const statsRef = useRef(new Map<string, OverlayStats>());
 
   const endpoint = process.env.NEXT_PUBLIC_INDEXER_WS;
 
@@ -131,9 +147,16 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
         }
         if (message.type !== "next") return;
         const row = message.payload?.data?.GiftEntity;
-        if (!row) return;
-        for (const g of Array.isArray(row) ? row : [row]) giftsRef.current.set(g.id, g);
-        setGifts([...giftsRef.current.values()]);
+        const statsRow = message.payload?.data?.GifterStats;
+        if (!row && !statsRow) return;
+        if (row) {
+          for (const g of Array.isArray(row) ? row : [row]) giftsRef.current.set(g.id, g);
+          setGifts([...giftsRef.current.values()]);
+        }
+        if (statsRow) {
+          for (const s of Array.isArray(statsRow) ? statsRow : [statsRow]) statsRef.current.set(s.id, s);
+          setStats([...statsRef.current.values()]);
+        }
         attempt = 0;
         setStatus("live");
       };
@@ -158,6 +181,17 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
   const claimed = sumBasis(gifts, "CLAIMED");
   const top = topGifter(gifts);
   const lastFive = gifts.slice(-5).reverse();
+  // F3 leaderboard: ranked by total deposit cost basis, top three
+  const leaderboard = stats
+    .slice()
+    .sort((a, b) =>
+      BigInt(a.costBasisUSDTotal) < BigInt(b.costBasisUSDTotal)
+        ? 1
+        : BigInt(a.costBasisUSDTotal) > BigInt(b.costBasisUSDTotal)
+          ? -1
+          : 0,
+    )
+    .slice(0, 3);
 
   return (
     <main className="flex h-full w-full flex-col gap-5 p-10 text-3xl font-black text-white [text-shadow:0_2px_8px_rgba(0,0,0,0.9)]">
@@ -190,10 +224,23 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
               <span>{formatUSD(usd(claimed))}</span>
             </figure>
           </div>
-          {top && (
-            <p className="break-all">
-              Top gifter {short(top.sender)} — {top.count} {top.count === 1 ? "gift" : "gifts"}
-            </p>
+          {leaderboard.length > 0 ? (
+            <ol aria-label="Top gifters" className="flex flex-col gap-1 text-2xl font-bold">
+              {leaderboard.map((entry, i) => (
+                <li key={entry.id} className="break-all">
+                  #{i + 1} {short(entry.sender)} — {formatUSD(Number(BigInt(entry.costBasisUSDTotal)) / 1e8)}
+                  <small className="ml-2 text-lg font-semibold text-neutral-200">
+                    {entry.giftCount} {entry.giftCount === 1 ? "gift" : "gifts"}
+                  </small>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            top && (
+              <p className="break-all">
+                Top gifter {short(top.sender)} — {top.count} {top.count === 1 ? "gift" : "gifts"}
+              </p>
+            )
           )}
           <ol className="flex flex-col gap-1 text-2xl font-bold">
             {lastFive.map((g) => (

@@ -18,6 +18,19 @@ interface GiftJson {
   message: string;
 }
 
+/** One GifterStats row as the subscription delivers it. */
+interface StatsJson {
+  id: string;
+  sender: string;
+  giftCount: number;
+  costBasisUSDTotal: string;
+}
+
+/** Leaderboard row with `totalUSD` dollars of lifetime deposit basis. */
+function stats(id: string, sender: string, giftCount: number, totalUSD: number): StatsJson {
+  return { id, sender, giftCount, costBasisUSDTotal: String(BigInt(Math.round(totalUSD * 1e8))) };
+}
+
 /** Gift with `basisUSD` dollars in the schema's raw 8-decimal units. */
 function gift(id: string, status: GiftJson["status"], sender: string, basisUSD: number): GiftJson {
   return {
@@ -56,6 +69,12 @@ class FakeWebSocket {
   emitGifts(gifts: GiftJson[]) {
     this.onmessage?.({
       data: JSON.stringify({ type: "next", payload: { data: { GiftEntity: gifts } } }),
+    });
+  }
+
+  emitStats(rows: StatsJson[]) {
+    this.onmessage?.({
+      data: JSON.stringify({ type: "next", payload: { data: { GifterStats: rows } } }),
     });
   }
 }
@@ -107,6 +126,29 @@ describe("OverlayFeed", () => {
     expect(screen.getByText("$20.00")).toBeTruthy();
     expect(screen.getByText("$30.00")).toBeTruthy();
     expect(screen.queryByText("$40.00")).toBeNull();
+  });
+
+  it("ranks the GifterStats leaderboard by total basis, unsorted rows and all", () => {
+    render(<OverlayFeed platform="x" handle="streamer" handleHash={`0x${"a".repeat(64)}`} />);
+    const ws = FakeWebSocket.instances.at(-1)!;
+    act(() => ws.emitGifts([gift("1", "PENDING", "0xaaa", 10)]));
+
+    const alice = "0xaaaa00000000000000000000000000000000aaaa";
+    const bob = "0xbbbb00000000000000000000000000000000bbbb";
+    // alice arrives first but bob gifted more: the panel must re-rank
+    act(() =>
+      ws.emitStats([stats("s1", alice, 3, 50), stats("s2", bob, 1, 100)]),
+    );
+
+    const items = screen.getAllByRole("listitem");
+    const board = items.filter((li) => li.textContent?.startsWith("#"));
+    expect(board).toHaveLength(2);
+    expect(board[0].textContent).toContain("0xbbbb…bbbb");
+    expect(board[0].textContent).toContain("$100.00");
+    expect(board[1].textContent).toContain("0xaaaa…aaaa");
+    expect(board[1].textContent).toContain("$50.00");
+    // the legacy single top-gifter line yields to the full leaderboard
+    expect(screen.queryByText(/Top gifter /)).toBeNull();
   });
 
   it("shows the reconnect banner when the socket drops", () => {
