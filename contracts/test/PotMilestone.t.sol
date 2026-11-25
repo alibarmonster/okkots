@@ -245,6 +245,31 @@ contract PotMilestoneTest is PotsFixtures {
         escrow.proposePotMilestone(stale, streamer, PROOF);
     }
 
+    function test_expiredDispute_bondReclaimableWithoutSigner() public {
+        bytes32 potId = _fundedPot();
+        vm.prank(dave);
+        escrow.proposePotMilestone(potId, streamer, PROOF);
+        vm.prank(alice);
+        escrow.disputePotMilestone(potId);
+
+        // before expiry only the signer can move the bond
+        vm.expectRevert(StonkGiftErrors.NotYetExpired.selector);
+        escrow.reclaimExpiredDisputeBond(potId);
+
+        // signer inactivity past expiry cannot confiscate the stake
+        vm.warp(block.timestamp + 48 hours);
+        escrow.reclaimExpiredDisputeBond(potId);
+        assertEq(token.balanceOf(alice), MINT_PER_ACCOUNT - ALICE_AMOUNT);
+        assertEq(escrow.potMilestone(potId).bond, 0);
+
+        // the pot itself still refunds per contributor, down to zero
+        vm.prank(alice);
+        escrow.refundContribution(potId, alice);
+        vm.prank(bob);
+        escrow.refundContribution(potId, bob);
+        assertEq(token.balanceOf(address(escrow)), 0);
+    }
+
     function test_resolvedButExpiredPot_refundsInstead() public {
         bytes32 potId = _fundedPot();
         vm.prank(dave);

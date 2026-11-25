@@ -59,6 +59,10 @@ contract EscrowHandler {
     /// @dev True once `claimPot` succeeded, so a pot's frozen total stops
     ///      counting as held.
     mapping(bytes32 => bool) internal _potClaimed;
+    /// @dev Dispute bond currently held for a pot: set on a successful
+    ///      dispute, cleared when an upheld claim folds it into the payout
+    ///      or a rejection refunds it. Part of the custody invariant.
+    mapping(bytes32 => uint256) internal _potBonds;
 
     constructor(StonkGiftEscrow escrow_, MockB20 cleanToken_, MockFeeOnTransferB20 feeToken_, MockAggregator feed_) {
         escrow = escrow_;
@@ -156,6 +160,65 @@ contract EscrowHandler {
         try escrow.claimPot(potId, a, _sign(escrow.hashMilestoneClaimAuth(a))) {
             _potSettles[potId]++;
             _potClaimed[potId] = true;
+            // an upheld claim folds any dispute bond into the payout
+            _potBonds[potId] = 0;
+        } catch {}
+    }
+
+    /// @dev Proposes a tracked pot's milestone with the shared recipient.
+    function proposeMilestone(uint256 potSeed) external {
+        if (_potIds.length == 0) return;
+        bytes32 potId = _potIds[potSeed % _potIds.length];
+        try escrow.proposePotMilestone(potId, RECIPIENT, "fuzz-proof") {} catch {}
+    }
+
+    /// @dev Disputes a tracked pot as the fuzz sender; only live
+    ///      contributors succeed, and their bond joins the custody sum.
+    function disputeMilestone(uint256 potSeed) external {
+        if (_potIds.length == 0) return;
+        bytes32 potId = _potIds[potSeed % _potIds.length];
+        try escrow.disputePotMilestone(potId) {
+            _potBonds[potId] = escrow.potMilestone(potId).bond;
+        } catch {}
+    }
+
+    /// @dev Finalizes a tracked pot's proposal, disputed or not.
+    function finalizeMilestone(uint256 potSeed) external {
+        if (_potIds.length == 0) return;
+        bytes32 potId = _potIds[potSeed % _potIds.length];
+        try escrow.finalizePotMilestone(potId) {} catch {}
+    }
+
+    /// @dev Attempts the unsigned payout on any tracked pot, so the fuzzer
+    ///      keeps probing pots whose milestone never resolved.
+    function claimResolvedPot(uint256 potSeed) external {
+        if (_potIds.length == 0) return;
+        bytes32 potId = _potIds[potSeed % _potIds.length];
+        try escrow.claimResolvedPot(potId) {
+            _potSettles[potId]++;
+            _potClaimed[potId] = true;
+        } catch {}
+    }
+
+    /// @dev Signer-rejects a tracked pot's disputed milestone; a success
+    ///      refunds the bond and leaves the pot to contributor refunds.
+    function rejectMilestone(uint256 potSeed) external {
+        if (_potIds.length == 0) return;
+        bytes32 potId = _potIds[potSeed % _potIds.length];
+        StonkGiftEscrow.PotRejectionAuth memory a = StonkGiftEscrow.PotRejectionAuth({
+            potId: potId, milestoneHash: MILESTONE_HASH, deadline: block.timestamp + CLAIM_TTL
+        });
+        try escrow.rejectPotMilestone(potId, a, _sign(escrow.hashPotRejectionAuth(a))) {
+            _potBonds[potId] = 0;
+        } catch {}
+    }
+
+    /// @dev Reclaims a dispute bond after expiry without any signer ruling.
+    function reclaimBond(uint256 potSeed) external {
+        if (_potIds.length == 0) return;
+        bytes32 potId = _potIds[potSeed % _potIds.length];
+        try escrow.reclaimExpiredDisputeBond(potId) {
+            _potBonds[potId] = 0;
         } catch {}
     }
 
@@ -234,6 +297,10 @@ contract EscrowHandler {
 
     function potClaimed(bytes32 potId) external view returns (bool) {
         return _potClaimed[potId];
+    }
+
+    function potBond(bytes32 potId) external view returns (uint256) {
+        return _potBonds[potId];
     }
 
     function feeGiftAccepted() external view returns (bool) {

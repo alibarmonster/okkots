@@ -347,6 +347,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
     event PotMilestoneDisputed(bytes32 indexed potId, address indexed disputer, uint256 bond);
     event PotMilestoneResolved(bytes32 indexed potId);
     event PotMilestoneRejected(bytes32 indexed potId, address indexed disputer, uint256 bond);
+    event PotDisputeBondReclaimed(bytes32 indexed potId, address indexed disputer, uint256 bond);
     event ChallengeWindowSet(uint64 window);
 
     constructor() Ownable(msg.sender) EIP712("okkots StonkGift", "1") {}
@@ -1046,6 +1047,26 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
         m.bond = 0;
         if (bond != 0) _payExact(pot.token, m.disputer, bond);
         emit PotMilestoneRejected(potId, m.disputer, bond);
+    }
+
+    /// @notice Returns a dispute bond when the pot expired while DISPUTED
+    ///         and the signer never ruled. Signer inactivity must not
+    ///         confiscate the stake: before expiry the bond moves only
+    ///         through an upheld claim or a signed rejection, after expiry
+    ///         the disputer reclaims it directly. The stage stays DISPUTED,
+    ///         so a later voucher claim simply finds no bond left to fold.
+    /// @param potId Expired pot whose DISPUTED milestone bond is reclaimed.
+    function reclaimExpiredDisputeBond(bytes32 potId) external {
+        Pot storage pot = _pots[potId];
+        if (pot.status != PotStatus.PENDING) revert PotNotPending();
+        PotMilestone storage m = _potMilestones[potId];
+        if (m.stage != MilestoneStage.DISPUTED) revert MilestoneStageInvalid();
+        if (block.timestamp < pot.expiry) revert NotYetExpired();
+
+        uint256 bond = m.bond;
+        m.bond = 0;
+        if (bond != 0) _payExact(pot.token, m.disputer, bond);
+        emit PotDisputeBondReclaimed(potId, m.disputer, bond);
     }
 
     /// @notice EIP-712 digest of `auth`, exposed so the trusted signer and

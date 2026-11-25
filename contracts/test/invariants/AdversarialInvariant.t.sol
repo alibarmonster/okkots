@@ -68,7 +68,7 @@ contract AdversarialInvariantTest is Test {
         handler = new EscrowHandler(escrow, cleanToken, feeToken, feed);
 
         targetContract(address(handler));
-        bytes4[] memory actions = new bytes4[](10);
+        bytes4[] memory actions = new bytes4[](16);
         actions[0] = EscrowHandler.depositGift.selector;
         actions[1] = EscrowHandler.createPot.selector;
         actions[2] = EscrowHandler.contribute.selector;
@@ -79,6 +79,12 @@ contract AdversarialInvariantTest is Test {
         actions[7] = EscrowHandler.warp.selector;
         actions[8] = EscrowHandler.feeDeposit.selector;
         actions[9] = EscrowHandler.feeCreatePot.selector;
+        actions[10] = EscrowHandler.proposeMilestone.selector;
+        actions[11] = EscrowHandler.disputeMilestone.selector;
+        actions[12] = EscrowHandler.finalizeMilestone.selector;
+        actions[13] = EscrowHandler.claimResolvedPot.selector;
+        actions[14] = EscrowHandler.rejectMilestone.selector;
+        actions[15] = EscrowHandler.reclaimBond.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: actions}));
     }
 
@@ -93,13 +99,19 @@ contract AdversarialInvariantTest is Test {
         }
 
         uint256 pots;
+        uint256 bonds;
         uint256 potCount = handler.potCount();
         for (uint256 i; i < potCount; ++i) {
             bytes32 potId = handler.potAt(i);
-            if (!handler.potClaimed(potId)) pots += escrow.potTotal(potId);
+            if (!handler.potClaimed(potId)) {
+                pots += escrow.potTotal(potId);
+                // dispute bonds sit in the escrow outside pot.total until
+                // an upheld claim folds them in or a rejection refunds them
+                bonds += handler.potBond(potId);
+            }
         }
 
-        assertLe(pending + pots, cleanToken.balanceOf(address(escrow)), "escrow short of live liabilities");
+        assertLe(pending + pots + bonds, cleanToken.balanceOf(address(escrow)), "escrow short of live liabilities");
         assertFalse(escrow.approvedToken(address(feeToken)).enabled, "fee token approved");
         assertFalse(handler.feeGiftAccepted(), "escrow accepted a fee-token gift");
         assertFalse(handler.feePotAccepted(), "escrow accepted a fee-token pot");
