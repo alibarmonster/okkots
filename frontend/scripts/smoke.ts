@@ -223,6 +223,7 @@ function makeContext() {
   const gifts = new Map<string, Entity>();
   const portfolios = new Map<string, Entity>();
   const reputations = new Map<string, Entity>();
+  const gifterStats = new Map<string, Entity>();
   const approvedTokens = new Map<string, Entity>();
   const pots = new Map<string, Entity>();
   const contributions = new Map<string, Entity>();
@@ -246,6 +247,7 @@ function makeContext() {
     GiftEntity: ops(gifts, "gift"),
     StreamerPortfolio: ops(portfolios, "portfolio"),
     GifterReputation: ops(reputations, "reputation"),
+    GifterStats: ops(gifterStats, "gifterStats"),
     ApprovedTokenEntity: ops(approvedTokens, "approvedToken"),
     PotEntity: ops(pots, "pot"),
     ContributionEntity: ops(contributions, "contribution"),

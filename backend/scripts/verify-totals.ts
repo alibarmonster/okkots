@@ -35,13 +35,16 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type {
+  ApprovedTokenEntity,
   ContributionEntity,
   EvmOnEventContext,
   GiftEntity,
   GifterReputation,
+  GifterStats,
   PotEntity,
   StreamerPortfolio,
 } from "envio";
+import { onApprovedTokenSet } from "../src/handlers/ApprovedTokens";
 import { onGiftClaimed, onGiftCreated, onGiftRefunded } from "../src/handlers/Gifts";
 import { onPotClaimed, onPotContributionRefunded, onPotContributed, onPotCreated } from "../src/handlers/Pots";
 
@@ -187,9 +190,11 @@ function deployStack(deployerKey: string, signerKey: string): { token: Address; 
 
 /** In-memory stand-in for the envio handler context (test-suite pattern). */
 function makeContext() {
+  const approvedTokens = new Map<string, ApprovedTokenEntity>();
   const gifts = new Map<string, GiftEntity>();
   const portfolios = new Map<string, StreamerPortfolio>();
   const reputations = new Map<string, GifterReputation>();
+  const gifterStats = new Map<string, GifterStats>();
   const pots = new Map<string, PotEntity>();
   const contributions = new Map<string, ContributionEntity>();
 
@@ -206,9 +211,11 @@ function makeContext() {
   });
 
   const context = {
+    ApprovedTokenEntity: ops(approvedTokens),
     GiftEntity: ops(gifts),
     StreamerPortfolio: ops(portfolios),
     GifterReputation: ops(reputations),
+    GifterStats: ops(gifterStats),
     PotEntity: ops(pots),
     ContributionEntity: ops(contributions),
   } as unknown as EvmOnEventContext;
@@ -217,11 +224,11 @@ function makeContext() {
 }
 
 /** Replay each decoded escrow log, in block order, through its handler.
- *  Registry events at deploy time (ApprovedTokenSet, TrustedSignerChanged)
- *  have no handler and are skipped. */
+ *  Registry events without handlers (TrustedSignerChanged) are skipped. */
 async function replayEvents(logs: DecodedEvent[], context: EvmOnEventContext): Promise<void> {
   type Replay = (input: unknown) => Promise<void>;
   const handlers: Record<string, Replay> = {
+    ApprovedTokenSet: onApprovedTokenSet as unknown as Replay,
     GiftCreated: onGiftCreated as unknown as Replay,
     GiftClaimed: onGiftClaimed as unknown as Replay,
     GiftRefunded: onGiftRefunded as unknown as Replay,

@@ -14,6 +14,7 @@ import type {
   ContributionEntity,
   EvmOnEventContext,
   GiftEntity,
+  GifterStats,
   PotEntity,
   StreamerPortfolio,
 } from "envio";
@@ -45,6 +46,7 @@ function fakeContext() {
   const pots = new Map<string, PotEntity>();
   const contributions = new Map<string, ContributionEntity>();
   const portfolios = new Map<string, StreamerPortfolio>();
+  const gifterStats = new Map<string, GifterStats>();
 
   const ops = <T extends { id: string }>(store: Map<string, T>) => ({
     get: async (id: string) => store.get(id),
@@ -64,6 +66,7 @@ function fakeContext() {
     PotEntity: ops(pots),
     ContributionEntity: ops(contributions),
     StreamerPortfolio: ops(portfolios),
+    GifterStats: ops(gifterStats),
   } as unknown as EvmOnEventContext;
 
   return { context, approvedTokens, gifts, pots, contributions };
