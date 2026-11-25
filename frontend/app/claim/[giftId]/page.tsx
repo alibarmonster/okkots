@@ -3,9 +3,11 @@
 // identity — in privy mode the linked X/Twitch handle plus the embedded
 // wallet, posted with a Privy access token the API verifies; in dev mode
 // the link itself, labelled below — asks the voucher API for a signed
-// ClaimAuth, then submits claimGift / claimMilestoneGift through the
-// configured CDP paymaster when the API reports one, else as a plain
-// transaction carrying the visible "gas not sponsored" notice.
+// ClaimAuth, then submits claimGift / claimMilestoneGift as a plain
+// transaction. When the API reports a configured paymaster, the notice
+// says an AA-capable wallet can sponsor the gas through the ERC-7677
+// proxy at /api/paymaster; the sponsored flow itself is the wallet's
+// user operation, never a server-side handoff.
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
@@ -25,12 +27,6 @@ interface VoucherResponse {
   signature?: `0x${string}`;
   sponsored?: boolean;
   mode?: "dev" | "privy";
-  error?: string;
-}
-
-interface RelayResponse {
-  relayed?: boolean;
-  response?: string;
   error?: string;
 }
 
@@ -101,15 +97,13 @@ export default function ClaimPage() {
       if (!signature) return setError("claim API returned no signature");
 
       if (sponsored) {
-        setNotice("gas sponsored — submitting through the configured paymaster");
-        const relay = await postClaim({ ...body, submit: true }, headers);
-        const relayBody = (await relay.json()) as RelayResponse;
-        if (!relay.ok) return setError(relayBody.error ?? relayBody.response ?? `paymaster relay failed: HTTP ${relay.status}`);
-        setNotice(`paymaster accepted the claim${relayBody.response ? `: ${relayBody.response}` : ""}`);
-        return;
+        setNotice(
+          "paymaster configured — an AA-capable wallet sponsors the gas through /api/paymaster; otherwise this sends a plain transaction",
+        );
+      } else {
+        setNotice("gas not sponsored — no paymaster configured");
       }
 
-      setNotice("gas not sponsored — no paymaster configured");
       const data = gift.unlockType === UnlockType.MILESTONE
         ? encodeClaimMilestoneGift(auth, signature)
         : encodeClaimGift(auth, signature);

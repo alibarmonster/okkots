@@ -7,8 +7,10 @@
 // the gift's handleHash. Both paths sign the EIP-712 ClaimAuth /
 // MilestoneClaimAuth with SIGNER_PK and report their mode; a token
 // arriving while Privy is unconfigured gets a 503, not a silent
-// downgrade. With `submit: true` the signed claim relays to
-// CDP_PAYMASTER_URL and the upstream response surfaces verbatim.
+// downgrade. `sponsored` reports whether CDP_PAYMASTER_URL is set: an
+// AA-capable wallet then routes the call through the ERC-7677 proxy at
+// /api/paymaster, which injects the policy id server-side. A `submit:
+// true` from the old placeholder relay gets a 503 pointing there.
 // server-auth loads lazily inside the privy branch so the unconfigured
 // dev path never pulls the SDK into the request at all.
 import { type Address, chain, getEscrowAddress } from "../../../lib/chain";
@@ -53,11 +55,11 @@ function errorMessage(e: unknown): string {
  * @param request Body `{giftId, recipient, platform?, handle?, submit?}`;
  *        in privy mode a `Authorization: Bearer <privy token>` header and
  *        just `{giftId, recipient, submit?}`.
- * @returns 200 `{auth, signature, sponsored, mode}`; with `submit` and a
- *          configured paymaster, the upstream relay response instead.
- *          400 on a missing field, 401 on an invalid token, 403 on an
- *          identity mismatch, 404 on an unknown gift id, 503 when
- *          SIGNER_PK, Privy config or the paymaster is unset, 500 when
+ * @returns 200 `{auth, signature, sponsored, mode}`; 503 for a `submit`
+ *          request (the sponsored path is the ERC-7677 proxy at
+ *          /api/paymaster). 400 on a missing field, 401 on an invalid
+ *          token, 403 on an identity mismatch, 404 on an unknown gift
+ *          id, 503 when SIGNER_PK or Privy config is unset, 500 when
  *          signing fails.
  */
 export async function POST(request: Request): Promise<Response> {
@@ -155,16 +157,12 @@ export async function POST(request: Request): Promise<Response> {
 
   const paymasterUrl = process.env.CDP_PAYMASTER_URL;
   if (body.submit) {
-    if (!paymasterUrl) return json(503, { error: "no paymaster configured: set CDP_PAYMASTER_URL" });
-    // ponytail: the relay payload is CDP-agnostic JSON; real ERC-7677
-    // pm_execute wiring lands with the AA-wallet phase, and upstream
-    // errors surface verbatim rather than being papered over.
-    const relay = await fetch(paymasterUrl, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ mode, auth, signature }),
+    // the old CDP-agnostic relay is gone: a real sponsored claim is a
+    // user operation the AA-capable wallet submits through the ERC-7677
+    // proxy, not a server-side handoff
+    return json(503, {
+      error: "sponsored submission goes through the ERC-7677 paymaster proxy at /api/paymaster",
     });
-    return json(relay.status, { relayed: relay.ok, response: await relay.text() });
   }
 
   return json(200, {

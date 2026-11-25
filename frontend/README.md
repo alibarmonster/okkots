@@ -43,7 +43,8 @@ instead of silently pretending.
 | `NEXT_PUBLIC_PRIVY_APP_ID` | claim, dashboard | session falls back to the labelled dev session — no OAuth |
 | `PRIVY_APP_SECRET` | claim API | `POST /api/claim` answers token-authenticated requests with 503 instead of silently downgrading them |
 | `SIGNER_PK` | claim | `POST /api/claim` returns 503 "claim signer not configured"; no voucher, no claim |
-| `CDP_PAYMASTER_URL` | claim | claims fall back to a plain transaction with the visible "gas not sponsored — no paymaster configured" notice |
+| `CDP_PAYMASTER_URL` | claim | claims send a plain transaction with the visible "gas not sponsored — no paymaster configured" notice; `/api/paymaster` answers 503 |
+| `CDP_PAYMASTER_POLICY_ID` | claim | the ERC-7677 proxy injects the policy id into every pm_* request server-side; without it the paymaster's own default policy (if any) applies |
 | `NEXT_PUBLIC_INDEXER_HTTP` | dashboard, overlay data checks | dashboard shows "indexer not configured" instead of zeros |
 | `NEXT_PUBLIC_INDEXER_WS` | overlay | overlay shows "indexer not configured" instead of a live portfolio |
 
@@ -65,9 +66,16 @@ proves a live endpoint without the rest of the stack.
 - **No `SIGNER_PK`.** The voucher API refuses to sign, so the claim flow stops
   with a 503 rather than pretending.
 - **No `CDP_PAYMASTER_URL`.** Claims still work as plain transactions from
-  the claimer's own gas, with the "gas not sponsored" notice shown. The
-  paymaster relay itself is CDP-agnostic JSON; ERC-7677 `pm_execute` wiring
-  lands with the AA-wallet phase.
+  the claimer's own gas, with the "gas not sponsored" notice shown, and
+  `/api/paymaster` answers 503. With it set, the proxy forwards only the
+  ERC-7677 pair (`pm_getPaymasterStubData`, `pm_getPaymasterData`) plus
+  the bundler methods a smart-account wallet needs, keeps the CDP URL
+  (and its Client API Key) server-side, and injects
+  `CDP_PAYMASTER_POLICY_ID` into every pm_* context — the caller cannot
+  override it. CDP Portal's contract allowlist stays the primary spend
+  guard; the end-to-end "fresh wallet, no ETH" Sepolia claim is the
+  remaining online verification once a CDP key and a smart-account
+  wallet are wired.
 - **No indexer endpoints.** The overlay and dashboard say the indexer is
   missing instead of rendering zeros. The end-to-end path is still checkable
   via `bun run smoke`, which replays escrow logs through the indexer's own

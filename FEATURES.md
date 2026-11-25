@@ -341,11 +341,35 @@ policy gate).
 **Estimate:** ~1 day, mostly wiring + a fork test; revert if the real token's
 transfer policy does not fit the existing `policyId` gate.
 
-### F8. Sponsored claims out of stub
+### F8. Sponsored claims out of stub — **PARTIALLY IMPLEMENTED**
 
-`/claim` already supports the CDP paymaster path (README "Status"). Finish
-`CDP_PAYMASTER_URL` wiring and verify a claim from a fresh wallet with no ETH
-end to end on Sepolia. **Estimate:** ~0.5 day.
+**Shipped** (offline portion):
+
+- `frontend/app/api/paymaster/route.ts`: the ERC-7677 paymaster proxy the
+  CDP docs prescribe — forwards `pm_getPaymasterStubData` /
+  `pm_getPaymasterData` plus the bundler methods a smart-account wallet
+  needs (`eth_sendUserOperation`, gas estimate, receipt, entry points),
+  fails closed on anything else, and answers 503 when
+  `CDP_PAYMASTER_URL` is unset. The CDP URL (with its Client API Key)
+  stays server-side, and `CDP_PAYMASTER_POLICY_ID` is injected into
+  every pm_* context — a caller cannot override it. Upstream JSON-RPC
+  responses surface verbatim with `no-store`.
+- The placeholder relay is gone: `POST /api/claim` with `submit: true`
+  now answers 503 pointing at the proxy, and the claim page's sponsored
+  notice tells AA-capable wallets the proxy is at `/api/paymaster`
+  instead of pretending a server-side handoff happened.
+- Tests in `frontend/test/paymaster-proxy.test.ts` (7 cases): unconfigured
+  503, policy injection, context pass-through, policy override refused,
+  bundler forwarding, allowlist rejection, parse error. Frontend suite:
+  111 passing.
+- Docs: root `.env.example`, `frontend/.env.example`, `frontend/README.md`.
+
+**Remaining** (needs network + credentials): a CDP key and policy in the
+portal, a smart-account wallet on the claim surface (OnchainKit /
+permissionless — new client deps), and the end-to-end Sepolia
+verification: a fresh wallet with no ETH claims a gift, gas paid by the
+paymaster. The proxy is the piece apps must own server-side; the wallet
+side is SDK work that needs deps this environment cannot install.
 
 ### F10. Gasless USDC gift (permit + donor)
 
