@@ -151,6 +151,34 @@ describe("OverlayFeed", () => {
     expect(screen.queryByText(/Top gifter /)).toBeNull();
   });
 
+  it("alerts only on gifts arriving after the history replay, then auto-dismisses", () => {
+    // only timeout is faked: faking setImmediate would strand React's
+    // scheduler callbacks past the test environment's teardown
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      render(<OverlayFeed platform="x" handle="streamer" handleHash={`0x${"a".repeat(64)}`} />);
+      const ws = FakeWebSocket.instances.at(-1)!;
+
+      // the history replay is the existing portfolio, not a live moment
+      act(() => ws.emitGifts([gift("1", "PENDING", "0xaaa", 10)]));
+      expect(screen.queryByText(/New gift/)).toBeNull();
+
+      act(() => ws.emitGifts([gift("2", "PENDING", "0xbbb", 25)]));
+      expect(screen.getByText(/New gift/)).toBeTruthy();
+
+      // a replayed frame for the same gift never alerts twice
+      act(() => ws.emitGifts([gift("2", "PENDING", "0xbbb", 25)]));
+      expect(screen.getAllByText(/New gift/)).toHaveLength(1);
+
+      act(() => {
+        vi.advanceTimersByTime(6000);
+      });
+      expect(screen.queryByText(/New gift/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the reconnect banner when the socket drops", () => {
     render(<OverlayFeed platform="x" handle="streamer" handleHash={`0x${"a".repeat(64)}`} />);
     const ws = FakeWebSocket.instances.at(-1)!;

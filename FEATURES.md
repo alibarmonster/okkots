@@ -230,20 +230,23 @@ page. The soulbound NFT already carries the full art — this surfaces it.
 
 **Estimate:** ~0.5–1 day.
 
-### F5. Overlay gift alerts
+### F5. Overlay gift alerts — **IMPLEMENTED**
 
-**What.** When a `GiftCreated` / `PotContributed` lands, the overlay plays a
-brief alert (sender, handle, amount, message) with the card theme. Gifting
-becomes a live-stream moment — the loop that pulls more gifts.
+**What.** When a new gift lands, the overlay plays a brief alert (sender,
+USD basis, card theme, message) for six seconds. Gifting becomes a
+live-stream moment — the loop that pulls more gifts.
 
-**Implementation.**
+**Shipped** (`frontend/components/OverlayFeed.tsx`):
 
-- Indexer already emits these entities; overlay polls its existing activity
-  query, dedupes by event id, animates new rows.
-- `frontend/app/overlay`: one alert queue component; theme accent derived
-  from `cardTheme` (see F6) so no theme registry is needed.
-
-**Estimate:** ~0.5 day.
+- The existing Envio subscription doubles as the alert source: any gift id
+  arriving after the first (history-replay) frame enters an alert queue
+  and auto-dismisses after `ALERT_TTL_MS` (6 s). History never alerts,
+  replayed frames never re-alert, timers are cleaned up on unmount.
+- Test in `overlay-feed.test.tsx`: history is silent, a live gift alerts
+  once, duplicates do not re-alert, the TTL dismisses. Fake timers cover
+  `setTimeout` only, so React's scheduler is untouched.
+- Pot contribution alerts are not in this pass: `ContributionEntity` is
+  keyed by pot, not handle, so it needs its own subscription filter.
 
 ### F6. Meme card themes
 

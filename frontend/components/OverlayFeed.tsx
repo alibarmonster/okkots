@@ -43,6 +43,18 @@ export interface OverlayFeedProps {
 /** Connection state; everything but "live" renders a visible notice. */
 type ConnStatus = "connecting" | "live" | "reconnecting" | "error";
 
+/** One live gift alert (F5), auto-dismissed after ALERT_TTL_MS. */
+interface GiftAlert {
+  id: string;
+  sender: string;
+  costBasisUSD: string;
+  cardTheme: string;
+  message: string;
+}
+
+/** How long a new-gift alert stays on stream. */
+const ALERT_TTL_MS = 6000;
+
 /** First retry delay for a dropped socket, doubling per attempt. */
 const RETRY_BASE_MS = 500;
 /** Backoff ceiling: a down indexer is retried at most every 8 s. */
@@ -120,8 +132,13 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
   const [error, setError] = useState<string>();
   const [gifts, setGifts] = useState<OverlayGift[]>([]);
   const [stats, setStats] = useState<OverlayStats[]>([]);
+  const [alerts, setAlerts] = useState<GiftAlert[]>([]);
   const giftsRef = useRef(new Map<string, OverlayGift>());
   const statsRef = useRef(new Map<string, OverlayStats>());
+  // the first frame is the indexer's history replay: those gifts are the
+  // existing portfolio, not live moments, so they never alert (F5)
+  const historyLoadedRef = useRef(false);
+  const alertTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
   const endpoint = process.env.NEXT_PUBLIC_INDEXER_WS;
 
@@ -150,13 +167,38 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
         const statsRow = message.payload?.data?.GifterStats;
         if (!row && !statsRow) return;
         if (row) {
-          for (const g of Array.isArray(row) ? row : [row]) giftsRef.current.set(g.id, g);
+          const fresh: GiftAlert[] = [];
+          for (const g of Array.isArray(row) ? row : [row]) {
+            if (historyLoadedRef.current && !giftsRef.current.has(g.id)) {
+              fresh.push({
+                id: g.id,
+                sender: g.sender,
+                costBasisUSD: g.costBasisUSD,
+                cardTheme: g.cardTheme,
+                message: g.message,
+              });
+            }
+            giftsRef.current.set(g.id, g);
+          }
+          if (fresh.length > 0) {
+            setAlerts((current) => [...current, ...fresh]);
+            for (const alert of fresh) {
+              alertTimersRef.current.set(
+                alert.id,
+                setTimeout(() => {
+                  alertTimersRef.current.delete(alert.id);
+                  setAlerts((current) => current.filter((a) => a.id !== alert.id));
+                }, ALERT_TTL_MS),
+              );
+            }
+          }
           setGifts([...giftsRef.current.values()]);
         }
         if (statsRow) {
           for (const s of Array.isArray(statsRow) ? statsRow : [statsRow]) statsRef.current.set(s.id, s);
           setStats([...statsRef.current.values()]);
         }
+        historyLoadedRef.current = true;
         attempt = 0;
         setStatus("live");
       };
@@ -173,6 +215,8 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
     return () => {
       stopped = true;
       clearTimeout(timer);
+      for (const alertTimer of alertTimersRef.current.values()) clearTimeout(alertTimer);
+      alertTimersRef.current.clear();
       socket?.close();
     };
   }, [endpoint, handleHash]);
@@ -208,6 +252,20 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
         <p role="alert" className="break-words text-red-400">indexer error: {error}</p>
       )}
       <h1 className="break-words text-5xl">@{handle} on {platform}</h1>
+      {alerts.map((alert) => (
+        <aside
+          key={alert.id}
+          role="alert"
+          className="w-fit max-w-full animate-pulse rounded-2xl border-2 border-emerald-300 bg-emerald-950/90 px-6 py-4"
+        >
+          <p className="break-words text-3xl">
+            New gift {short(alert.sender)} — {formatUSD(usd(BigInt(alert.costBasisUSD)))}
+          </p>
+          <p className="break-words text-xl font-semibold text-emerald-200">
+            {alert.cardTheme} — {alert.message}
+          </p>
+        </aside>
+      ))}
       {gifts.length > 0 && (
         <>
           <p>
