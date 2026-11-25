@@ -15,6 +15,7 @@ import {
   onPotMilestoneRejected,
   onPotMilestoneResolved,
 } from "./handlers/Pots";
+import { onStockWishlisted } from "./handlers/Wishlists";
 
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "ApprovedTokenSet" },
@@ -79,4 +80,9 @@ indexer.onEvent(
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "PotDisputeBondReclaimed" },
   onPotDisputeBondReclaimed,
+);
+
+indexer.onEvent(
+  { contract: "StonkGiftEscrow", event: "StockWishlisted" },
+  onStockWishlisted,
 );

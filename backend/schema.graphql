@@ -157,3 +157,14 @@ type PotMilestoneEntity {
   bond: BigInt!
   proofURI: String!
 }
+
+# The stock one streamer asked for, keyed by handle hash per chain.
+# Mirrors the escrow's StockWishlisted event verbatim: advisory only —
+# gifters may still send any approved token — and the zero address means
+# the streamer cleared their wishlist, so the web layer treats a missing
+# row and a zero token the same: nothing to preselect.
+type StreamerWishlist {
+  id: ID!
+  handleHash: Bytes!
+  token: String!
+}
