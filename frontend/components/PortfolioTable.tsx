@@ -5,7 +5,10 @@
 // window has closed (`now >= expiry`) and the position is still PENDING.
 // The totals row sums every rendered row's raw 8-decimal cost basis, the
 // same "deposit cost basis" the overlay labels, because the table has no
-// live feed to price it at market.
+// live feed to price it at market. Pot rows link to the F1 pot claim
+// page, where the milestone badge and the lifecycle buttons live.
+import Link from "next/link";
+
 import { type Address } from "../lib/chain";
 import { formatUSD } from "../lib/format";
 
@@ -70,7 +73,15 @@ export default function PortfolioTable({ now, positions, onRefund }: PortfolioTa
         {positions.map((p) => (
           <tr key={p.id}>
             <td>{p.kind}</td>
-            <td className="break-all">{p.token}</td>
+            <td className="break-all">
+              {p.kind === "pot" && p.potId ? (
+                <Link href={`/claim/pot/${p.potId}`} className="underline">
+                  {p.token}
+                </Link>
+              ) : (
+                p.token
+              )}
+            </td>
             <td>{p.rawAmount.toString()}</td>
             <td>{formatUSD(usd(p.costBasisUSD))}</td>
             <td>{p.status.toLowerCase()}</td>

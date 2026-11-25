@@ -43,6 +43,20 @@ describe("PortfolioTable", () => {
     expect(screen.getByText("$35.00")).toBeTruthy();
   });
 
+  it("links pot rows to the pot claim page, gift rows stay plain", () => {
+    const positions = [
+      position({ id: "0x1" }),
+      position({ id: "0x3", kind: "pot", potId: "0xp" }),
+    ];
+
+    render(<PortfolioTable now={500} positions={positions} onRefund={vi.fn()} />);
+
+    const link = screen.getByRole("link", { name: `0x${"b".repeat(40)}` });
+    expect(link.getAttribute("href")).toBe("/claim/pot/0xp");
+    // the gift row's token is not wrapped in a link
+    expect(screen.getAllByText(`0x${"b".repeat(40)}`)).toHaveLength(2);
+  });
+
   it("shows the refund action only after expiry", () => {
     const onRefund = vi.fn();
     const expired = position({ id: "0x2", expiry: 900n });

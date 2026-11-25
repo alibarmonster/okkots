@@ -143,7 +143,18 @@ expiry bond reclaim), event registrations and config signatures, plus
 `backend/test/pot-milestones.test.ts` (5 cases).
 An upheld claim's folded bond arrives inside `PotClaimed.total`, so pot
 arithmetic needed no changes.
-Remaining: a status badge on the claim page (~0.5 day, frontend).
+The claim surface is now shipped too: `/claim/pot/[potId]` reads the pot
+and its milestone from the indexer (the escrow has no pot view), renders
+the stage badge — proposed with the live challenge window countdown,
+disputed with the bond and the signer-ruling note, finalized with the
+frozen payout recipient, rejected with the refund hint — and drives the
+two permissionless lifecycle calls (`finalizePotMilestone`,
+`claimResolvedPot`) through the wallet. PortfolioTable links every pot
+position to it. Tests in `frontend/test/pot-claim.test.tsx` (6 cases)
+and the portfolio link case.
+Still open: the signed fast path (`claimPot` through the voucher API) —
+the unsigned finalized path covers the demo flow end to end, and a
+voucher-signing API for pots is operator tooling, not protocol surface.
 
 ### F2. Timelocked signer rotation — **IMPLEMENTED**
 

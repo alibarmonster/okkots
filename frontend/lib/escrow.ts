@@ -88,6 +88,11 @@ const refundAbi = parseAbi([
   "function refundContribution(bytes32 potId, address contributor)",
 ]);
 
+const potLifecycleAbi = parseAbi([
+  "function finalizePotMilestone(bytes32 potId)",
+  "function claimResolvedPot(bytes32 potId)",
+]);
+
 const createWithSwapAbi = parseAbi([
   "function createGiftWithSwap((address,uint256,string,string,string,string,uint64,uint64,uint8,bytes32,uint256),(address,uint256,uint256,uint24,uint256)) returns (bytes32 giftId)",
 ]);
@@ -230,6 +235,27 @@ export function encodeRefundExpiredGift(giftId: `0x${string}`): `0x${string}` {
  */
 export function encodeRefundContribution(potId: `0x${string}`, contributor: Address): `0x${string}` {
   return encodeFunctionData({ abi: refundAbi, functionName: "refundContribution", args: [potId, contributor] });
+}
+
+/**
+ * Encodes the permissionless `finalizePotMilestone` call: closes an
+ * undisputed proposal once its challenge window has elapsed (F1).
+ * @param potId Pot whose PROPOSED milestone went unchallenged.
+ * @returns Call data for `eth_sendTransaction`.
+ */
+export function encodeFinalizePotMilestone(potId: `0x${string}`): `0x${string}` {
+  return encodeFunctionData({ abi: potLifecycleAbi, functionName: "finalizePotMilestone", args: [potId] });
+}
+
+/**
+ * Encodes the unsigned `claimResolvedPot` call: the undisputed challenge
+ * window itself is the authorization, so no voucher is needed (F1).
+ * Payout lands on the recipient frozen at proposal time.
+ * @param potId Pot whose milestone finalized as RESOLVED.
+ * @returns Call data for `eth_sendTransaction`.
+ */
+export function encodeClaimResolvedPot(potId: `0x${string}`): `0x${string}` {
+  return encodeFunctionData({ abi: potLifecycleAbi, functionName: "claimResolvedPot", args: [potId] });
 }
 
 /**
@@ -431,6 +457,122 @@ export async function readTopGifters(handleHash: `0x${string}`, first = 5): Prom
     }))
     .sort((a, b) => (a.costBasisUSDTotal < b.costBasisUSDTotal ? 1 : a.costBasisUSDTotal > b.costBasisUSDTotal ? -1 : 0))
     .slice(0, first);
+}
+
+/** One indexed pot, raw units and 8-decimal cost basis (F1 claim page). */
+export interface PotRow {
+  status: "PENDING" | "CLAIMED";
+  token: Address;
+  tokenDecimals: number;
+  milestoneHash: `0x${string}`;
+  expiry: bigint;
+  total: bigint;
+  costBasisUSD: bigint;
+}
+
+/** Optimistic milestone state of one pot, mirroring the escrow (F1). */
+export interface PotMilestoneRow {
+  stage: "NONE" | "PROPOSED" | "DISPUTED" | "RESOLVED" | "REJECTED";
+  proposer: Address;
+  recipient: Address;
+  disputer: Address | null;
+  challengeDeadline: bigint;
+  bond: bigint;
+  proofURI: string;
+}
+
+const POT_QUERY = `
+  query Pot($id: Bytes!) {
+    potEntityById(id: $id) {
+      status
+      token
+      tokenDecimals
+      milestoneHash
+      expiry
+      total
+      costBasisUSD
+    }
+    potMilestoneEntityById(id: $id) {
+      stage
+      proposer
+      recipient
+      disputer
+      challengeDeadline
+      bond
+      proofURI
+    }
+  }
+`;
+
+/**
+ * Reads one pot and its optimistic milestone state from the indexer (F1).
+ * The escrow exposes no pot view, so the indexer is the read surface; the
+ * claim and finalize calls remain on-chain and revert on anything the
+ * index has behind.
+ * @param potId Pot id emitted by `PotCreated`.
+ * @throws Error when NEXT_PUBLIC_INDEXER_HTTP is unset, the request
+ *         fails, or no pot is indexed — so the claim page renders its
+ *         notice instead of an empty card.
+ */
+export async function readPot(potId: `0x${string}`): Promise<{ pot: PotRow; milestone: PotMilestoneRow | null }> {
+  const endpoint = process.env.NEXT_PUBLIC_INDEXER_HTTP;
+  if (!endpoint) throw new Error("indexer not configured: set NEXT_PUBLIC_INDEXER_HTTP");
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ query: POT_QUERY, variables: { id: potId } }),
+  });
+  if (!res.ok) throw new Error(`indexer query failed: HTTP ${res.status}`);
+  const body = (await res.json()) as {
+    data?: {
+      potEntityById?: {
+        status: "PENDING" | "CLAIMED";
+        token: string;
+        tokenDecimals: number;
+        milestoneHash: string;
+        expiry: string;
+        total: string;
+        costBasisUSD: string;
+      } | null;
+      potMilestoneEntityById?: {
+        stage: PotMilestoneRow["stage"];
+        proposer: string;
+        recipient: string;
+        disputer: string | null;
+        challengeDeadline: string;
+        bond: string;
+        proofURI: string;
+      } | null;
+    };
+    errors?: { message: string }[];
+  };
+  if (body.errors?.length) throw new Error(`indexer query failed: ${body.errors[0].message}`);
+  const row = body.data?.potEntityById;
+  if (!row) throw new Error(`no pot indexed for id ${potId}`);
+
+  const m = body.data?.potMilestoneEntityById;
+  return {
+    pot: {
+      status: row.status,
+      token: row.token as Address,
+      tokenDecimals: row.tokenDecimals,
+      milestoneHash: row.milestoneHash as `0x${string}`,
+      expiry: BigInt(row.expiry),
+      total: BigInt(row.total),
+      costBasisUSD: BigInt(row.costBasisUSD),
+    },
+    milestone: m
+      ? {
+          stage: m.stage,
+          proposer: m.proposer as Address,
+          recipient: m.recipient as Address,
+          disputer: (m.disputer as Address | null) ?? null,
+          challengeDeadline: BigInt(m.challengeDeadline),
+          bond: BigInt(m.bond),
+          proofURI: m.proofURI,
+        }
+      : null,
+  };
 }
 
 /**
