@@ -102,6 +102,8 @@ export interface GiftFormProps {
   handle: string;
   presets?: { symbol: string; name: string; address: Address }[];
   quickAmounts?: number[];
+  /** Stock the streamer asked for (F9): preselected, never enforced. */
+  wishlist?: Address | null;
 }
 
 /**
@@ -109,10 +111,11 @@ export interface GiftFormProps {
  * Pays in stock (`depositGift`) or USDC — either swapped in the user's
  * wallet then deposited, or atomically through the escrow's
  * `createGiftWithSwap`. Validates amount and the 280-byte message cap
- * before any wallet call.
+ * before any wallet call. The streamer's wishlist token (F9) is
+ * preselected but advisory: the viewer may still send any approved token.
  */
-export default function GiftForm({ platform, handle, presets, quickAmounts }: GiftFormProps) {
-  const [token, setToken] = useState("");
+export default function GiftForm({ platform, handle, presets, quickAmounts, wishlist }: GiftFormProps) {
+  const [token, setToken] = useState(wishlist ?? "");
   const [amount, setAmount] = useState("");
   const [message, setMessage] = useState("");
   const [theme, setTheme] = useState(THEMES[0]);
@@ -395,6 +398,14 @@ export default function GiftForm({ platform, handle, presets, quickAmounts }: Gi
       </fieldset>
       {usdcMissing.length > 0 && (
         <p className="text-amber-400">usdc pay not wired: set {usdcMissing.join(" and ")}</p>
+      )}
+      {wishlist && (
+        <p className="text-xs text-emerald-300">
+          this streamer asked for{" "}
+          {presets?.find((preset) => preset.address.toLowerCase() === wishlist.toLowerCase())?.symbol
+            ?? `${wishlist.slice(0, 6)}…${wishlist.slice(-4)}`}{" "}
+          — any approved token still works
+        </p>
       )}
       {presets && presets.length > 0 && (
         <div className="flex flex-col gap-1.5">

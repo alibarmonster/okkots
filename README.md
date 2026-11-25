@@ -62,7 +62,7 @@ of showing zeros.
 Verification:
 
 ```bash
-cd contracts && forge test          # 117 passing, 2 opt-in skips
+cd contracts && forge test          # 127 passing, 2 opt-in skips
 cd backend  && bun run test         # indexer handlers and schema
 cd frontend && bun run test         # money formatting, voucher, overlay
 ```

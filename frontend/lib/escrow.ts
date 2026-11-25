@@ -12,6 +12,7 @@ import type { ClaimAuth, MilestoneClaimAuth } from "./voucher";
 const escrowAbi = parseAbi([
   "function gifts(bytes32 giftId) view returns ((address sender, address token, uint256 amount, uint256 costBasisUSD, uint64 priceUpdatedAt, uint64 unlockTimestamp, uint64 expiryTimestamp, uint8 unlockType, uint8 status, bytes32 milestoneHash, bytes32 handleHash, string platform, string handle, string cardTheme, string message))",
   "function approvedToken(address token) view returns ((bool enabled, uint64 feedDecimals, address feed, bytes32 policyId, uint8 decimals))",
+  "function wishlistOf(bytes32 handleHash) view returns (address)",
 ]);
 
 const feedAbi = parseAbi([
@@ -245,6 +246,29 @@ export async function readGift(giftId: `0x${string}`, client: Client = getPublic
     functionName: "gifts",
     args: [giftId],
   })) as unknown as Gift;
+}
+
+/**
+ * Reads the stock one streamer asked for, if any (F9).
+ * @param handleHashOf Keccak hash of the (platform, handle) pair, as in
+ *        `lib/voucher`'s `handleHash`.
+ * @param client Optional viem client override.
+ * @returns The wishlist token, or null when the streamer never asked or
+ *          cleared their wishlist.
+ * @throws Error when the escrow is unconfigured, so the gift page can
+ *         render without the badge instead of failing.
+ */
+export async function readWishlist(
+  handleHashOf: `0x${string}`,
+  client: Client = getPublicClient(),
+): Promise<Address | null> {
+  const token = (await client.readContract({
+    address: getEscrowAddress(),
+    abi: escrowAbi,
+    functionName: "wishlistOf",
+    args: [handleHashOf],
+  })) as Address;
+  return token === ZERO_ADDRESS ? null : token;
 }
 
 /**

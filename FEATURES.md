@@ -274,7 +274,7 @@ alerts.
   theme is required and the 32-byte cap fails without calling the wallet.
   Contracts: 25 tests across the touched suites; frontend: 95 passing.
 
-### F9. Streamer stock wishlist
+### F9. Streamer stock wishlist — **IMPLEMENTED**
 
 **What.** The streamer names the stock they want (`dNVDA`, `SPY.d`, …); the
 gift page preselects it and shows a badge — "this streamer asked for dNVDA".
@@ -282,25 +282,34 @@ Preferential, never enforced: a gifter may still send any approved stock,
 and the USDC swap route (`createGiftWithSwap`) rotates whatever is sent into
 the chosen stock, so the streamer always receives tokenized equity.
 
-**Implementation.**
+**Shipped.**
 
-- Contract: `mapping(bytes32 handleHash => address token) private _wishlists`
-  plus `wishlistOf(handleHash)` view. Setting it follows the system's
-  identity model — handles have no on-chain owner, so the write is a trusted
-  signer voucher, same EIP-712 pattern as `ClaimAuth`:
-  `setStockWishlist(handleHash, token, deadline, signature)`. Anyone may
-  submit; only the signer can choose. New event `StockWishlisted(handleHash,
-  token)`; deleting (zero token) allowed.
-- Indexer: mirror the event into a `StreamerWishlist` entity so the web layer
-  does not need direct chain reads.
-- `frontend/app/gift`: read `wishlistOf(handleHash)` and preselect the token
-  in the form (both routes — stock deposit and USDC swap); overlay can show
-  a wishlist hint to nudge viewers.
-- Tests: extend `Registry.t.sol` — voucher-set and voucher-clear, expired
-  voucher reverts, unapproved token reverts `TokenNotApproved`, wishlist is
-  advisory (deposits of other tokens still pass).
-
-**Estimate:** ~1 day (contract + test + indexer + form wiring).
+- Contract (`StonkGiftEscrow`): `setStockWishlist(WishlistAuth, signature)`
+  — the same EIP-712 voucher pattern as `ClaimAuth`, so the trusted signer
+  vouches that the handle's owner chose the token. Anyone may submit;
+  unapproved tokens revert `TokenNotApproved`; zero clears; deadline and
+  signature reverts match the claim paths. `wishlistOf(handleHash)` view;
+  `StockWishlisted(handleHash, token)` event. Nothing in the deposit paths
+  reads it, keeping the wishlist advisory by construction.
+- Indexer (`backend`): `StockWishlisted` → `StreamerWishlist` entity keyed
+  by handle hash, stored verbatim (a zero token is a clear, kept so the web
+  layer can tell "cleared" from "never asked" if it ever matters). Handler
+  `src/handlers/Wishlists.ts`; event added to `config.template.yaml`.
+- Web (`frontend`): the gift page reads `wishlistOf` server-side through
+  `readWishlist` (falls back silently when the escrow is unconfigured),
+  preselects the token in the form, and badges it — preset symbol when
+  known, short address otherwise, with the "any approved token still
+  works" hint.
+- Tests: `Registry.t.sol` — voucher-set, voucher-clear, expired voucher,
+  wrong signer, unapproved token, and a deposit of a different token still
+  passing (advisory). `backend/test/wishlists.test.ts` — set, replace,
+  verbatim clear, per-handle isolation. `gift-form.test.tsx` — preselect,
+  badge, raw-address fallback. Contracts: 127 passing; frontend: 97
+  passing.
+- Still open: a signer-side surface for actually choosing the wishlist
+  (backend API or CLI that mints the voucher) — the contract accepts any
+  properly signed voucher, so this is operator tooling, not protocol
+  surface.
 
 ---
 

@@ -83,6 +83,27 @@ describe("GiftForm", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it("preselects the streamer's wishlist token and badges it", () => {
+    render(<GiftForm platform="x" handle="streamer" wishlist={TOKEN} />);
+    // the token input starts on the wishlist token (F9 preselect)…
+    expect((screen.getByLabelText("Token") as HTMLInputElement).value).toBe(TOKEN);
+    // …and the badge names it, with the still-works hint
+    expect(screen.getByText(/this streamer asked for/)).toBeTruthy();
+    expect(screen.getByText(/any approved token still works/)).toBeTruthy();
+  });
+
+  it("shows the raw address in the badge when the wishlist token is not a preset", () => {
+    render(
+      <GiftForm
+        platform="x"
+        handle="streamer"
+        presets={[{ symbol: "dNVDA", name: "NVIDIA", address: TOKEN }]}
+        wishlist={`0x${"c".repeat(40)}` as `0x${string}`}
+      />,
+    );
+    expect(screen.getByText(/0xcccc…cccc/)).toBeTruthy();
+  });
+
   it('shows "last close" for a feed over an hour old', async () => {
     readFeedPrice.mockResolvedValue({ price: 100, updatedAt: Math.floor(Date.now() / 1000) - 7200 });
     render(<GiftForm platform="x" handle="streamer" />);
