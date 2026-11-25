@@ -125,6 +125,15 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
         uint256 deadline;
     }
 
+    /// @notice Signed authorization for one handle's stock wishlist. Handles
+    ///         have no on-chain owner, so the trusted signer vouches that the
+    ///         handle's owner chose `token`.
+    struct WishlistAuth {
+        bytes32 handleHash;
+        address token;
+        uint256 deadline;
+    }
+
     /// @notice EIP-712 typehash for `ClaimAuth`.
     bytes32 public constant CLAIM_TYPEHASH =
         keccak256("ClaimAuth(bytes32 giftId,bytes32 handleHash,address recipient,uint256 deadline)");
@@ -133,6 +142,10 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
     bytes32 public constant MILESTONE_CLAIM_TYPEHASH = keccak256(
         "MilestoneClaimAuth(bytes32 giftId,bytes32 handleHash,address recipient,bytes32 milestoneHash,uint256 deadline)"
     );
+
+    /// @notice EIP-712 typehash for `WishlistAuth`.
+    bytes32 public constant WISHLIST_TYPEHASH =
+        keccak256("WishlistAuth(bytes32 handleHash,address token,uint256 deadline)");
 
     /// @notice Everything `depositGift` needs; strings are capped per field.
     struct DepositParams {
@@ -256,6 +269,10 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
     ///         refunds stay open so pausing never traps funds.
     bool public depositsPaused;
 
+    /// @notice Stock a streamer asked for, by handle hash. Advisory only:
+    ///         gifters may still send any approved token. Zero when unset.
+    mapping(bytes32 handleHash => address token) private _wishlists;
+
     /// @notice Maximum age of a feed answer the escrow accepts as a cost
     ///         basis; older rounds revert as stale. Owner-set via
     ///         `setMaxPriceAge`.
@@ -292,6 +309,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
     event ApprovedTokenSet(address indexed token, bool enabled, address feed, bytes32 policyId, uint8 decimals);
     event TrustedSignerChanged(address indexed signer);
     event TrustedSignerQueued(address indexed signer, uint64 effectiveAt);
+    event StockWishlisted(bytes32 indexed handleHash, address indexed token);
 
     event SwapRouterSet(address indexed router, address indexed quoter);
     event PayTokenSet(address indexed token, bool enabled);
@@ -707,6 +725,41 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
                 )
             )
         );
+    }
+
+    /// @notice EIP-712 digest of `auth`, exposed so the trusted signer and
+    ///         the tests produce the exact bytes `setStockWishlist` recovers
+    ///         from.
+    /// @param auth Wishlist authorization to hash.
+    /// @return Typed-data digest of `auth`.
+    function hashWishlistAuth(WishlistAuth calldata auth) public view returns (bytes32) {
+        return _hashTypedDataV4(keccak256(abi.encode(WISHLIST_TYPEHASH, auth.handleHash, auth.token, auth.deadline)));
+    }
+
+    /// @notice Records the stock one handle asked for, or clears it with a
+    ///         zero token. Anyone may submit the transaction — relayer,
+    ///         backend, the streamer themselves — but only the trusted
+    ///         signer's voucher chooses the token, since handles have no
+    ///         on-chain owner.
+    /// @dev The wishlist is advisory: nothing in the deposit paths reads it,
+    ///      so gifters may still send any approved token.
+    /// @param auth Authorization signed by the trusted signer.
+    /// @param signature EIP-712 signature over `hashWishlistAuth(auth)`.
+    function setStockWishlist(WishlistAuth calldata auth, bytes calldata signature) external {
+        if (block.timestamp > auth.deadline) revert Expired();
+        if (ECDSA.recover(hashWishlistAuth(auth), signature) != trustedSigner) revert InvalidSignature();
+        if (auth.token != address(0) && !_approvedTokens[auth.token].enabled) revert TokenNotApproved();
+
+        _wishlists[auth.handleHash] = auth.token;
+        emit StockWishlisted(auth.handleHash, auth.token);
+    }
+
+    /// @notice Stock recorded for `handleHash`, or zero when the streamer
+    ///         has not asked for anything.
+    /// @param handleHash HandleLib hash of the streamer's (platform, handle).
+    /// @return token Wishlist token; advisory only.
+    function wishlistOf(bytes32 handleHash) external view returns (address) {
+        return _wishlists[handleHash];
     }
 
     /// @notice Pays a PENDING TIME gift to the recipient bound in `auth`'s
