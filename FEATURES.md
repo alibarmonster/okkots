@@ -212,23 +212,26 @@ lifetime total deposit cost basis.
 - Tests: `backend/test/gifter-stats.test.ts`, `frontend/test/top-gifters.test.tsx`
   (4 cases), overlay leaderboard case in `overlay-feed.test.tsx`.
 
-### F4. Shareable claim receipts
+### F4. Shareable claim receipts — **IMPLEMENTED**
 
 **What.** Every claimed receipt renders a share card outside the wallet:
 link-preview (OG) image from the on-chain SVG plus a `/receipt/[tokenId]`
 page. The soulbound NFT already carries the full art — this surfaces it.
 
-**Implementation.**
+**Shipped.**
 
-- `frontend`: new route `/receipt/[chain]/[tokenId]` that resolves the NFT,
-  fetches `tokenURI`, and renders the card with share actions.
-- OG image endpoint: an API route that base64-decodes the SVG from `tokenURI`
-  and serves it as `image/svg+xml` for link previews (X, Farcaster).
-- Optional stretch: a Farcaster embed/frame so a claimed gift card can be
-  posted into the creator's feed — highest meme leverage per line of code,
-  but only if time remains after F5.
-
-**Estimate:** ~0.5–1 day.
+- `frontend/lib/receipt.ts`: `readReceipt(tokenId)` resolves the NFT through
+  the escrow's own `nft()` getter (no new env var), fetches `tokenURI`, and
+  `decodeReceiptUri` decodes the base64 JSON + SVG with UTF-8-safe handling.
+- `frontend/app/api/receipt/[tokenId]/route.ts`: serves the decoded SVG as
+  `image/svg+xml` for link previews; read failures return 404.
+- `frontend/app/receipt/[tokenId]/page.tsx`: renders the card with OG
+  metadata pointing at that endpoint and an X share intent (site URL from
+  `NEXT_PUBLIC_SITE_URL` when configured).
+- Tests: `frontend/test/receipt.test.ts` — decoder round-trip, UTF-8 card
+  text, malformed payload rejection, OG content type, 404 path.
+- Still open (stretch): a Farcaster embed/frame for posting claim cards
+  into the creator's feed.
 
 ### F5. Overlay gift alerts — **IMPLEMENTED**
 
