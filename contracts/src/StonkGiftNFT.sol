@@ -87,14 +87,22 @@ contract StonkGiftNFT is ERC721, StonkGiftErrors {
 
     /// @dev Renders the receipt card. Every user string passes through
     ///      `_escape`, so no raw `&`, `<`, `>`, quote or apostrophe from user
-    ///      text can reach the SVG.
+    ///      text can reach the SVG. The accent band and share figure take
+    ///      their color from the card theme's hash, so every theme string
+    ///      gets a distinct palette without any on-chain registry.
     /// @param meta Stored snapshot to render.
     /// @return svg Complete `<svg>...</svg>` document.
     function _buildSvg(GiftMeta memory meta) internal pure returns (string memory) {
+        string memory accent = _themeAccent(meta.cardTheme);
         return string.concat(
             '<svg xmlns="http://www.w3.org/2000/svg" width="350" height="500" viewBox="0 0 350 500">',
             '<rect width="350" height="500" rx="16" fill="#0f172a"/>',
-            '<text x="175" y="40" text-anchor="middle" font-size="12" fill="#64748b">',
+            '<rect width="350" height="6" rx="3" fill="',
+            accent,
+            '"/>',
+            '<text x="175" y="40" text-anchor="middle" font-size="12" fill="',
+            accent,
+            '">',
             _escape(meta.cardTheme),
             "</text>",
             '<text x="175" y="80" text-anchor="middle" font-size="24" fill="#f8fafc">',
@@ -105,13 +113,29 @@ contract StonkGiftNFT is ERC721, StonkGiftErrors {
             '<text x="175" y="130" text-anchor="middle" font-size="16" fill="#94a3b8">cost basis $',
             _formatDecimal(meta.costBasisUSD, 1e8),
             "</text>",
-            '<text x="175" y="180" text-anchor="middle" font-size="20" fill="#34d399">',
+            '<text x="175" y="180" text-anchor="middle" font-size="20" fill="',
+            accent,
+            '">',
             _formatDecimal(meta.sharesUI, 1e18),
             " shares</text>",
             '<text x="175" y="260" text-anchor="middle" font-size="14" fill="#e2e8f0">',
             _escape(meta.message),
             "</text></svg>"
         );
+    }
+
+    /// @dev Deterministic accent for a card theme: one of six colors chosen
+    ///      by the theme string's hash. Pure and unregulated — no theme
+    ///      registry, any capped theme string works, and the same theme
+    ///      always renders the same card.
+    function _themeAccent(string memory cardTheme) internal pure returns (string memory) {
+        uint256 pick = uint256(keccak256(bytes(cardTheme))) % 6;
+        if (pick == 0) return "#34d399"; // emerald
+        if (pick == 1) return "#f472b6"; // pink
+        if (pick == 2) return "#60a5fa"; // blue
+        if (pick == 3) return "#fbbf24"; // amber
+        if (pick == 4) return "#a78bfa"; // violet
+        return "#fb7185"; // rose
     }
 
     /// @dev XML-escapes `& < > " '` into entities, the only way user text

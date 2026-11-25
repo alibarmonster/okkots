@@ -102,6 +102,56 @@ contract StonkGiftNFTTest is Test {
         assertEq(nft.exposedSvg(tokenId), svgBefore);
     }
 
+    /// @dev Snapshot with a chosen card theme; the other fields match `_meta`.
+    function _metaTheme(string memory cardTheme) internal view returns (StonkGiftNFT.GiftMeta memory) {
+        return StonkGiftNFT.GiftMeta({
+            platform: "x",
+            handle: "whale",
+            cardTheme: cardTheme,
+            message: "gm",
+            sharesUI: 10.2e18,
+            costBasisUSD: 100e8,
+            claimedAt: uint64(block.timestamp)
+        });
+    }
+
+    function test_themeAccent_deterministicPerTheme() public {
+        uint256 a = nft.mint(recipient, GIFT_ID, _metaTheme("neon"));
+        uint256 b = nft.mint(recipient, GIFT_ID, _metaTheme("neon"));
+
+        // the same theme renders the same card, byte for byte
+        assertEq(nft.exposedSvg(a), nft.exposedSvg(b));
+
+        // and its accent is the hash-selected palette entry
+        string[6] memory palette = ["#34d399", "#f472b6", "#60a5fa", "#fbbf24", "#a78bfa", "#fb7185"];
+        string memory accent = palette[uint256(keccak256("neon")) % 6];
+        assertTrue(_contains(nft.exposedSvg(a), accent), "theme accent missing");
+    }
+
+    function test_themeAccent_variesAcrossThemes() public {
+        string[6] memory themes = ["diamond hands", "paper hands", "to the moon", "neon", "gm", "wagmi"];
+        uint256 distinct;
+        uint256 seen;
+        for (uint256 i; i < themes.length; ++i) {
+            uint256 pick = uint256(keccak256(bytes(themes[i]))) % 6;
+            if (seen & (1 << pick) == 0) {
+                seen |= 1 << pick;
+                ++distinct;
+            }
+            // whatever the pick, the card renders it and stays escapable
+            uint256 id = nft.mint(recipient, GIFT_ID, _metaTheme(themes[i]));
+            assertTrue(_contains(nft.exposedSvg(id), themes[i]), "theme text missing");
+        }
+        assertGt(distinct, 1, "every theme collapsed onto one color");
+    }
+
+    function test_themeAccent_unicodeThemeEscapesSafely() public {
+        uint256 id = nft.mint(recipient, GIFT_ID, _metaTheme(unicode"to the moon 🚀 <3"));
+        string memory svg = nft.exposedSvg(id);
+        assertTrue(_contains(svg, unicode"to the moon 🚀"), "unicode theme mangled");
+        assertTrue(_contains(svg, "&lt;3"), "tag character not escaped");
+    }
+
     function test_mint_onlyMinter() public {
         vm.prank(recipient);
         vm.expectRevert(StonkGiftErrors.NotMinter.selector);
