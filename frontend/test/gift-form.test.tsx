@@ -64,6 +64,25 @@ describe("GiftForm", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it("rejects a custom theme over 32 bytes without calling the wallet", async () => {
+    render(<GiftForm platform="x" handle="streamer" />);
+    fillForm();
+    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "__custom" } });
+    fireEvent.change(screen.getByLabelText("Custom theme"), { target: { value: "x".repeat(33) } });
+    fireEvent.click(screen.getByRole("button", { name: "Send gift" }));
+    expect(await screen.findByText("theme exceeds 32 bytes")).toBeTruthy();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("requires the custom theme text when custom is selected", async () => {
+    render(<GiftForm platform="x" handle="streamer" />);
+    fillForm();
+    fireEvent.change(screen.getByLabelText("Theme"), { target: { value: "__custom" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send gift" }));
+    expect(await screen.findByText("custom theme is required")).toBeTruthy();
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('shows "last close" for a feed over an hour old', async () => {
     readFeedPrice.mockResolvedValue({ price: 100, updatedAt: Math.floor(Date.now() / 1000) - 7200 });
     render(<GiftForm platform="x" handle="streamer" />);

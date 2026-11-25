@@ -46,7 +46,9 @@ declare global {
   }
 }
 
-const THEMES = ["stonks", "rocket", "midnight"];
+const THEMES = ["stonks", "rocket", "midnight", "diamond hands", "paper hands", "to the moon"];
+/** Select value meaning "type your own meme theme" (F6). */
+const CUSTOM_THEME = "__custom";
 /** Fixed claim window, above the escrow's 24-hour minimum. */
 const CLAIM_WINDOW_SECONDS = 604800n;
 /** Past this age a feed answer is labelled "last close", not live. */
@@ -114,6 +116,7 @@ export default function GiftForm({ platform, handle, presets, quickAmounts }: Gi
   const [amount, setAmount] = useState("");
   const [message, setMessage] = useState("");
   const [theme, setTheme] = useState(THEMES[0]);
+  const [customTheme, setCustomTheme] = useState("");
   const [unlockType, setUnlockType] = useState<UnlockType>(UnlockType.TIME);
   const [unlockAt, setUnlockAt] = useState(() => localInputValue(Date.now()));
   const [milestoneSpec, setMilestoneSpec] = useState("");
@@ -169,6 +172,26 @@ export default function GiftForm({ platform, handle, presets, quickAmounts }: Gi
     }
   }
 
+  /** Theme string sent on chain: preset name or the custom text (F6).
+   *  Throws for an empty custom theme or one over the escrow's 32-byte
+   *  cap — defense in depth, since both submit routes check first. */
+  function cardTheme(): string {
+    const value = theme === CUSTOM_THEME ? customTheme.trim() : theme;
+    if (!value) throw new Error("custom theme is required");
+    if (byteLength(value) > 32) throw new Error("theme exceeds 32 bytes");
+    return value;
+  }
+
+  /** Error text for the current theme selection, or null when it fits the
+   *  escrow's 32-byte cap. Both submit routes run this before any feed
+   *  read or wallet call, so the failure never depends on chain state. */
+  function themeError(): string | undefined {
+    const value = theme === CUSTOM_THEME ? customTheme.trim() : theme;
+    if (!value) return "custom theme is required";
+    if (byteLength(value) > 32) return "theme exceeds 32 bytes";
+    return undefined;
+  }
+
   /** Shared gift fields for every pay route, keyed to `nowSec`. */
   function giftParams(amountRaw: bigint, nowSec: bigint): DepositParams {
     const unlock = unlockType === UnlockType.TIME
@@ -179,7 +202,7 @@ export default function GiftForm({ platform, handle, presets, quickAmounts }: Gi
       amount: amountRaw,
       platform,
       handle,
-      cardTheme: theme,
+      cardTheme: cardTheme(),
       message,
       unlockTimestamp: unlock,
       expiryTimestamp: unlock + CLAIM_WINDOW_SECONDS,
@@ -216,6 +239,8 @@ export default function GiftForm({ platform, handle, presets, quickAmounts }: Gi
     if (!trimmed) return setError("token address is required");
     if (!amount.trim()) return setError("amount is required");
     if (byteLength(message) > 280) return setError("message exceeds 280 bytes");
+    const invalidTheme = themeError();
+    if (invalidTheme) return setError(invalidTheme);
     if (!window.ethereum) return setError("no injected wallet found");
     try {
       // the loaded feed answers for the typed token; anything else is
@@ -273,6 +298,8 @@ export default function GiftForm({ platform, handle, presets, quickAmounts }: Gi
     if (!stockToken) return setError("token address is required");
     if (!amountIn) return setError("amount is required");
     if (byteLength(message) > 280) return setError("message exceeds 280 bytes");
+    const invalidTheme = themeError();
+    if (invalidTheme) return setError(invalidTheme);
     if (!window.ethereum) return setError("no injected wallet found");
     if (!q || q.key !== `${stockToken}|${amountIn}`) return setError("quote the swap first");
     if (Math.floor((Date.now() - q.fetchedAt) / 1000) > QUOTE_STALE_AFTER_SECONDS) {
@@ -544,7 +571,18 @@ export default function GiftForm({ platform, handle, presets, quickAmounts }: Gi
           {THEMES.map((t) => (
             <option key={t} value={t}>{t}</option>
           ))}
+          <option value={CUSTOM_THEME}>custom…</option>
         </select>
+        {theme === CUSTOM_THEME && (
+          <input
+            id="custom-theme"
+            aria-label="Custom theme"
+            placeholder="your meme theme (32 bytes max)"
+            className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1"
+            value={customTheme}
+            onChange={(e) => setCustomTheme(e.target.value)}
+          />
+        )}
       </div>
       <div className="flex flex-col gap-1">
         <label htmlFor="unlock-type">Unlock type</label>

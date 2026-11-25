@@ -251,25 +251,28 @@ live-stream moment — the loop that pulls more gifts.
 - Pot contribution alerts are not in this pass: `ContributionEntity` is
   keyed by pot, not handle, so it needs its own subscription filter.
 
-### F6. Meme card themes
+### F6. Meme card themes — **IMPLEMENTED**
 
 **What.** Preset themes on the gift page — "diamond hands", "paper hands",
 "to the moon", custom text — rendered by the receipt and echoed in overlay
 alerts.
 
-**Implementation.**
+**Shipped.**
 
-- Contract side is already done: `cardTheme` is a capped free string stored
-  and minted verbatim.
-- `frontend/app/gift`: theme picker (presets + free text, still under the
-  32-byte cap the escrow enforces).
-- `StonkGiftNFT._buildSvg`: derive an accent palette from
-  `keccak256(cardTheme)` so every theme string gets distinct colors without an
-  on-chain registry — one pure function, existing escape path untouched.
-- Tests: extend `StonkGiftNFT.t.sol` — palette stability (same theme → same
-  colors), unicode themes escape safely.
-
-**Estimate:** ~0.5 day.
+- Contract (`contracts/src/StonkGiftNFT.sol`): the receipt card now derives
+  its accent color from `keccak256(cardTheme) % 6` — one pure function, six
+  palette entries, no on-chain registry, and the same theme always renders
+  the same card. The accent drives the top band, theme label and share
+  figure; the escape path is untouched.
+- Frontend (`frontend/components/GiftForm.tsx`): theme picker with meme
+  presets plus a "custom…" free-text option. Both submit routes validate
+  the theme (required when custom, ≤ 32 UTF-8 bytes) before any feed read
+  or wallet call; `cardTheme()` keeps the same throw as defense in depth.
+- Tests: `StonkGiftNFT.t.sol` — same theme renders byte-identical cards,
+  the accent is the hash-selected palette entry, themes vary across
+  colors, unicode themes escape safely. `gift-form.test.tsx` — the custom
+  theme is required and the 32-byte cap fails without calling the wallet.
+  Contracts: 25 tests across the touched suites; frontend: 95 passing.
 
 ### F9. Streamer stock wishlist
 
