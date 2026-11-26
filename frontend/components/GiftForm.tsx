@@ -13,11 +13,12 @@
 import { useEffect, useState } from "react";
 import { formatUnits, keccak256, parseUnits, stringToBytes } from "viem";
 
-import { type Address, getEscrowAddress } from "../lib/chain";
+import { type Address, getChainId, getEscrowAddress } from "../lib/chain";
 import {
   UnlockType,
   encodeCreateGiftWithSwap,
   encodeDepositGift,
+  readDepositNonce,
   readFeedPrice,
   withBuilderCode,
   type DepositParams,
@@ -25,6 +26,7 @@ import {
 } from "../lib/escrow";
 import {
   DEFAULT_POOL_FEE,
+  PERMIT_TYPES,
   QUOTE_STALE_AFTER_SECONDS,
   SWAP_DEADLINE_SECONDS,
   SWAP_FAILURE_MESSAGES,
@@ -33,11 +35,13 @@ import {
   encodeExactInputSingle,
   minOutFor,
   quoteUsdcToStock,
+  readPermitMeta,
   readStockBalance,
   waitForTx,
   type SwapFailureKind,
   type SwapQuote,
 } from "../lib/swap";
+import { SWAP_GIFT_TYPES, eip712Domain, handleHash } from "../lib/voucher";
 import { formatUSD, valueUSD } from "../lib/format";
 
 declare global {
@@ -64,7 +68,7 @@ const WALLET_ROUTE_STEPS = ["Approve USDC", "Swap to stock", "Deposit gift"] as 
 type StepState = "pending" | "active" | "done";
 
 type PayCurrency = "stock" | "usdc";
-type UsdcRoute = "wallet" | "atomic";
+type UsdcRoute = "wallet" | "atomic" | "gasless";
 /** Quote plus the input key it answers for, so edited inputs never submit stale numbers. */
 type KeyedQuote = SwapQuote & { key: string };
 
@@ -322,6 +326,99 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
         setTxHash(await send(from, getEscrowAddress(), data));
         return;
       }
+      if (usdcRoute === "gasless") {
+        const escrow = getEscrowAddress();
+        const chainId = getChainId();
+        const [permitMeta, nonce] = await Promise.all([
+          readPermitMeta(payToken!, from),
+          readDepositNonce(from),
+        ]);
+        const params = giftParams(0n, nowSec);
+        const swapLeg = { tokenIn: payToken!, amountIn, minStockOut, fee: DEFAULT_POOL_FEE, deadline };
+        const giftDeadline = deadline;
+        const permitDeadline = deadline;
+        const eip712DomainTypes = [
+          { name: "name", type: "string" },
+          { name: "version", type: "string" },
+          { name: "chainId", type: "uint256" },
+          { name: "verifyingContract", type: "address" },
+        ];
+        const permitPayload = {
+          types: { EIP712Domain: eip712DomainTypes, ...PERMIT_TYPES },
+          primaryType: "Permit",
+          domain: { name: permitMeta.name, version: permitMeta.version, chainId, verifyingContract: payToken! },
+          message: {
+            owner: from,
+            spender: escrow,
+            value: amountIn.toString(),
+            nonce: permitMeta.nonce.toString(),
+            deadline: permitDeadline.toString(),
+          },
+        };
+        const permitSig = (await window.ethereum!.request({
+          method: "eth_signTypedData_v4",
+          params: [from, JSON.stringify(permitPayload)],
+        })) as `0x${string}`;
+        const computedHandleHash = handleHash(params.platform, params.handle);
+        const giftPayload = {
+          types: { EIP712Domain: eip712DomainTypes, ...SWAP_GIFT_TYPES },
+          primaryType: "SwapGiftAuth",
+          domain: eip712Domain(escrow, chainId),
+          message: {
+            donor: from,
+            stockToken: params.token,
+            payToken: swapLeg.tokenIn,
+            payAmount: swapLeg.amountIn.toString(),
+            minStockOut: swapLeg.minStockOut.toString(),
+            handleHash: computedHandleHash,
+            platform: params.platform,
+            handle: params.handle,
+            cardTheme: params.cardTheme,
+            message: params.message,
+            unlockTimestamp: params.unlockTimestamp.toString(),
+            expiryTimestamp: params.expiryTimestamp.toString(),
+            unlockType: params.unlockType,
+            milestoneHash: params.milestoneHash,
+            nonce: nonce.toString(),
+            deadline: giftDeadline.toString(),
+          },
+        };
+        const giftSig = (await window.ethereum!.request({
+          method: "eth_signTypedData_v4",
+          params: [from, JSON.stringify(giftPayload)],
+        })) as `0x${string}`;
+        const res = await fetch("/api/gift", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            deposit: {
+              ...params,
+              amount: params.amount.toString(),
+              unlockTimestamp: params.unlockTimestamp.toString(),
+              expiryTimestamp: params.expiryTimestamp.toString(),
+              maxCostBasisUSD: params.maxCostBasisUSD.toString(),
+            },
+            swap: {
+              ...swapLeg,
+              amountIn: swapLeg.amountIn.toString(),
+              minStockOut: swapLeg.minStockOut.toString(),
+              deadline: swapLeg.deadline.toString(),
+            },
+            donor: from,
+            giftDeadline: giftDeadline.toString(),
+            permitDeadline: permitDeadline.toString(),
+            permitSig,
+            giftSig,
+          }),
+        });
+        const body = (await res.json()) as { txHash?: `0x${string}`; error?: string };
+        if (!res.ok || !body.txHash) {
+          setError(body.error ?? `gasless gift relay failed: HTTP ${res.status}`);
+          return;
+        }
+        setTxHash(body.txHash);
+        return;
+      }
       // wallet route: approve → swap → deposit, three prompts, each named
       if (!swapRouter) throw new Error("swap router not configured: set NEXT_PUBLIC_SWAP_ROUTER_ADDRESS");
       setSteps(["active", "pending", "pending"]);
@@ -514,6 +611,15 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
               onChange={() => setUsdcRoute("atomic")}
             />{" "}
             One transaction
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="usdc-route"
+              checked={usdcRoute === "gasless"}
+              onChange={() => setUsdcRoute("gasless")}
+            />{" "}
+            Gasless (permit)
           </label>
         </fieldset>
       )}

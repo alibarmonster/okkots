@@ -27,6 +27,72 @@ const erc20Abi = parseAbi([
   "function balanceOf(address) view returns (uint256)",
 ]);
 
+const permitAbi = parseAbi([
+  "function nonces(address owner) view returns (uint256)",
+  "function eip712Domain() view returns (bytes1 fields, string name, string version, uint256 chainId, address verifyingContract, bytes32 salt, uint256[] extensions)",
+  "function name() view returns (string)",
+  "function version() view returns (string)",
+]);
+
+export const PERMIT_TYPES = {
+  Permit: [
+    { name: "owner", type: "address" },
+    { name: "spender", type: "address" },
+    { name: "value", type: "uint256" },
+    { name: "nonce", type: "uint256" },
+    { name: "deadline", type: "uint256" },
+  ],
+} as const;
+
+export interface PermitMeta {
+  name: string;
+  version: string;
+  nonce: bigint;
+}
+
+/**
+ * Reads EIP-2612 domain metadata and current nonce for `owner` on `token`.
+ * Prefers ERC-5267 `eip712Domain()`, falling back to `name()` + `version()`
+ * (for Circle's FiatTokenV2_2 USDC) and `"1"` when `version()` is absent.
+ */
+export async function readPermitMeta(
+  token: Address,
+  owner: Address,
+  client: Client = getPublicClient(),
+): Promise<PermitMeta> {
+  const nonce = (await client.readContract({
+    address: token,
+    abi: permitAbi,
+    functionName: "nonces",
+    args: [owner],
+  })) as bigint;
+  try {
+    const domain = (await client.readContract({
+      address: token,
+      abi: permitAbi,
+      functionName: "eip712Domain",
+    })) as unknown as [string, string, string];
+    return { name: domain[1], version: domain[2], nonce };
+  } catch {
+    const name = (await client.readContract({
+      address: token,
+      abi: permitAbi,
+      functionName: "name",
+    })) as string;
+    let version = "1";
+    try {
+      version = (await client.readContract({
+        address: token,
+        abi: permitAbi,
+        functionName: "version",
+      })) as string;
+    } catch {
+      // plain EIP-2612 tokens without version() default to "1"
+    }
+    return { name, version, nonce };
+  }
+}
+
 const routerAbi = parseAbi([
   "function exactInputSingle((address,address,uint24,address,uint256,uint256,uint256,uint160)) payable returns (uint256)",
 ]);

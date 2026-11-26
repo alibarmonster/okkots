@@ -123,7 +123,7 @@ function forge(args: string[], env: Record<string, string | undefined> = {}): vo
     cwd: CONTRACTS,
     stdio: "inherit",
     env: { ...process.env, ...env },
-    timeout: 180_000,
+    timeout: 300_000,
   });
   if (result.status !== 0) {
     throw new Error(`forge ${args.join(" ")} exited with status ${String(result.status)}`);

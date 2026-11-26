@@ -13,6 +13,8 @@ vi.mock("../lib/receipt", async (importOriginal) => {
 
 import { readReceipt } from "../lib/receipt";
 import { GET } from "../app/api/receipt/[tokenId]/route";
+import ReceiptPage, { generateMetadata } from "../app/receipt/[tokenId]/page";
+import { renderToStaticMarkup } from "react-dom/server";
 
 /** tokenURI exactly as StonkGiftNFT builds it. */
 function tokenURI(svg: string): string {
@@ -71,5 +73,38 @@ describe("receipt OG route", () => {
       params: Promise.resolve({ tokenId: "7" }),
     });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("receipt page metadata & share intents", () => {
+  it("emits fc:frame embed metadata alongside Open Graph image", async () => {
+    process.env.NEXT_PUBLIC_SITE_URL = "https://okkots.xyz";
+    const meta = await generateMetadata({ params: Promise.resolve({ tokenId: "7" }) });
+    expect(meta.openGraph.images).toEqual(["/api/receipt/7"]);
+    const frame = JSON.parse(meta.other["fc:frame"]) as {
+      version: string;
+      imageUrl: string;
+      button: { title: string; action: { url: string } };
+    };
+    expect(frame.version).toBe("next");
+    expect(frame.imageUrl).toBe("https://okkots.xyz/api/receipt/7");
+    expect(frame.button.action.url).toBe("https://okkots.xyz/receipt/7");
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+  });
+
+  it("renders both X and Farcaster share intents", async () => {
+    process.env.NEXT_PUBLIC_SITE_URL = "https://okkots.xyz";
+    vi.mocked(readReceipt).mockResolvedValueOnce({
+      name: "StonkGift #7",
+      description: "Soulbound StonkGift receipt",
+      svg: "<svg><text>card</text></svg>",
+      imageDataUri: "data:image/svg+xml;base64,PHN2Zz4=",
+    });
+    const element = await ReceiptPage({ params: Promise.resolve({ tokenId: "7" }) });
+    const html = renderToStaticMarkup(element);
+    expect(html).toContain("https://x.com/intent/post");
+    expect(html).toContain("https://warpcast.com/~/compose");
+    expect(html).toContain("Share on Farcaster");
+    delete process.env.NEXT_PUBLIC_SITE_URL;
   });
 });

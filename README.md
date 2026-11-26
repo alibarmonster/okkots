@@ -25,9 +25,13 @@ The web app serves three surfaces plus a dashboard; see `web/README.md` for
 routes, scripts, env vars and the exact stubbed-feature notices.
 
 - `/gift/[platform]/[handle]` — a viewer deposits a fractional share for a
-  handle, with the cost basis priced from the feed and a staleness badge.
+  handle, with the cost basis priced from the feed and a staleness badge, or pays
+  in USDC via direct swap or gasless EIP-2612 permit relay (`POST /api/gift`).
 - `/claim/[giftId]` — the creator claims through a signed voucher, gas
-  sponsored by the CDP paymaster when configured, else a plain transaction.
+  sponsored via EIP-5792 `wallet_sendCalls` + `/api/paymaster` (ERC-7677) when
+  configured and wallet-supported, else a plain transaction.
+- `/receipt/[tokenId]` — shareable on-chain SVG receipt with OG preview,
+  Farcaster `fc:frame` embed metadata, and X + Farcaster share links.
 - `/overlay/[platform]/[handle]` — a transparent OBS browser source with the
   live portfolio, pending and claimed counted separately.
 
@@ -90,8 +94,11 @@ plain stock-paid route keeps quoting the feed.
 
 ## Status
 
-Contracts, indexer and web implemented. Identity is a documented dev session;
-Privy OAuth, the ERC-7677 paymaster wiring and production credentials remain.
+Contracts, indexer and web implemented. See [`MAINNET.md`](MAINNET.md) and
+`contracts/script/DeployMainnet.s.sol` for Base mainnet (`8453`) tokenized
+stock addresses and guard-model verification. Identity uses Privy when
+configured (else a labelled dev session); live CDP Sepolia sponsorship and
+Privy/Envio cloud deployment require production credentials.
 
 ## Conventions
 

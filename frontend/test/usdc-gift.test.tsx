@@ -11,18 +11,22 @@ import { decodeFunctionData, getFunctionSelector, parseAbi } from "viem";
 import GiftForm from "../components/GiftForm";
 
 const readFeedPrice = vi.hoisted(() => vi.fn());
+const readDepositNonce = vi.hoisted(() => vi.fn());
 const quoteUsdcToStock = vi.hoisted(() => vi.fn());
+const readPermitMeta = vi.hoisted(() => vi.fn());
 const readStockBalance = vi.hoisted(() => vi.fn());
 const waitForTx = vi.hoisted(() => vi.fn());
 
 vi.mock("../lib/escrow", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/escrow")>()),
   readFeedPrice,
+  readDepositNonce,
 }));
 
 vi.mock("../lib/swap", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/swap")>()),
   quoteUsdcToStock,
+  readPermitMeta,
   readStockBalance,
   waitForTx,
 }));
@@ -55,12 +59,16 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_ESCROW_ADDRESS = ESCROW;
   process.env.NEXT_PUBLIC_PAY_TOKEN_ADDRESS = USDC;
   process.env.NEXT_PUBLIC_SWAP_ROUTER_ADDRESS = ROUTER;
+  readDepositNonce.mockResolvedValue(0n);
+  readPermitMeta.mockResolvedValue({ name: "Mock USDC", version: "1", nonce: 0n });
   quoteUsdcToStock.mockResolvedValue(quoteFixture());
   readStockBalance.mockResolvedValue(0n);
   waitForTx.mockResolvedValue(undefined);
-  request = vi.fn(async (args: RequestArgs): Promise<unknown> =>
-    args.method === "eth_requestAccounts" ? [ACCOUNT] : "0xdeadbeef",
-  );
+  request = vi.fn(async (args: RequestArgs): Promise<unknown> => {
+    if (args.method === "eth_requestAccounts") return [ACCOUNT];
+    if (args.method === "eth_signTypedData_v4") return `0x${"cd".repeat(64)}1b`;
+    return "0xdeadbeef";
+  });
   vi.stubGlobal("ethereum", { request });
 });
 
@@ -85,11 +93,12 @@ function chooseUsdc() {
 }
 
 /** Fills a USDC gift and quotes it; the route radio is clicked first. */
-function fillUsdcGift(route: "wallet" | "atomic", amount = "25") {
+function fillUsdcGift(route: "wallet" | "atomic" | "gasless", amount = "25") {
   fireEvent.change(screen.getByLabelText("Token"), { target: { value: STOCK } });
   fireEvent.change(screen.getByLabelText("Amount (USDC)"), { target: { value: amount } });
   fireEvent.change(screen.getByLabelText("Message"), { target: { value: "gm" } });
-  fireEvent.click(screen.getByLabelText(route === "wallet" ? "Swap, then gift" : "One transaction"));
+  const label = route === "wallet" ? "Swap, then gift" : route === "atomic" ? "One transaction" : "Gasless (permit)";
+  fireEvent.click(screen.getByLabelText(label));
   fireEvent.click(screen.getByRole("button", { name: "Get quote" }));
 }
 
@@ -244,5 +253,50 @@ describe("GiftForm USDC pay", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send gift" }));
     expect(await screen.findByText(/wallet rejected the request/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Retry with a fresh quote" })).toBeTruthy();
+  });
+
+  it("signs permit + SwapGiftAuth and relays via POST /api/gift on the gasless route", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ txHash: "0xrelayed123" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<GiftForm platform="x" handle="streamer" />);
+    chooseUsdc();
+    fillUsdcGift("gasless");
+    await waitFor(() => expect(screen.getByText(/Quoted 1 stock/)).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Send gift" }));
+
+    await waitFor(() => expect(screen.getByText(/Sent: 0xrelayed123/)).toBeTruthy());
+    expect(sentTransactions()).toHaveLength(0);
+    const sigCalls = request.mock.calls.filter(([a]) => (a as RequestArgs).method === "eth_signTypedData_v4");
+    expect(sigCalls).toHaveLength(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/gift");
+    const posted = JSON.parse(init.body as string) as { donor: string; swap: { amountIn: string } };
+    expect(posted.donor.toLowerCase()).toBe(ACCOUNT);
+    expect(posted.swap.amountIn).toBe("25000000");
+  });
+
+  it("surfaces the 503 relayer error honestly when gasless relay is unconfigured", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ error: "gasless gift relayer not configured: set RELAYER_PK" }), {
+        status: 503,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<GiftForm platform="x" handle="streamer" />);
+    chooseUsdc();
+    fillUsdcGift("gasless");
+    await waitFor(() => expect(screen.getByText(/Quoted 1 stock/)).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Send gift" }));
+
+    expect(await screen.findByText(/set RELAYER_PK/)).toBeTruthy();
   });
 });

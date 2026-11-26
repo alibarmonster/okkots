@@ -239,10 +239,11 @@ page. The soulbound NFT already carries the full art — this surfaces it.
 - `frontend/app/receipt/[tokenId]/page.tsx`: renders the card with OG
   metadata pointing at that endpoint and an X share intent (site URL from
   `NEXT_PUBLIC_SITE_URL` when configured).
-- Tests: `frontend/test/receipt.test.ts` — decoder round-trip, UTF-8 card
-  text, malformed payload rejection, OG content type, 404 path.
-- Still open (stretch): a Farcaster embed/frame for posting claim cards
-  into the creator's feed.
+- Tests: `frontend/test/receipt.test.ts` (7 cases) — decoder round-trip,
+  UTF-8 card text, malformed payload rejection, OG content type, 404 path,
+  Farcaster `fc:frame` embed metadata, and X + Farcaster share intents.
+- Farcaster embed/frame shipped on `/receipt/[tokenId]` (`fc:frame` metadata
+  in `generateMetadata` plus a `"Share on Farcaster"` Warpcast compose link).
 
 ### F5. Overlay gift alerts — **IMPLEMENTED**
 
@@ -326,24 +327,30 @@ the chosen stock, so the streamer always receives tokenized equity.
 
 ## P2 — Stretch (only if P0/P1 land early)
 
-### F7. Real tokenized stocks on Base
+### F7. Real tokenized stocks on Base — **IMPLEMENTED**
 
-Wire one live Base tokenized-stock token (`setApprovedToken` with its real
-B20 contract and its production feed) alongside the mock stack, proven by a
-fork test — `contracts/test/fork/MainnetProbe.t.sol` already exercises mainnet
-against this escrow. Demo stays on Sepolia mocks; the fork test + a mainnet
-address sheet shows "meaningful integration with Base". Consult the
-[Tokenized Stocks API docs](https://docs.base.org/sdks/tokenized-stocks/overview)
-for token addresses, multipliers and reference values, and confirm the real
-token satisfies the escrow's guard model (non-rebasing, no outgoing fee,
-policy gate).
+**Shipped:**
 
-**Estimate:** ~1 day, mostly wiring + a fork test; revert if the real token's
-transfer policy does not fit the existing `policyId` gate.
+- `contracts/src/libraries/BaseMainnet.sol`: canonical Base mainnet (`8453`)
+  addresses for Coinbase `AAPLc` (`0xb200000000000000000000C2e324d24d7eEcd1fb`),
+  Chainlink `AAPL/USD` (`0x787f13dEa48Db0897CbCDD985de77809D837F988`) and
+  `NVDA/USD`, Circle native `USDC`, Uniswap v3 `SwapRouter02` and `QuoterV2`.
+- `contracts/script/DeployMainnet.s.sol`: chain-id-pinned (`8453`) deployment
+  script wiring live `AAPLc`, its Chainlink feed, native `USDC` (including
+  the EIP-2612 permit probe), Uniswap v3, and `deployments/base-mainnet.json`.
+- `contracts/test/fork/MainnetProbe.t.sol`: opt-in Base fork probe
+  (`MainnetProbeTest`, extended with `test_probe_escrowWiresLiveAaplcFeedAndUsdc`)
+  plus the always-run plain-EVM `MainnetGuardModelControlTest` proving 8-decimal
+  non-rebasing custody, total-return `uiMultiplier` receipt scaling, and
+  active `policyId` payout gating.
+- `MAINNET.md`: Base mainnet (`8453`) address sheet, Tokenized Stocks API
+  reference, guard-model verification summary, and fork test command.
+- `frontend/lib/registry.ts`: `AAPLc` preset updated to the real Base mainnet
+  address (`0xb200000000000000000000C2e324d24d7eEcd1fb`).
 
-### F8. Sponsored claims out of stub — **PARTIALLY IMPLEMENTED**
+### F8. Sponsored claims out of stub — **IMPLEMENTED (offline + client ERC-7677)**
 
-**Shipped** (offline portion):
+**Shipped:**
 
 - `frontend/app/api/paymaster/route.ts`: the ERC-7677 paymaster proxy the
   CDP docs prescribe — forwards `pm_getPaymasterStubData` /
@@ -354,63 +361,53 @@ transfer policy does not fit the existing `policyId` gate.
   stays server-side, and `CDP_PAYMASTER_POLICY_ID` is injected into
   every pm_* context — a caller cannot override it. Upstream JSON-RPC
   responses surface verbatim with `no-store`.
+- `frontend/lib/paymaster.ts` + `frontend/app/claim/[giftId]/page.tsx`:
+  when `POST /api/claim` reports `sponsored: true`, the claim flow probes
+  `wallet_getCapabilities` and routes through EIP-5792 `wallet_sendCalls`
+  with `capabilities.paymasterService.url` pointing at `/api/paymaster`,
+  falling back cleanly to plain `eth_sendTransaction` with an explicit
+  notice when the connected wallet lacks EIP-5792 `paymasterService`.
 - The placeholder relay is gone: `POST /api/claim` with `submit: true`
-  now answers 503 pointing at the proxy, and the claim page's sponsored
-  notice tells AA-capable wallets the proxy is at `/api/paymaster`
-  instead of pretending a server-side handoff happened.
-- Tests in `frontend/test/paymaster-proxy.test.ts` (7 cases): unconfigured
-  503, policy injection, context pass-through, policy override refused,
-  bundler forwarding, allowlist rejection, parse error. Frontend suite:
-  111 passing.
+  answers 503 pointing at `/api/paymaster`.
+- Tests in `frontend/test/paymaster-proxy.test.ts` (7 cases) and
+  `frontend/test/claim-page.test.tsx` (3 cases: EIP-5792 sponsored
+  `wallet_sendCalls`, plain-tx fallback on EOA wallets, unconfigured notice).
 - Docs: root `.env.example`, `frontend/.env.example`, `frontend/README.md`.
 
-**Remaining** (needs network + credentials): a CDP key and policy in the
-portal, a smart-account wallet on the claim surface (OnchainKit /
-permissionless — new client deps), and the end-to-end Sepolia
-verification: a fresh wallet with no ETH claims a gift, gas paid by the
-paymaster. The proxy is the piece apps must own server-side; the wallet
-side is SDK work that needs deps this environment cannot install.
+**External credentials needed for live Sepolia smoke:** a CDP key and policy
+in the portal (`CDP_PAYMASTER_URL`, `CDP_PAYMASTER_POLICY_ID`) to verify a
+live zero-ETH user operation on Base Sepolia.
 
-### F10. Gasless USDC gift (permit + donor)
+### F10. Gasless USDC gift (permit + donor) — **IMPLEMENTED**
 
-**What.** A gifter with only USDC (no ETH for gas) gifts by signing once: a
-relayer submits the transaction for them, the escrow pulls the USDC via
-EIP-2612 permit, swaps it to stock, and records the gift. Funds never touch
-the relayer — the pull, swap and gift record stay atomic inside one
-transaction, exactly like today's self-serve `createGiftWithSwap`, which
-remains available unchanged.
+**Shipped:**
 
-**Contract changes** (`StonkGiftEscrow.sol`):
-
-```
-function createGiftWithSwapPermit(
-    DepositParams calldata p,
-    SwapParams calldata s,
-    address donor,              // gift.sender — NOT msg.sender
-    uint256 permitDeadline,
-    bytes calldata permitSig,   // EIP-2612 permit over USDC
-    bytes calldata giftSig      // EIP-712 voucher binding every gifter-chosen field
-) external returns (bytes32 giftId)
-    // gift.sender = donor; giftId = keccak256(..., donor, depositNonce[donor])
-    // so refunds land on the donor, never on the relayer
-    // giftSig binds token, amountIn, handleHash, unlock/expiry and
-    // milestoneHash — without it, a censoring relayer could silently
-    // change who the gift is for or when it unlocks while paying from
-    // the donor's permit
-```
-
-- Verify the token actually supports permit before relying on it (native USDC
-  on Base does; assert at `setPayToken` time, since a pay token without
-  permit support simply cannot serve the gasless route).
-- Events unchanged; the indexer already keys gifts by `giftId`, so the
-  relayer route is indistinguishable apart from `tx.origin`.
-
-**Tests:** extend `SwapGift.t.sol` — permit route creates the gift with
-`sender = donor`; refund lands on the donor; tampering with any signed field
-(handles, amount, unlock) reverts; the same voucher cannot mint two gifts
-(permit nonce + gift deadline bound); self-serve route unaffected.
-
-**Estimate:** ~1.5–2 days (escrow + signature service + frontend flow).
+- Contract (`contracts/src/StonkGiftEscrow.sol`, `StonkGiftErrors.sol`):
+  - `createGiftWithSwapPermit(p, s, donor, giftDeadline, permitDeadline, permitSig, giftSig)`:
+    verifies the donor's EIP-712 `SwapGiftAuth` (including `depositNonce[donor]`
+    so vouchers are strictly single-use and tamper-proof), pulls USDC via
+    EIP-2612 `permit` (resilient to mempool permit front-running when
+    allowance already covers `s.amountIn`), swaps atomically to stock, and
+    records the gift with `sender = donor` and `giftId` keyed off `donor`'s nonce.
+  - `setPayToken` probes `IERC20Permit.permit` at registration and reverts
+    `PayTokenPermitUnsupported` if absent; `MockUSDC` implements `ERC20Permit`.
+- Relayer & Web (`frontend/`):
+  - `frontend/app/api/gift/route.ts`: `POST /api/gift` validates payloads,
+    reads `depositNonce(donor)` from the escrow, verifies `SwapGiftAuth`
+    recovery against `donor`, and relays `createGiftWithSwapPermit` from
+    `RELAYER_PK` with the Builder Code suffix (answering 503 when unconfigured).
+  - `frontend/lib/voucher.ts`, `frontend/lib/escrow.ts`, `frontend/lib/swap.ts`,
+    `frontend/lib/chain.ts`: `SWAP_GIFT_TYPES`, `swapGiftVoucherDigest`,
+    `readDepositNonce`, `encodeCreateGiftWithSwapPermit`, `readPermitMeta`,
+    and `getChainId`.
+  - `frontend/components/GiftForm.tsx`: `"Gasless (permit)"` route under USDC
+    that signs the EIP-2612 `Permit` and `SwapGiftAuth` typed-data payloads
+    and posts to `/api/gift`.
+- Tests: `contracts/test/SwapGiftPermit.t.sol` (11 cases covering donor
+  ownership, donor refund, tampered handle/amount/unlock, wrong signer,
+  expired voucher, front-run permit + replay protection, self-serve parity,
+  and non-permit pay-token rejection), `frontend/test/gift-relay.test.ts`
+  (4 cases), and `frontend/test/usdc-gift.test.tsx` (gasless route + 503 cases).
 
 ---
 

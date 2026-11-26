@@ -11,8 +11,9 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
-import { type Address, getEscrowAddress } from "../../../lib/chain";
+import { type Address, getChainId, getEscrowAddress } from "../../../lib/chain";
 import { UnlockType, encodeClaimGift, encodeClaimMilestoneGift, readGift, type Gift } from "../../../lib/escrow";
+import { submitClaimCall } from "../../../lib/paymaster";
 import { useSession } from "../../../lib/session";
 import type { ClaimAuth, MilestoneClaimAuth } from "../../../lib/voucher";
 
@@ -96,22 +97,30 @@ export default function ClaimPage() {
       const auth = { ...raw, deadline: BigInt(raw.deadline) } as ClaimAuth & MilestoneClaimAuth;
       if (!signature) return setError("claim API returned no signature");
 
-      if (sponsored) {
+      const data = gift.unlockType === UnlockType.MILESTONE
+        ? encodeClaimMilestoneGift(auth, signature)
+        : encodeClaimGift(auth, signature);
+      const paymasterUrl =
+        typeof window !== "undefined" ? `${window.location.origin}/api/paymaster` : "/api/paymaster";
+      const result = await submitClaimCall({
+        ethereum: window.ethereum,
+        from: recipient,
+        to: getEscrowAddress(),
+        data,
+        chainId: getChainId(),
+        sponsored: Boolean(sponsored),
+        paymasterUrl,
+      });
+      if (result.mode === "sponsored") {
+        setNotice("gas sponsored via /api/paymaster (ERC-7677)");
+      } else if (result.mode === "plain-fallback") {
         setNotice(
-          "paymaster configured — an AA-capable wallet sponsors the gas through /api/paymaster; otherwise this sends a plain transaction",
+          "paymaster configured at /api/paymaster — connected wallet lacks EIP-5792 paymasterService, sent plain transaction",
         );
       } else {
         setNotice("gas not sponsored — no paymaster configured");
       }
-
-      const data = gift.unlockType === UnlockType.MILESTONE
-        ? encodeClaimMilestoneGift(auth, signature)
-        : encodeClaimGift(auth, signature);
-      const hash = (await window.ethereum.request({
-        method: "eth_sendTransaction",
-        params: [{ from: recipient, to: getEscrowAddress(), data }],
-      })) as `0x${string}`;
-      setTxHash(hash);
+      setTxHash(result.txHash);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }

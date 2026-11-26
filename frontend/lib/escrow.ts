@@ -13,6 +13,7 @@ const escrowAbi = parseAbi([
   "function gifts(bytes32 giftId) view returns ((address sender, address token, uint256 amount, uint256 costBasisUSD, uint64 priceUpdatedAt, uint64 unlockTimestamp, uint64 expiryTimestamp, uint8 unlockType, uint8 status, bytes32 milestoneHash, bytes32 handleHash, string platform, string handle, string cardTheme, string message))",
   "function approvedToken(address token) view returns ((bool enabled, uint64 feedDecimals, address feed, bytes32 policyId, uint8 decimals))",
   "function wishlistOf(bytes32 handleHash) view returns (address)",
+  "function depositNonce(address sender) view returns (uint256)",
 ]);
 
 const feedAbi = parseAbi([
@@ -95,6 +96,10 @@ const potLifecycleAbi = parseAbi([
 
 const createWithSwapAbi = parseAbi([
   "function createGiftWithSwap((address,uint256,string,string,string,string,uint64,uint64,uint8,bytes32,uint256),(address,uint256,uint256,uint24,uint256)) returns (bytes32 giftId)",
+]);
+
+const createWithSwapPermitAbi = parseAbi([
+  "function createGiftWithSwapPermit((address,uint256,string,string,string,string,uint64,uint64,uint8,bytes32,uint256),(address,uint256,uint256,uint24,uint256),address,uint256,uint256,bytes,bytes) returns (bytes32 giftId)",
 ]);
 
 /**
@@ -183,6 +188,47 @@ export function encodeCreateGiftWithSwap(p: DepositParams, s: SwapParams): `0x${
         p.maxCostBasisUSD,
       ],
       [s.tokenIn, s.amountIn, s.minStockOut, s.fee, s.deadline],
+    ],
+  });
+}
+
+/**
+ * Encodes a `createGiftWithSwapPermit` call for the gasless USDC permit
+ * route (F10): the relayer submits this calldata and the escrow pulls
+ * `donor`'s USDC via EIP-2612 permit after checking `giftSig`.
+ */
+export function encodeCreateGiftWithSwapPermit(
+  p: DepositParams,
+  s: SwapParams,
+  donor: Address,
+  giftDeadline: bigint,
+  permitDeadline: bigint,
+  permitSig: `0x${string}`,
+  giftSig: `0x${string}`,
+): `0x${string}` {
+  return encodeFunctionData({
+    abi: createWithSwapPermitAbi,
+    functionName: "createGiftWithSwapPermit",
+    args: [
+      [
+        p.token,
+        p.amount,
+        p.platform,
+        p.handle,
+        p.cardTheme,
+        p.message,
+        p.unlockTimestamp,
+        p.expiryTimestamp,
+        p.unlockType,
+        p.milestoneHash,
+        p.maxCostBasisUSD,
+      ],
+      [s.tokenIn, s.amountIn, s.minStockOut, s.fee, s.deadline],
+      donor,
+      giftDeadline,
+      permitDeadline,
+      permitSig,
+      giftSig,
     ],
   });
 }
@@ -295,6 +341,20 @@ export async function readWishlist(
     args: [handleHashOf],
   })) as Address;
   return token === ZERO_ADDRESS ? null : token;
+}
+
+/**
+ * Reads the donor's current escrow deposit nonce for `SwapGiftAuth` (F10).
+ * @param sender Donor address.
+ * @param client Optional viem client override.
+ */
+export async function readDepositNonce(sender: Address, client: Client = getPublicClient()): Promise<bigint> {
+  return (await client.readContract({
+    address: getEscrowAddress(),
+    abi: escrowAbi,
+    functionName: "depositNonce",
+    args: [sender],
+  })) as bigint;
 }
 
 /**

@@ -27,6 +27,13 @@ export const MILESTONE_CLAIM_TYPEHASH = keccak256(
   ),
 );
 
+/** `WishlistAuth`... plus `SwapGiftAuth` for gasless USDC gifts (F10). */
+export const SWAP_GIFT_TYPEHASH = keccak256(
+  stringToBytes(
+    "SwapGiftAuth(address donor,address stockToken,address payToken,uint256 payAmount,uint256 minStockOut,bytes32 handleHash,string platform,string handle,string cardTheme,string message,uint64 unlockTimestamp,uint64 expiryTimestamp,uint8 unlockType,bytes32 milestoneHash,uint256 nonce,uint256 deadline)",
+  ),
+);
+
 /** Signed authorization for one TIME claim, mirroring the escrow's `ClaimAuth`. */
 export interface ClaimAuth {
   giftId: `0x${string}`;
@@ -41,6 +48,26 @@ export interface MilestoneClaimAuth {
   handleHash: `0x${string}`;
   recipient: Address;
   milestoneHash: `0x${string}`;
+  deadline: bigint;
+}
+
+/** Signed donor intent for one gasless USDC swap gift, mirroring `StonkGiftEscrow.SwapGiftAuth`. */
+export interface SwapGiftAuth {
+  donor: Address;
+  stockToken: Address;
+  payToken: Address;
+  payAmount: bigint;
+  minStockOut: bigint;
+  handleHash: `0x${string}`;
+  platform: string;
+  handle: string;
+  cardTheme: string;
+  message: string;
+  unlockTimestamp: bigint;
+  expiryTimestamp: bigint;
+  unlockType: number;
+  milestoneHash: `0x${string}`;
+  nonce: bigint;
   deadline: bigint;
 }
 
@@ -67,6 +94,27 @@ export const MILESTONE_TYPES = {
     { name: "handleHash", type: "bytes32" },
     { name: "recipient", type: "address" },
     { name: "milestoneHash", type: "bytes32" },
+    { name: "deadline", type: "uint256" },
+  ],
+} as const;
+
+export const SWAP_GIFT_TYPES = {
+  SwapGiftAuth: [
+    { name: "donor", type: "address" },
+    { name: "stockToken", type: "address" },
+    { name: "payToken", type: "address" },
+    { name: "payAmount", type: "uint256" },
+    { name: "minStockOut", type: "uint256" },
+    { name: "handleHash", type: "bytes32" },
+    { name: "platform", type: "string" },
+    { name: "handle", type: "string" },
+    { name: "cardTheme", type: "string" },
+    { name: "message", type: "string" },
+    { name: "unlockTimestamp", type: "uint64" },
+    { name: "expiryTimestamp", type: "uint64" },
+    { name: "unlockType", type: "uint8" },
+    { name: "milestoneHash", type: "bytes32" },
+    { name: "nonce", type: "uint256" },
     { name: "deadline", type: "uint256" },
   ],
 } as const;
@@ -155,6 +203,16 @@ export function claimVoucherDigest(auth: ClaimAuth, domain: VoucherDomain): `0x$
  */
 export function milestoneVoucherDigest(auth: MilestoneClaimAuth, domain: VoucherDomain): `0x${string}` {
   return hashTypedData({ domain, types: MILESTONE_TYPES, primaryType: "MilestoneClaimAuth", message: auth });
+}
+
+/**
+ * Typed-data digest of `auth`, byte-identical to `hashSwapGiftAuth(auth)`.
+ * @param auth Donor gift intent for `createGiftWithSwapPermit`.
+ * @param domain Escrow EIP-712 domain.
+ * @returns The digest the donor signs.
+ */
+export function swapGiftVoucherDigest(auth: SwapGiftAuth, domain: VoucherDomain): `0x${string}` {
+  return hashTypedData({ domain, types: SWAP_GIFT_TYPES, primaryType: "SwapGiftAuth", message: auth });
 }
 
 /**

@@ -9,7 +9,7 @@ export interface FeaturedStock {
 }
 
 export const FEATURED_STOCKS: FeaturedStock[] = [
-  { symbol: "AAPLc", name: "Apple · Tokenized", address: "0x1111111111111111111111111111111111111111" },
+  { symbol: "AAPLc", name: "Apple · Tokenized", address: "0xb200000000000000000000C2e324d24d7eEcd1fb" },
   { symbol: "NVDAc", name: "NVIDIA · Tokenized", address: "0x2222222222222222222222222222222222222222" },
   { symbol: "MSFTc", name: "Microsoft · Tokenized", address: "0x3333333333333333333333333333333333333333" },
   { symbol: "GOOGLc", name: "Alphabet · Tokenized", address: "0x4444444444444444444444444444444444444444" },

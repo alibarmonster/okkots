@@ -10,6 +10,14 @@ export type { Address };
 /** Chain the app reads from; Base mainnet, chain id 8453. */
 export const chain = base;
 
+/** Configured chain id from NEXT_PUBLIC_CHAIN_ID when positive, else Base mainnet (8453). */
+export function getChainId(): number {
+  const raw = process.env.NEXT_PUBLIC_CHAIN_ID;
+  if (!raw) return chain.id;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : chain.id;
+}
+
 function makeClient() {
   const rpc = process.env.NEXT_PUBLIC_RPC_URL;
   return createPublicClient({ chain, transport: rpc ? http(rpc) : http() });
