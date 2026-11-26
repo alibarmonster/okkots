@@ -3,6 +3,7 @@ pragma solidity 0.8.24;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
+import {IERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
@@ -134,6 +135,31 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
         uint256 deadline;
     }
 
+    /// @notice Signed gifter intent for the gasless USDC route. The relayer
+    ///         submits the transaction, so without this binding it could
+    ///         silently change who the gift is for, when it unlocks or what
+    ///         the card says while paying from the donor's permit. Every
+    ///         donor-chosen field sits inside the digest; execution details
+    ///         (pool fee tier, swap deadline) stay the relayer's.
+    struct SwapGiftAuth {
+        address donor;
+        address stockToken;
+        address payToken;
+        uint256 payAmount;
+        uint256 minStockOut;
+        bytes32 handleHash;
+        string platform;
+        string handle;
+        string cardTheme;
+        string message;
+        uint64 unlockTimestamp;
+        uint64 expiryTimestamp;
+        UnlockType unlockType;
+        bytes32 milestoneHash;
+        uint256 nonce;
+        uint256 deadline;
+    }
+
     /// @notice EIP-712 typehash for `ClaimAuth`.
     bytes32 public constant CLAIM_TYPEHASH =
         keccak256("ClaimAuth(bytes32 giftId,bytes32 handleHash,address recipient,uint256 deadline)");
@@ -146,6 +172,12 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
     /// @notice EIP-712 typehash for `WishlistAuth`.
     bytes32 public constant WISHLIST_TYPEHASH =
         keccak256("WishlistAuth(bytes32 handleHash,address token,uint256 deadline)");
+
+    /// @notice EIP-712 typehash for `SwapGiftAuth`. Strings hash per the
+    ///         EIP-712 struct rules, so every donor-chosen field binds.
+    bytes32 public constant SWAP_GIFT_TYPEHASH = keccak256(
+        "SwapGiftAuth(address donor,address stockToken,address payToken,uint256 payAmount,uint256 minStockOut,bytes32 handleHash,string platform,string handle,string cardTheme,string message,uint64 unlockTimestamp,uint64 expiryTimestamp,uint8 unlockType,bytes32 milestoneHash,uint256 nonce,uint256 deadline)"
+    );
 
     /// @notice Everything `depositGift` needs; strings are capped per field.
     struct DepositParams {
@@ -428,7 +460,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
         _pullExact(p.token, p.amount);
 
         giftId = _newGiftId();
-        _storeGift(giftId, p, handleHash, p.amount, costBasisUSD, priceUpdatedAt);
+        _storeGift(giftId, msg.sender, p, handleHash, p.amount, costBasisUSD, priceUpdatedAt);
         _recordGift(giftId, p, address(0), 0);
     }
 
@@ -452,6 +484,55 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
         nonReentrant
         returns (bytes32 giftId)
     {
+        bytes32 handleHash = _validateSwapGift(p, s);
+        SafeERC20.safeTransferFrom(IERC20(s.tokenIn), msg.sender, address(this), s.amountIn);
+        return _settleSwapGift(p, s, msg.sender, handleHash);
+    }
+
+    /// @notice Gasless USDC gift: the donor signs once, a relayer submits,
+    ///         and the escrow pulls the USDC via EIP-2612 `permit`, swaps it
+    ///         to stock and records the gift — all atomic in this one call,
+    ///         so the relayer never touches funds. The gift's sender is the
+    ///         donor (refundable by them), and the gift id keys off the
+    ///         donor's deposit nonce. The donor's EIP-712 signature binds
+    ///         every field they chose — handle, schedule, card, amounts —
+    ///         so a hostile relayer cannot redirect the gift while paying
+    ///         from the donor's permit; replay dies on the donor's nonce.
+    /// @dev Mirrors `createGiftWithSwap` guard-for-guard, which stays
+    ///      available unchanged as the self-serve route.
+    /// @param p Gift parameters, as `createGiftWithSwap` takes them.
+    /// @param s Swap leg; `tokenIn` must be an enabled pay token.
+    /// @param donor Address whose permit and gift signature authorize the
+    ///        payment; becomes the gift's sender.
+    /// @param giftDeadline Latest acceptable time for the donor's voucher.
+    /// @param permitDeadline Deadline inside the EIP-2612 permit.
+    /// @param permitSig 65-byte EIP-2612 signature over the permit.
+    /// @param giftSig 65-byte EIP-712 signature over `hashSwapGiftAuth`.
+    /// @return giftId Unique per (chain, contract, donor, nonce).
+    function createGiftWithSwapPermit(
+        DepositParams calldata p,
+        SwapParams calldata s,
+        address donor,
+        uint256 giftDeadline,
+        uint256 permitDeadline,
+        bytes calldata permitSig,
+        bytes calldata giftSig
+    ) external nonReentrant returns (bytes32 giftId) {
+        bytes32 handleHash = _validateSwapGift(p, s);
+        if (block.timestamp > giftDeadline) revert Expired();
+        if (donor == address(0)) revert InvalidSignature();
+
+        _verifySwapGiftAuth(p, s, donor, handleHash, giftDeadline, giftSig);
+        _applyPermitAndPull(s.tokenIn, donor, s.amountIn, permitDeadline, permitSig);
+        return _settleSwapGift(p, s, donor, handleHash);
+    }
+
+    /// @dev Shared guard checks for both swap-paid gift routes.
+    function _validateSwapGift(DepositParams calldata p, SwapParams calldata s)
+        private
+        view
+        returns (bytes32 handleHash)
+    {
         if (depositsPaused) revert DepositsPaused();
         if (!_approvedTokens[p.token].enabled) revert TokenNotApproved();
         if (s.tokenIn == p.token) revert SameTokenSwap();
@@ -460,29 +541,18 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
         if (s.amountIn == 0) revert AmountZero();
         if (s.minStockOut == 0) revert MinStockOutZero();
         if (block.timestamp > s.deadline) revert SwapDeadlineExpired();
+        return _validateGiftShape(p);
+    }
 
-        bytes32 handleHash = _validateGiftShape(p);
-
-        SafeERC20.safeTransferFrom(IERC20(s.tokenIn), msg.sender, address(this), s.amountIn);
-        SafeERC20.forceApprove(IERC20(s.tokenIn), swapRouter, s.amountIn);
-        uint256 stockBefore = IB20(p.token).balanceOf(address(this));
-        // the router's return value is unused on purpose: the gift is sized
-        // by the escrow's own balance delta so a lying router settles honestly
-        // forge-lint: disable-next-line(unused-return)
-        ISwapRouter(swapRouter).exactInputSingle(
-            ISwapRouter.ExactInputSingleParams({
-                tokenIn: s.tokenIn,
-                tokenOut: p.token,
-                fee: s.fee,
-                recipient: address(this),
-                deadline: s.deadline,
-                amountIn: s.amountIn,
-                amountOutMinimum: s.minStockOut,
-                sqrtPriceLimitX96: 0
-            })
-        );
-        uint256 received = IB20(p.token).balanceOf(address(this)) - stockBefore;
-        if (received < s.minStockOut) revert SwapOutputTooLow(received, s.minStockOut);
+    /// @dev Shared swap execution, cost-basis capture and gift recording for
+    ///      both swap-paid routes.
+    function _settleSwapGift(
+        DepositParams calldata p,
+        SwapParams calldata s,
+        address sender,
+        bytes32 handleHash
+    ) private returns (bytes32 giftId) {
+        uint256 received = _executeSwapToStock(p.token, s);
 
         // cost basis: the sender's real spend, at the 8-dec USD scale
         uint8 payDecimals = payTokens[s.tokenIn].decimals;
@@ -491,9 +561,87 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
         // forge-lint: disable-next-line(unsafe-typecast)
         uint64 priceUpdatedAt = uint64(block.timestamp);
 
-        giftId = _newGiftId();
-        _storeGift(giftId, p, handleHash, received, costBasisUSD, priceUpdatedAt);
+        giftId = _newGiftIdFor(sender);
+        _storeGift(giftId, sender, p, handleHash, received, costBasisUSD, priceUpdatedAt);
         _recordGift(giftId, p, s.tokenIn, s.amountIn);
+    }
+
+    /// @dev Rebuilds and verifies the donor's EIP-712 `SwapGiftAuth` voucher
+    ///      against `depositNonce[donor]` so a relayer cannot tamper with
+    ///      any donor-chosen field or replay an expired/used voucher.
+    function _verifySwapGiftAuth(
+        DepositParams calldata p,
+        SwapParams calldata s,
+        address donor,
+        bytes32 handleHash,
+        uint256 giftDeadline,
+        bytes calldata giftSig
+    ) private view {
+        SwapGiftAuth memory auth = SwapGiftAuth({
+            donor: donor,
+            stockToken: p.token,
+            payToken: s.tokenIn,
+            payAmount: s.amountIn,
+            minStockOut: s.minStockOut,
+            handleHash: handleHash,
+            platform: p.platform,
+            handle: p.handle,
+            cardTheme: p.cardTheme,
+            message: p.message,
+            unlockTimestamp: p.unlockTimestamp,
+            expiryTimestamp: p.expiryTimestamp,
+            unlockType: p.unlockType,
+            milestoneHash: p.milestoneHash,
+            nonce: depositNonce[donor],
+            deadline: giftDeadline
+        });
+        if (ECDSA.recover(hashSwapGiftAuth(auth), giftSig) != donor) revert InvalidSignature();
+    }
+
+    /// @dev Applies the donor's EIP-2612 permit (tolerating mempool permit
+    ///      front-running if allowance already covers `amount`) and pulls `amount`.
+    function _applyPermitAndPull(
+        address payToken,
+        address donor,
+        uint256 amount,
+        uint256 permitDeadline,
+        bytes calldata permitSig
+    ) private {
+        if (permitSig.length != 65) revert InvalidSignature();
+        bytes32 r = bytes32(permitSig[:32]);
+        bytes32 sigS = bytes32(permitSig[32:64]);
+        uint8 v = uint8(permitSig[64]);
+        try IERC20Permit(payToken).permit(donor, address(this), amount, permitDeadline, v, r, sigS) {}
+        catch {
+            if (IERC20(payToken).allowance(donor, address(this)) < amount) {
+                revert InvalidSignature();
+            }
+        }
+        SafeERC20.safeTransferFrom(IERC20(payToken), donor, address(this), amount);
+    }
+
+    /// @dev Approves `swapRouter` for `s.amountIn` and swaps to `stockToken`,
+    ///      sizing the output by balance delta so a lying router cannot under-deliver.
+    function _executeSwapToStock(address stockToken, SwapParams calldata s) private returns (uint256 received) {
+        SafeERC20.forceApprove(IERC20(s.tokenIn), swapRouter, s.amountIn);
+        uint256 stockBefore = IB20(stockToken).balanceOf(address(this));
+        // the router's return value is unused on purpose: the gift is sized
+        // by the escrow's own balance delta so a lying router settles honestly
+        // forge-lint: disable-next-line(unused-return)
+        ISwapRouter(swapRouter).exactInputSingle(
+            ISwapRouter.ExactInputSingleParams({
+                tokenIn: s.tokenIn,
+                tokenOut: stockToken,
+                fee: s.fee,
+                recipient: address(this),
+                deadline: s.deadline,
+                amountIn: s.amountIn,
+                amountOutMinimum: s.minStockOut,
+                sqrtPriceLimitX96: 0
+            })
+        );
+        received = IB20(stockToken).balanceOf(address(this)) - stockBefore;
+        if (received < s.minStockOut) revert SwapOutputTooLow(received, s.minStockOut);
     }
 
     /// @dev Cap and window checks shared by both gift routes: message,
@@ -512,13 +660,24 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
     /// @dev Fresh gift id from the sender's deposit nonce, and the nonce
     ///      bump that keeps two identical gifts in one block distinct.
     function _newGiftId() private returns (bytes32 giftId) {
-        giftId = keccak256(abi.encode(address(this), block.chainid, msg.sender, depositNonce[msg.sender]));
-        ++depositNonce[msg.sender];
+        giftId = _newGiftIdFor(msg.sender);
     }
 
-    /// @dev Writes one gift record under a fresh id, shared by both gift
-    ///      routes so the stored fields cannot drift between them.
-    /// @param giftId Fresh id from `_newGiftId`.
+    /// @dev Fresh gift id for a named sender: the self-serve routes pass
+    ///      `msg.sender`, the gasless route passes the donor, so refunds
+    ///      land on the donor and never on the relayer.
+    /// @param sender Address whose deposit nonce keys the id.
+    function _newGiftIdFor(address sender) private returns (bytes32 giftId) {
+        giftId = keccak256(abi.encode(address(this), block.chainid, sender, depositNonce[sender]));
+        ++depositNonce[sender];
+    }
+
+    /// @dev Writes one gift record under a fresh id, shared by every gift
+    ///      route so the stored fields cannot drift between them.
+    /// @param giftId Fresh id from `_newGiftIdFor`.
+    /// @param sender Gift owner: `msg.sender` on the self-serve routes, the
+    ///        donor on the gasless permit route, so refunds always find
+    ///        the person who paid.
     /// @param p Caller's deposit; display strings and schedule copied verbatim.
     /// @param handleHash Hashed platform/handle identity.
     /// @param amount Stock units the gift holds: pulled units on the stock
@@ -527,6 +686,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
     /// @param priceUpdatedAt Timestamp the basis was captured at.
     function _storeGift(
         bytes32 giftId,
+        address sender,
         DepositParams calldata p,
         bytes32 handleHash,
         uint256 amount,
@@ -534,7 +694,7 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
         uint64 priceUpdatedAt
     ) private {
         Gift storage gift = _gifts[giftId];
-        gift.sender = msg.sender;
+        gift.sender = sender;
         gift.token = p.token;
         gift.amount = amount;
         gift.costBasisUSD = costBasisUSD;
@@ -633,6 +793,9 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
     ///      and `setApprovedToken` refuses the reverse direction. Decimals
     ///      are captured here and must be 1..8, so the swap cost basis
     ///      normalizes into the 8-dec USD basis by multiplication alone.
+    ///      Enabling also requires a working EIP-2612 `permit`: the gasless
+    ///      route pulls funds through it, and a token without it could
+    ///      never serve that route — better to fail at registration.
     /// @param token Payment token (USDC).
     /// @param enabled Whether swap gifts may pay in `token`.
     function setPayToken(address token, bool enabled) external onlyOwner {
@@ -640,11 +803,40 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
             if (_approvedTokens[token].enabled) revert TokenRoleConflict(token);
             uint8 payDecimals = IERC20Metadata(token).decimals();
             if (payDecimals == 0 || payDecimals > 8) revert PayTokenDecimalsUnsupported(payDecimals);
+            _requirePermitSupport(token);
             payTokens[token] = PayToken({enabled: true, decimals: payDecimals});
         } else {
             payTokens[token].enabled = false;
         }
         emit PayTokenSet(token, enabled);
+    }
+
+    /// @dev Rejects pay tokens whose contract exposes no EIP-2612
+    ///      `permit`. The probe calls it with an all-zero signature: a
+    ///      token that has the function reverts with its own non-empty
+    ///      error (bad signer), while a token without it reverts with
+    ///      empty return data — the only shape treated as missing. A
+    ///      regular `call`, not a static one: OZ's EIP712 caches the
+    ///      domain separator in transient storage, and a `tstore` under
+    ///      a static call aborts with empty data, which would misread
+    ///      every OZ-style permit token as unsupported. The dummy
+    ///      signature reverts before any durable state can move, so
+    ///      nothing persists either way.
+    /// @param token Payment token being enabled.
+    function _requirePermitSupport(address token) private {
+        (bool ok, bytes memory ret) = token.call(
+            abi.encodeWithSelector(
+                IERC20Permit.permit.selector,
+                address(0), // donor
+                address(0), // spender
+                0, // value
+                type(uint256).max, // deadline in the future by construction
+                uint8(0), // v
+                bytes32(0), // r
+                bytes32(0) // s
+            )
+        );
+        if (!ok && ret.length == 0) revert PayTokenPermitUnsupported(token);
     }
 
     /// @notice Blocks new deposits. Claims and refunds stay open. Owner only.
@@ -734,6 +926,37 @@ contract StonkGiftEscrow is Ownable2Step, EIP712, StonkGiftErrors, ReentrancyGua
     /// @return Typed-data digest of `auth`.
     function hashWishlistAuth(WishlistAuth calldata auth) public view returns (bytes32) {
         return _hashTypedDataV4(keccak256(abi.encode(WISHLIST_TYPEHASH, auth.handleHash, auth.token, auth.deadline)));
+    }
+
+    /// @notice EIP-712 digest of the gasless gift's donor intent, exposed so
+    ///         the donor's wallet and the tests produce the exact bytes
+    ///         `createGiftWithSwapPermit` recovers from.
+    /// @param auth Gift intent signed by the donor.
+    /// @return Typed-data digest of `auth`.
+    function hashSwapGiftAuth(SwapGiftAuth memory auth) public view returns (bytes32) {
+        return _hashTypedDataV4(
+            keccak256(
+                abi.encode(
+                    SWAP_GIFT_TYPEHASH,
+                    auth.donor,
+                    auth.stockToken,
+                    auth.payToken,
+                    auth.payAmount,
+                    auth.minStockOut,
+                    auth.handleHash,
+                    keccak256(bytes(auth.platform)),
+                    keccak256(bytes(auth.handle)),
+                    keccak256(bytes(auth.cardTheme)),
+                    keccak256(bytes(auth.message)),
+                    auth.unlockTimestamp,
+                    auth.expiryTimestamp,
+                    auth.unlockType,
+                    auth.milestoneHash,
+                    auth.nonce,
+                    auth.deadline
+                )
+            )
+        );
     }
 
     /// @notice Records the stock one handle asked for, or clears it with a

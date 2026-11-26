@@ -6,6 +6,7 @@ libs = ["lib"]
 # via-ir: GiftCreated carries 16 args incl. 4 strings; legacy codegen overflows
 via_ir = true
 optimizer = true
+optimizer_runs = 50
 # DeployMocks writes the local address sheet; DeployTestnet writes the
 # repo-root deployments sheet read by scripts/check-testnet.sh
 fs_permissions = [

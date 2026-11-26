@@ -165,4 +165,9 @@ interface StonkGiftErrors {
 
     /// @dev Signer rotation queued the zero address.
     error SignerZero();
+
+    /// @dev A pay token was enabled whose contract exposes no EIP-2612
+    ///      `permit`, so the gasless gift route could never pull funds
+    ///      from it. Detected at registration, not at the first gift.
+    error PayTokenPermitUnsupported(address token);
 }
