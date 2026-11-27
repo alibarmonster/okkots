@@ -12,7 +12,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-export PATH="$HOME/.foundry/bin:$HOME/.bun/bin:$PATH"
+export PATH="$HOME/.config/.foundry/bin:$HOME/.foundry/bin:$HOME/.bun/bin:$PATH"
 ENDPOINT=${ENDPOINT:-http://127.0.0.1:8080}
 PORT_TIMEOUT=${PORT_TIMEOUT:-180}
 GIFT_WAIT=${GIFT_WAIT:-180}
@@ -56,7 +56,7 @@ echo "start block $START_BLOCK — waiting up to ${PORT_TIMEOUT}s for the GraphQ
 up=0
 for _ in $(seq 1 "$PORT_TIMEOUT"); do
   if curl -sf -m 2 -X POST -H 'content-type: application/json' \
-      --data '{"query":"{ GiftEntity { id }"}' "$ENDPOINT" >/dev/null 2>&1; then
+      --data '{"query":"{ GiftEntity { id } }"}' "$ENDPOINT" >/dev/null 2>&1; then
     up=1; break
   fi
   kill -0 "$ENVIO_PID" 2>/dev/null || { tail -25 "$ENVIO_LOG"; die "envio dev exited early"; }
@@ -73,7 +73,7 @@ cast send "$TOKEN" "approve(address,uint256)" "$ESCROW" 200000000000000000000 \
   --rpc-url "$RPC" --private-key "$SENDER_KEY" >/dev/null || die "approve failed"
 UNLOCK=$(date +%s)
 EXPIRY=$((UNLOCK + 172800)) # 48 h claim window, over the contract's 24 h minimum
-TOPIC0=$(cast keccak "GiftCreated(bytes32,address,bytes32,address,uint256,uint256,uint64,uint64,uint64,uint8,string,string,string,string)")
+TOPIC0=$(cast keccak "GiftCreated(bytes32,address,bytes32,address,uint256,uint256,uint64,uint64,uint64,uint8,string,string,string,string,address,uint256)")
 ZERO_HASH=0x0000000000000000000000000000000000000000000000000000000000000000
 DEPOSIT=$(cast send "$ESCROW" \
   "depositGift((address,uint256,string,string,string,string,uint64,uint64,uint8,bytes32,uint256))" \

@@ -38,10 +38,12 @@ running while compiling (contracts or TypeScript). Stop it with Ctrl-C before
 
 ## Generated config.yaml
 
-`config.yaml` is not committed — it is generated from
-`config.template.yaml` by `scripts/write-config.ts`, so no deployment
-address is hardcoded in the tree. `bun run dev` regenerates it first;
-`bun run config` regenerates it alone. It reads:
+`config.yaml` is not committed — it is generated either by
+`scripts/write-config.ts` (for local `anvil`) or by `bun run sync:deployment`
+(`../scripts/sync-deployment.mjs`, which reads `deployments/base-sepolia.json`
+or `base-mainnet.json`, writes `config.yaml` and `config.hosted.yaml` for Envio
+Cloud with `start_block` populated, and updates `.env` and
+`frontend/lib/deployment.json`). `bun run dev` runs `write-config.ts`; it reads:
 
 | variable         | meaning                             | default                        |
 | ---------------- | ----------------------------------- | ------------------------------ |

@@ -6,7 +6,7 @@
 import { createWalletClient, defineChain, http, recoverAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
-import { type Address, getChainId } from "../../../lib/chain";
+import { type Address, findEscrowAddress, getChainId } from "../../../lib/chain";
 import {
   encodeCreateGiftWithSwapPermit,
   readDepositNonce,
@@ -139,7 +139,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!relayerPk) {
     return json(503, { error: "gasless gift relayer not configured: set RELAYER_PK" });
   }
-  const escrow = process.env.NEXT_PUBLIC_ESCROW_ADDRESS as Address | undefined;
+  const escrow = findEscrowAddress();
   if (!escrow) {
     return json(503, { error: "escrow address not configured: set NEXT_PUBLIC_ESCROW_ADDRESS" });
   }
@@ -181,17 +181,17 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const account = privateKeyToAccount(relayerPk);
-    const rpc = process.env.NEXT_PUBLIC_RPC_URL;
+    const rpc = process.env.NEXT_PUBLIC_RPC_URL || (chainId === 84532 ? "https://sepolia.base.org" : "https://mainnet.base.org");
     const relayChain = defineChain({
       id: chainId,
       name: `base-${chainId}`,
       nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
-      rpcUrls: { default: { http: [rpc ?? "https://mainnet.base.org"] } },
+      rpcUrls: { default: { http: [rpc] } },
     });
     const wallet = createWalletClient({
       account,
       chain: relayChain,
-      transport: rpc ? http(rpc) : http(),
+      transport: http(rpc),
     });
     const calldata = encodeCreateGiftWithSwapPermit(
       deposit,

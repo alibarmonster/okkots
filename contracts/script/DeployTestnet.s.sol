@@ -71,6 +71,7 @@ contract DeployTestnet is Script {
         vm.serializeAddress(obj, "escrow", address(escrow));
         vm.serializeAddress(obj, "nft", address(nft));
         vm.serializeAddress(obj, "trustedSigner", signer);
+        vm.serializeUint(obj, "startBlock", block.number);
         string memory json = vm.serializeUint(obj, "chainId", block.chainid);
         vm.writeJson(json, string.concat(dir, "/base-sepolia.json"));
     }

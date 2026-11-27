@@ -6,7 +6,7 @@
 // owns the state; no quote here is ever silent about its source.
 import { encodeFunctionData, keccak256, parseAbi, parseUnits, stringToBytes } from "viem";
 
-import { type Address, type Client, getPublicClient } from "./chain";
+import { type Address, type Client, getMockSwapRate, getPublicClient, getQuoterAddress } from "./chain";
 import { readTokenDecimals } from "./escrow";
 
 /** Uniswap v3 pool fee tier both routes trade; the AAPLc/USDC pool is 0.3%. */
@@ -132,7 +132,7 @@ export async function quoteUsdcToStock(
   client: Client = getPublicClient(),
 ): Promise<SwapQuote> {
   const stockDecimals = await readTokenDecimals(tokenOut, client);
-  const quoter = process.env.NEXT_PUBLIC_QUOTER_ADDRESS as Address | undefined;
+  const quoter = getQuoterAddress();
   if (quoter) {
     const amountOut = (await client.readContract({
       address: quoter,
@@ -142,7 +142,7 @@ export async function quoteUsdcToStock(
     })) as bigint;
     return { amountOut, stockDecimals, mock: false, fetchedAt: Date.now() };
   }
-  const rate = process.env.NEXT_PUBLIC_MOCK_SWAP_RATE;
+  const rate = getMockSwapRate();
   if (!rate) {
     throw new Error("no swap quote source: set NEXT_PUBLIC_QUOTER_ADDRESS or NEXT_PUBLIC_MOCK_SWAP_RATE");
   }

@@ -13,7 +13,14 @@
 import { useEffect, useState } from "react";
 import { formatUnits, keccak256, parseUnits, stringToBytes } from "viem";
 
-import { type Address, getChainId, getEscrowAddress } from "../lib/chain";
+import {
+  type Address,
+  findEscrowAddress,
+  getChainId,
+  getEscrowAddress,
+  getPayTokenAddress,
+  getSwapRouterAddress,
+} from "../lib/chain";
 import {
   UnlockType,
   encodeCreateGiftWithSwap,
@@ -141,9 +148,9 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
   const [swapFailure, setSwapFailure] = useState<{ kind: SwapFailureKind; message: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
-  const escrowConfigured = Boolean(process.env.NEXT_PUBLIC_ESCROW_ADDRESS);
-  const payToken = process.env.NEXT_PUBLIC_PAY_TOKEN_ADDRESS as Address | undefined;
-  const swapRouter = process.env.NEXT_PUBLIC_SWAP_ROUTER_ADDRESS as Address | undefined;
+  const escrowConfigured = Boolean(findEscrowAddress());
+  const payToken = getPayTokenAddress();
+  const swapRouter = getSwapRouterAddress();
   const usdcAvailable = escrowConfigured && Boolean(payToken);
   const usdcMissing = [
     !escrowConfigured && "NEXT_PUBLIC_ESCROW_ADDRESS",
@@ -232,7 +239,7 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
    * strict ABI, which the router requires to decode.
    */
   async function send(from: Address, to: Address, data: `0x${string}`): Promise<`0x${string}`> {
-    const escrow = process.env.NEXT_PUBLIC_ESCROW_ADDRESS;
+    const escrow = findEscrowAddress();
     const tx = escrow && to.toLowerCase() === escrow.toLowerCase()
       ? withBuilderCode({ from, to, data })
       : { from, to, data };

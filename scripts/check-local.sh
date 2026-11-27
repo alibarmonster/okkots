@@ -4,7 +4,7 @@
 #   ./scripts/check-local.sh                  # chain + contract state
 #   ./scripts/check-local.sh 0xYourAddress    # also balances and receipts for a wallet
 set -euo pipefail
-export PATH="$HOME/.foundry/bin:$PATH"
+export PATH="$HOME/.config/.foundry/bin:$HOME/.foundry/bin:$PATH"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 ENVF="$ROOT/frontend/.env.local"

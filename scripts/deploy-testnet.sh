@@ -9,7 +9,7 @@
 # never lands a half-wired stack. Re-running deploys a fresh stack and
 # overwrites the sheet; check-testnet.sh always reads the latest one.
 set -euo pipefail
-export PATH="$HOME/.foundry/bin:$PATH"
+export PATH="$HOME/.config/.foundry/bin:$HOME/.foundry/bin:$HOME/.bun/bin:$PATH"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
@@ -36,3 +36,4 @@ mkdir -p "$ROOT/deployments"
   -vvv)
 
 echo "address sheet: $ROOT/deployments/base-sepolia.json"
+node "$ROOT/scripts/sync-deployment.mjs" "$ROOT/deployments/base-sepolia.json"

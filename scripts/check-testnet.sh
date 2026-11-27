@@ -5,7 +5,7 @@
 #
 #   ./scripts/check-testnet.sh
 set -euo pipefail
-export PATH="$HOME/.foundry/bin:$PATH"
+export PATH="$HOME/.config/.foundry/bin:$HOME/.foundry/bin:$PATH"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 JSON="${1:-$ROOT/deployments/base-sepolia.json}"

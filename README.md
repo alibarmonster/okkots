@@ -66,7 +66,7 @@ of showing zeros.
 Verification:
 
 ```bash
-cd contracts && forge test          # 127 passing, 2 opt-in skips
+cd contracts && forge test          # 139 passing, 2 opt-in skips
 cd backend  && bun run test         # indexer handlers and schema
 cd frontend && bun run test         # money formatting, voucher, overlay
 ```
@@ -80,11 +80,12 @@ the trusted signer, funds the router's stock inventory, and writes every address
 `deployments/base-sepolia.json`. The script is pinned to chain id 84532, so a mistaken RPC can never
 land the mock stack on Base mainnet.
 
-Run it with `./scripts/deploy-testnet.sh`. It reads `DEPLOYER_PK`, `SIGNER_PK` and
-`BASE_SEPOLIA_RPC_URL` from `.env`, and refuses to broadcast while the deployer holds under 0.001 ETH
-with `deployer needs sepolia eth: fund <address>` — fund that address from a Base Sepolia faucet
-first. Re-running deploys a fresh stack and overwrites the JSON sheet, so the sheet always matches
-the chain; anyone can mint test USDC straight from the mock's open faucet.
+Run it with `./scripts/deploy-testnet.sh` (or `./scripts/deploy-mainnet.sh` for Base mainnet). It reads `DEPLOYER_PK`, `SIGNER_PK` and
+`BASE_SEPOLIA_RPC_URL` from `.env`, refuses to broadcast while the deployer holds under 0.001 ETH
+with `deployer needs sepolia eth: fund <address>`, records every address plus `startBlock` and `chainId` to
+`deployments/base-sepolia.json`, and immediately runs `scripts/sync-deployment.mjs` to update `.env`
+(preserving secrets), `frontend/lib/deployment.json`, `backend/config.yaml`, and `backend/config.hosted.yaml`.
+Re-running `bun run sync:deployment` from `frontend/` or `backend/` re-syncs from that deployment sheet anytime.
 
 After deploying, verify the wiring with `./scripts/check-testnet.sh`: it reads the JSON sheet and
 prints one line per on-chain assertion — the escrow has code, the stock is approved, USDC is an

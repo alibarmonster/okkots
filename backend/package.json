@@ -10,7 +10,8 @@
     "check": "tsx scripts/indexer-check.ts",
     "verify": "tsx scripts/verify-totals.ts",
     "test": "node --import tsx --test test/*.test.ts",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "sync:deployment": "node ../scripts/sync-deployment.mjs"
   },
   "dependencies": {
     "envio": "3.17.1"

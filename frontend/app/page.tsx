@@ -4,6 +4,7 @@
 // unconfigured, it says demo and the overlay itself shows its notice.
 import Link from "next/link";
 
+import { getPayTokenAddress } from "@/lib/chain";
 import { ProcessSteps, type ProcessStep } from "@/components/landing/process-steps";
 import { ScrollWords } from "@/components/landing/scroll-words";
 import { SiteHeader } from "@/components/landing/site-header";
@@ -25,8 +26,8 @@ const OVERLAY_HREF = "/overlay/okkots/alice";
 /** True when the indexer GraphQL endpoint is wired, so "live" is honest. */
 const INDEXER_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_INDEXER_HTTP);
 
-/** USDC pay claims appear only while the pay token env is wired. */
-const USDC_PAY_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_PAY_TOKEN_ADDRESS);
+/** USDC pay claims appear only while the pay token env or deployment sheet is wired. */
+const USDC_PAY_CONFIGURED = Boolean(getPayTokenAddress());
 
 const CONTAINER = "mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-12";
 const SECTION = "border-t border-line py-24 md:py-36";

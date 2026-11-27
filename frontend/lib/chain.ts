@@ -1,43 +1,115 @@
-// Chain wiring shared by every surface: Base by default (matching the
-// indexer's config.yaml), one read-only viem client, and escrow address
-// resolution that fails loudly so the UI can show a notice instead of
-// guessing an address.
+// Chain wiring shared by every surface: Base by default, with an automatic
+// fallback to frontend/lib/deployment.json (written by `bun run sync:deployment`)
+// when NEXT_PUBLIC_* env vars are unset so Vercel / Next.js deployments work
+// without copying addresses by hand. Explicit NEXT_PUBLIC_* env vars always win.
 import { createPublicClient, http, type Address } from "viem";
 import { base } from "viem/chains";
 
+import deploymentJson from "./deployment.json";
+
 export type { Address };
+
+export interface DeploymentSheet {
+  deployed: boolean;
+  chainId: number;
+  startBlock: number;
+  mockSwapRate?: string;
+  contracts: Partial<
+    Record<"escrow" | "nft" | "stock" | "feed" | "usdc" | "swapRouter" | "quoter", Address>
+  >;
+}
+
+const EMPTY_DEPLOYMENT: DeploymentSheet = {
+  deployed: false,
+  chainId: base.id,
+  startBlock: 0,
+  contracts: {},
+};
+
+/** Active synced deployment sheet; disabled under Vitest unless passed explicitly. */
+export function resolveDeployment(sheet?: DeploymentSheet): DeploymentSheet {
+  if (sheet) return sheet;
+  if (process.env.VITEST) return EMPTY_DEPLOYMENT;
+  const loaded = deploymentJson as DeploymentSheet;
+  return loaded.deployed ? loaded : EMPTY_DEPLOYMENT;
+}
 
 /** Chain the app reads from; Base mainnet, chain id 8453. */
 export const chain = base;
 
-/** Configured chain id from NEXT_PUBLIC_CHAIN_ID when positive, else Base mainnet (8453). */
-export function getChainId(): number {
+/** Configured chain id from NEXT_PUBLIC_CHAIN_ID, else synced deployment, else Base mainnet (8453). */
+export function getChainId(sheet?: DeploymentSheet): number {
   const raw = process.env.NEXT_PUBLIC_CHAIN_ID;
-  if (!raw) return chain.id;
-  const parsed = Number(raw);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : chain.id;
+  if (raw) {
+    const parsed = Number(raw);
+    if (Number.isInteger(parsed) && parsed > 0) return parsed;
+  }
+  const dep = resolveDeployment(sheet);
+  return dep.deployed ? dep.chainId : chain.id;
 }
 
 function makeClient() {
   const rpc = process.env.NEXT_PUBLIC_RPC_URL;
-  return createPublicClient({ chain, transport: rpc ? http(rpc) : http() });
+  const url = rpc || (getChainId() === 84532 ? "https://sepolia.base.org" : undefined);
+  return createPublicClient({ chain, transport: url ? http(url) : http() });
 }
 
 /** Concrete viem client type bound to `chain`, for parameter annotations. */
 export type Client = ReturnType<typeof makeClient>;
 
 /**
- * Escrow contract address from the environment.
- * @returns The configured `0x` address.
- * @throws Error when NEXT_PUBLIC_ESCROW_ADDRESS is unset, so the calling
- *         surface renders a "chain not wired" notice.
+ * Escrow contract address from NEXT_PUBLIC_ESCROW_ADDRESS or the synced deployment sheet.
  */
-export function getEscrowAddress(): Address {
-  const address = process.env.NEXT_PUBLIC_ESCROW_ADDRESS;
+export function findEscrowAddress(sheet?: DeploymentSheet): Address | undefined {
+  const envAddress = process.env.NEXT_PUBLIC_ESCROW_ADDRESS;
+  if (envAddress) return envAddress as Address;
+  const dep = resolveDeployment(sheet);
+  return dep.deployed ? dep.contracts.escrow : undefined;
+}
+
+/**
+ * Escrow contract address from the environment or synced deployment sheet.
+ * @returns The configured `0x` address.
+ * @throws Error when neither NEXT_PUBLIC_ESCROW_ADDRESS nor a synced deployment is set.
+ */
+export function getEscrowAddress(sheet?: DeploymentSheet): Address {
+  const address = findEscrowAddress(sheet);
   if (!address) {
     throw new Error("escrow address not configured: set NEXT_PUBLIC_ESCROW_ADDRESS");
   }
-  return address as Address;
+  return address;
+}
+
+/** Pay token (USDC) address from NEXT_PUBLIC_PAY_TOKEN_ADDRESS or the synced deployment sheet. */
+export function getPayTokenAddress(sheet?: DeploymentSheet): Address | undefined {
+  const envAddress = process.env.NEXT_PUBLIC_PAY_TOKEN_ADDRESS;
+  if (envAddress) return envAddress as Address;
+  const dep = resolveDeployment(sheet);
+  return dep.deployed ? dep.contracts.usdc : undefined;
+}
+
+/** Uniswap swap router address from NEXT_PUBLIC_SWAP_ROUTER_ADDRESS or the synced deployment sheet. */
+export function getSwapRouterAddress(sheet?: DeploymentSheet): Address | undefined {
+  const envAddress = process.env.NEXT_PUBLIC_SWAP_ROUTER_ADDRESS;
+  if (envAddress) return envAddress as Address;
+  const dep = resolveDeployment(sheet);
+  return dep.deployed ? dep.contracts.swapRouter : undefined;
+}
+
+/** Uniswap quoter address from NEXT_PUBLIC_QUOTER_ADDRESS or the synced deployment sheet. */
+export function getQuoterAddress(sheet?: DeploymentSheet): Address | undefined {
+  const envAddress = process.env.NEXT_PUBLIC_QUOTER_ADDRESS;
+  if (envAddress) return envAddress as Address;
+  const dep = resolveDeployment(sheet);
+  return dep.deployed ? dep.contracts.quoter : undefined;
+}
+
+/** Fallback mock swap rate from NEXT_PUBLIC_MOCK_SWAP_RATE or the synced deployment sheet. */
+export function getMockSwapRate(sheet?: DeploymentSheet): string | undefined {
+  const envRate = process.env.NEXT_PUBLIC_MOCK_SWAP_RATE;
+  if (envRate) return envRate;
+  const dep = resolveDeployment(sheet);
+  return dep.deployed ? dep.mockSwapRate : undefined;
 }
 
 let client: Client | undefined;

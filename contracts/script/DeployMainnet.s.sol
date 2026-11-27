@@ -43,6 +43,7 @@ contract DeployMainnet is Script {
         vm.serializeAddress(obj, "nft", address(nft));
         vm.serializeAddress(obj, "trustedSigner", signer);
         vm.serializeBytes32(obj, "policyId", policyId);
+        vm.serializeUint(obj, "startBlock", block.number);
         string memory json = vm.serializeUint(obj, "chainId", block.chainid);
         vm.writeJson(json, string.concat(dir, "/base-mainnet.json"));
     }
