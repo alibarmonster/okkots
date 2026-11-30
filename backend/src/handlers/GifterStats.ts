@@ -9,7 +9,7 @@
 import type { EvmOnEventContext } from "envio";
 
 export interface GifterDelta {
-  handleHash: string;
+  handleHash: `0x${string}`;
   token: string;
   sender: string;
   tokenDecimals: number;
