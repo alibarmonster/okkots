@@ -13,6 +13,7 @@ disable_default_cross_chain: true
 strict_hex_type: true
 contracts:
   - name: StonkGiftEscrow
+    handler: src/EventHandlers.ts
     events:
       # existing gift events
       # registry event: the indexer's only source for a token's own
