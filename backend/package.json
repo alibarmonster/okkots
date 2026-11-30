@@ -7,6 +7,7 @@
     "codegen": "envio codegen",
     "config": "tsx scripts/write-config.ts",
     "dev": "tsx scripts/write-config.ts && envio dev",
+    "start": "envio start",
     "check": "tsx scripts/indexer-check.ts",
     "verify": "tsx scripts/verify-totals.ts",
     "test": "node --import tsx --test test/*.test.ts",

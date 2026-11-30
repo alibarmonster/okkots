@@ -18,7 +18,7 @@ set -a; . "$ROOT/.env"; set +a
 
 [ -n "${DEPLOYER_PK:-}" ] || { echo "DEPLOYER_PK empty — set it in $ROOT/.env"; exit 1; }
 [ -n "${SIGNER_PK:-}" ] || { echo "SIGNER_PK empty — set it in $ROOT/.env"; exit 1; }
-[ -n "${BASE_SEPOLIA_RPC_URL:-}" ] || { echo "BASE_SEPOLIA_RPC_URL empty — set it in $ROOT/.env"; exit 1; }
+BASE_SEPOLIA_RPC_URL="${BASE_SEPOLIA_RPC_URL:-https://sepolia.base.org}"
 
 DEPLOYER=$(cast wallet address "$DEPLOYER_PK")
 # strip any unit suffix cast may print, then compare numerically

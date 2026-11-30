@@ -13,7 +13,7 @@ JSON="${1:-$ROOT/deployments/base-sepolia.json}"
 
 # shellcheck disable=SC1091
 set -a; . "$ROOT/.env"; set +a
-RPC=${BASE_SEPOLIA_RPC_URL:?BASE_SEPOLIA_RPC_URL missing in .env}
+RPC="${BASE_SEPOLIA_RPC_URL:-https://sepolia.base.org}"
 
 # one JSON field per call: keeps the parsing dumb and failures loud
 jget() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$JSON" "$1"; }
@@ -35,11 +35,11 @@ CODESIZE=$(cast codesize "$ESCROW" --rpc-url "$RPC" 2>/dev/null || echo 0)
 if [ "${CODESIZE:-0}" -gt 0 ]; then ok "escrow has code ($ESCROW, ${CODESIZE} bytes)"; else bad "escrow has no code ($ESCROW)"; fi
 
 # stock is an approved registry entry
-APPROVED=$(call "$ESCROW" 'approvedToken(address)(bool,uint64,address,bytes32,uint8)' "$STOCK" | awk '{print $1}')
+APPROVED=$(call "$ESCROW" 'approvedToken(address)(bool,uint64,address,bytes32,uint8)' "$STOCK" | awk 'NR==1 {print $1}')
 if [ "$APPROVED" = true ]; then ok "stock approved ($STOCK)"; else bad "stock not approved ($STOCK)"; fi
 
 # USDC is an enabled pay token
-ENABLED=$(call "$ESCROW" 'payTokens(address)(bool,uint8)' "$USDC" | awk '{print $1}')
+ENABLED=$(call "$ESCROW" 'payTokens(address)(bool,uint8)' "$USDC" | awk 'NR==1 {print $1}')
 if [ "$ENABLED" = true ]; then ok "usdc is an enabled pay token ($USDC)"; else bad "usdc not enabled as a pay token ($USDC)"; fi
 
 # the swap router is configured and matches the sheet

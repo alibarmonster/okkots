@@ -1,6 +1,14 @@
 {
-  "deployed": false,
+  "deployed": true,
   "chainId": 84532,
-  "startBlock": 0,
-  "contracts": {}
+  "startBlock": 65422775,
+  "mockSwapRate": "1",
+  "contracts": {
+    "escrow": "0xa5ED6FfB2AE590368D2B0bEF6560a83066A3CC0F",
+    "nft": "0x95549db5d189C629D3Bb85f15633F76290d6F8dD",
+    "stock": "0x132E7Db4957174270A4f6f3201cB5857B085970A",
+    "feed": "0x6a26d9b72cf953598676e548CD26F1c8342cd934",
+    "usdc": "0xddBEDD17760745C709085F97d3F3240531AD187a",
+    "swapRouter": "0xf0fB7d5D29D8c9adA8fcC997C1BD62768A8A1940"
+  }
 }
