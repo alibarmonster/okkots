@@ -225,6 +225,8 @@ function Dashboard() {
     let cancelled = false;
     setState("loading");
     setError(undefined);
+    // a new identity must not keep showing the previous one's gifts and Claim links
+    setIncomingGifts([]);
     readPortfolio(hash)
       .then((p) => {
         if (cancelled) return;

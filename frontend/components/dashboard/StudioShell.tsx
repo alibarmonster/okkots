@@ -221,6 +221,15 @@ export function StudioShell({
         {mobileOpen && (
           <div className="border-b border-line bg-paper px-4 py-4 md:hidden">
             <NavList activeTab={activeTab} pendingCount={pendingCount} onSelect={selectTab} />
+            {/* the sidebar's home and creator-page links are hidden below md */}
+            <div className="mt-3 flex gap-2 border-t border-line pt-3 font-mono text-xs">
+              <Link href="/" className="rounded-md px-2 py-1.5 text-ink hover:bg-paper-2">
+                Home
+              </Link>
+              <Link href={profileLink} className="rounded-md px-2 py-1.5 text-ink hover:bg-paper-2">
+                View creator page
+              </Link>
+            </div>
           </div>
         )}
 
