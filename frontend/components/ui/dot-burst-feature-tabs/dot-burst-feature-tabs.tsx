@@ -62,16 +62,16 @@ export interface FeatureNoteProps {
 export function FeatureNote({ icon, app = "Nimbra", time = "now", title, body, chip, accent = "#16a34a", children }: FeatureNoteProps) {
   const reduceMotion = useReducedMotion();
   return (
-    <div className="w-[min(84%,20rem)] rounded-2xl bg-white p-4 text-left text-[#1c1917] shadow-[0_18px_40px_-12px_rgb(0_0_0/0.35)]">
-      <div className="flex items-center gap-2 text-[12px] text-[#6b635d]">
-        <span className="grid size-6 place-items-center rounded-md text-white [&_svg]:size-3.5" style={{ background: accent }} aria-hidden="true">
+    <div className="w-[min(84%,20rem)] -rotate-2 rounded-[28px] bg-white p-5 text-left text-ink shadow-[0_24px_0_-10px_rgb(38_23_46/0.25)]">
+      <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+        <span className="grid size-7 place-items-center rounded-full text-white [&_svg]:size-3.5" style={{ background: accent }} aria-hidden="true">
           {icon}
         </span>
-        <span className="font-semibold text-[#1c1917]">{app}</span>
+        <span className="font-bold text-ink">{app}</span>
         <span className="ml-auto tabular-nums">{time}</span>
       </div>
-      <p className="mt-2.5 text-[15px] leading-snug font-semibold">{title}</p>
-      {body ? <p className="mt-0.5 text-[13px] leading-snug text-[#57534e]">{body}</p> : null}
+      <p className="display mt-3 text-[22px] leading-tight tracking-[-0.025em]">{title}</p>
+      {body ? <p className="mt-1 text-[13.5px] leading-snug font-medium text-text-secondary">{body}</p> : null}
       {children ? <div className="mt-3">{children}</div> : null}
       {chip ? (
         <motion.span
@@ -93,8 +93,8 @@ export function NoteMeter({ value, accent = "#16a34a", label }: { value: number;
   const reduceMotion = useReducedMotion();
   return (
     <div>
-      {label ? <div className="mb-1.5 flex justify-between text-[12px] text-[#57534e] tabular-nums">{label}</div> : null}
-      <div className="h-1.5 overflow-hidden rounded-full bg-[#ece9e5]" role="img" aria-label={`${Math.round(value * 100)}%`}>
+      {label ? <div className="mb-1.5 flex justify-between text-[12px] text-text-secondary tabular-nums">{label}</div> : null}
+      <div className="h-2 overflow-hidden rounded-full bg-paper-2" role="img" aria-label={`${Math.round(value * 100)}%`}>
         <motion.div
           className="h-full origin-left rounded-full"
           style={{ background: accent }}
@@ -441,18 +441,18 @@ export function DotBurstFeatureTabs({
     >
       {/* Narrow: heading, stage, list. Wide: heading and list centered beside the stage. */}
       <div className="grid gap-x-12 gap-y-7 [grid-template-areas:'heading'_'stage'_'list'] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] @3xl:grid-rows-[1fr_auto_auto_1fr] @3xl:[grid-template-areas:'._stage'_'heading_stage'_'list_stage'_'._stage']">
-        <h2 className="text-[clamp(1.75rem,4.4cqi,2.6rem)] leading-[1.08] font-medium tracking-[-0.04em] text-balance text-foreground [grid-area:heading]">{heading}</h2>
+        <h2 className="display text-[clamp(2.25rem,6cqi,4rem)] text-balance text-foreground [grid-area:heading]">{heading}</h2>
         <div className="flex flex-col gap-7 [grid-area:list]">
           <div role="tablist" aria-orientation="vertical" aria-label="Features" className="flex flex-col">
             {items.map((item, i) => {
               const open = i === index;
               return (
-                <div key={item.id} className="border-t border-border first:border-t-0">
+                <div key={item.id}>
                   <motion.div
                     initial={false}
-                    animate={{ backgroundColor: open ? "var(--surface)" : "rgba(0,0,0,0)" }}
+                    animate={{ backgroundColor: open ? "#ffffff" : "rgba(255,255,255,0)" }}
                     transition={{ duration: reduceMotion ? 0 : 0.2 }}
-                    className="my-1 rounded-xl"
+                    className="my-1 rounded-[24px]"
                   >
                     <button
                       ref={(el) => {
@@ -467,17 +467,18 @@ export function DotBurstFeatureTabs({
                       onClick={() => go(i, true)}
                       onKeyDown={(e) => onTabKey(e, i)}
                       className={cn(
-                        "flex w-full cursor-pointer items-center px-4 pt-3.5 text-left text-[16px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring rounded-xl",
-                        open ? "pb-1 text-foreground" : "pb-3.5 text-muted-foreground hover:text-foreground",
+                        "display flex w-full cursor-pointer items-center gap-3 rounded-[24px] px-5 pt-4 text-left text-[22px] tracking-[-0.025em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                        open ? "pb-1 text-foreground" : "pb-4 text-ink/55 hover:text-foreground",
                       )}
                     >
+                      <span aria-hidden="true" className="size-3.5 shrink-0 rounded-full transition-transform duration-300" style={{ background: item.color, transform: open ? "scale(1)" : "scale(0.6)" }} />
                       {item.title}
                     </button>
                     {/* The panel snaps open (no height tween) and the copy fades in: only
                         transform and opacity ever animate, per the motion standards. */}
                     <motion.div initial={false} animate={{ height: open ? "auto" : 0, opacity: open ? 1 : 0 }} transition={{ height: { duration: 0 }, opacity: { duration: reduceMotion ? 0 : 0.2 } }} className="overflow-hidden">
-                      <p className="px-4 text-[14px] leading-relaxed text-text-secondary">{item.description}</p>
-                      <div className="mx-4 mt-3 mb-4 h-[3px] overflow-hidden rounded-full bg-border" aria-hidden="true">
+                      <p className="px-5 pl-[2.9rem] text-[15px] leading-relaxed font-medium text-text-secondary">{item.description}</p>
+                      <div className="mx-5 mt-3 mb-5 ml-[2.9rem] h-[5px] overflow-hidden rounded-full bg-paper-2" aria-hidden="true">
                         {open ? <motion.div className="h-full origin-left rounded-full" style={{ scaleX: autoplaying ? progress : 1, background: item.color }} /> : null}
                       </div>
                     </motion.div>
@@ -491,7 +492,7 @@ export function DotBurstFeatureTabs({
               type="button"
               onClick={() => setPlaying((p) => !p)}
               aria-label={playing ? "Pause autoplay" : "Play autoplay"}
-              className="inline-flex h-10 w-fit cursor-pointer items-center gap-2 rounded-md border border-input px-3.5 text-[13px] font-semibold text-foreground outline-none transition-[background-color,transform] duration-[160ms] ease-out hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
+              className="inline-flex h-10 w-fit cursor-pointer items-center gap-2 rounded-full bg-ink px-4 text-[13px] font-bold text-paper outline-none transition-[background-color,transform] duration-[160ms] ease-out hover:bg-pink focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
             >
               {playing ? <Pause className="size-3.5" aria-hidden="true" /> : <Play className="size-3.5" aria-hidden="true" />}
               {playing ? "Pause" : "Play"}
@@ -503,7 +504,7 @@ export function DotBurstFeatureTabs({
           id={`${id}-panel`}
           role="tabpanel"
           aria-labelledby={`${id}-tab-${index}`}
-          className="relative aspect-square w-full touch-pan-y self-center overflow-hidden rounded-3xl [grid-area:stage]"
+          className="relative aspect-square w-full touch-pan-y self-center overflow-hidden rounded-[40px] [grid-area:stage]"
           style={{ backgroundColor: items[0]?.color }}
           onPointerDown={(e) => (swipe.current = { x: e.clientX, y: e.clientY })}
           onPointerUp={(e) => {

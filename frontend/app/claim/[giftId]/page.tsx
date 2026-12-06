@@ -11,6 +11,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
+import { SiteHeader } from "../../../components/landing/site-header";
 import { type Address, getChainId, getEscrowAddress } from "../../../lib/chain";
 import { UnlockType, encodeClaimGift, encodeClaimMilestoneGift, readGift, type Gift } from "../../../lib/escrow";
 import { submitClaimCall } from "../../../lib/paymaster";
@@ -127,45 +128,54 @@ export default function ClaimPage() {
   }
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-16">
-      <h1 className="break-words text-4xl font-bold">Claim gift</h1>
-      <p className="text-sm break-words">
+    <>
+    <SiteHeader />
+    <main className="mx-auto flex max-w-2xl flex-col gap-4 px-3 pt-[5.5rem] pb-16 sm:px-4">
+      <section className="flex flex-col items-start gap-5 rounded-[40px] bg-yellow p-7 sm:p-10">
+      <h1 className="display text-[clamp(3rem,9vw,5.5rem)] leading-[0.88] break-words text-ink">Claim gift</h1>
+      <p className="text-[13px] font-semibold break-words">
         {session.mode === "privy" ? (
           session.user ? (
-            <span className="text-emerald-400">
+            <span className="inline-block rounded-2xl bg-gain-50 px-3 py-2 text-gain">
               privy session — @{session.user.handle} on {session.user.platform}
             </span>
           ) : (
-            <span className="text-amber-400">privy session — not logged in</span>
+            <span className="inline-block rounded-2xl bg-card px-3 py-2 text-ink">privy session — not logged in</span>
           )
         ) : (
-          <span className="text-amber-400">
+          <span className="inline-block rounded-2xl bg-card px-3 py-2 text-ink">
             dev session — no OAuth: anyone with this link claims as the
             handle; set NEXT_PUBLIC_PRIVY_APP_ID for the real flow
           </span>
         )}
       </p>
       {gift && (
-        <div className="flex flex-col gap-1">
-          <p className="break-words">
-            for <span className="font-semibold">@{gift.handle}</span> on {gift.platform}
+        <div className="flex w-full flex-col gap-3">
+          <p className="display text-[26px] leading-tight break-words text-ink">
+            for <span className="text-pink-700">@{gift.handle}</span> on {gift.platform}
           </p>
-          <p>status: {statusWord(gift.status)}</p>
-          <p>unlock: {gift.unlockType === UnlockType.MILESTONE ? "milestone" : "time"}</p>
-          <p className="break-words text-neutral-500">{gift.message}</p>
+          <div className="flex flex-wrap gap-2 font-mono text-[12.5px] font-medium">
+            <p className="rounded-full bg-ink px-3 py-1.5 text-paper">status: {statusWord(gift.status)}</p>
+            <p className="rounded-full bg-card px-3 py-1.5 text-ink">unlock: {gift.unlockType === UnlockType.MILESTONE ? "milestone" : "time"}</p>
+          </div>
+          {gift.message ? (
+            <p className="w-fit max-w-full rounded-[24px] rounded-bl-md bg-card px-5 py-3.5 text-[16px] font-semibold break-words text-ink">{gift.message}</p>
+          ) : null}
         </div>
       )}
-      {error && <p role="alert" className="break-words text-red-400">{error}</p>}
-      {notice && <p className="break-words text-amber-400">{notice}</p>}
-      {txHash && <p className="break-all text-emerald-400">Sent: {txHash}</p>}
+      </section>
+      {error && <p role="alert" className="w-fit max-w-full rounded-2xl bg-pink-50 px-4 py-2.5 text-sm font-semibold break-words text-loss">{error}</p>}
+      {notice && <p className="w-fit max-w-full rounded-2xl bg-yellow-200 px-4 py-2.5 text-sm font-semibold break-words text-ink">{notice}</p>}
+      {txHash && <p className="w-fit max-w-full rounded-2xl bg-gain-50 px-4 py-2.5 font-mono text-sm break-all text-gain">Sent: {txHash}</p>}
       <button
         type="button"
-        className="rounded bg-emerald-600 px-4 py-2 font-semibold disabled:opacity-50"
+        className="inline-flex h-14 w-fit cursor-pointer items-center rounded-full bg-pink px-8 text-[17px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
         disabled={!gift}
         onClick={claim}
       >
         {session.mode === "privy" && !session.user ? "Log in and claim" : "Claim gift"}
       </button>
     </main>
+    </>
   );
 }

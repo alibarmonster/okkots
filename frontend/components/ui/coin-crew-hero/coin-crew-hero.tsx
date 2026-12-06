@@ -49,12 +49,12 @@ export interface CoinCrewHeroProps extends Omit<ComponentProps<"section">, "titl
 }
 
 const MOODS: CoinMood[] = ["happy", "grin", "wink", "sleepy", "squint", "surprised", "meh", "sad", "cool", "shy"];
-const PALETTE = ["#ff6b4a", "#ffc53d", "#3ec486", "#3e8bff", "#a77bff", "#ff7eb6", "#20c4d6", "#ff9f1c"];
+const PALETTE = ["#e0115f", "#ffc917", "#e4d9fb", "#ff5b24", "#b5e0f2", "#ff6fa3", "#b8a3f5", "#fff3df"];
 /** Coins on the belt at once. */
 const SLOTS = 8;
 /** Stacked layers that make the rim. */
 const RIM = 8;
-const INK = "#1c1917";
+const INK = "#26172e";
 
 /** The face, drawn in a -50…50 box. The eyes group is moved and blinked by the loop. */
 function Face({ mood, ink = INK }: { mood: CoinMood; ink?: string }) {
@@ -76,17 +76,26 @@ function Face({ mood, ink = INK }: { mood: CoinMood; ink?: string }) {
       case "surprised":
         return (
           <>
-            <ellipse cx="-13" cy="0" rx="5" ry="7.5" fill={ink} />
-            <ellipse cx="13" cy="0" rx="5" ry="7.5" fill={ink} />
+            <circle cx="-14" cy="0" r="12" fill="#ffffff" />
+            <circle cx="14" cy="0" r="12" fill="#ffffff" />
+            <circle cx="-14" cy="0" r="6.5" fill={INK} />
+            <circle cx="14" cy="0" r="6.5" fill={INK} />
+            <circle cx="-12" cy="-2.5" r="2" fill="#ffffff" />
+            <circle cx="16" cy="-2.5" r="2" fill="#ffffff" />
           </>
         );
       case "cool":
         return <path d="M-24-5h48v4q0 9-10 9h-6q-6 0-8-6-2 6-8 6h-6q-10 0-10-9z" fill={ink} />;
       default:
+        // Googly eyes: the brand's signature look.
         return (
           <>
-            <circle cx="-13" cy={mood === "sad" ? 2 : 0} r="5" fill={ink} />
-            <circle cx="13" cy={mood === "sad" ? 2 : 0} r="5" fill={ink} />
+            <circle cx="-13" cy="0" r="10.5" fill="#ffffff" />
+            <circle cx="13" cy="0" r="10.5" fill="#ffffff" />
+            <circle cx="-12" cy={mood === "sad" ? 3 : 1} r="5.5" fill={INK} />
+            <circle cx="14" cy={mood === "sad" ? 3 : 1} r="5.5" fill={INK} />
+            <circle cx="-10.5" cy={mood === "sad" ? 1 : -1} r="1.8" fill="#ffffff" />
+            <circle cx="15.5" cy={mood === "sad" ? 1 : -1} r="1.8" fill="#ffffff" />
           </>
         );
     }
@@ -142,7 +151,7 @@ const faceInk = (hex: string) => {
   const g = (n >> 8) & 255;
   const b = n & 255;
   const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-  return lum < 0.35 ? "#eef1f7" : INK;
+  return lum < 0.35 ? "#fff3df" : INK;
 };
 
 type Mode = "line" | "held" | "flung" | "return";

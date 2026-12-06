@@ -5,6 +5,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
+import { Eye } from "../../components/brand/brand";
 import { OverlayWidgetCard } from "../../components/dashboard/OverlayWidgetCard";
 import { PositionsSection } from "../../components/dashboard/PositionsSection";
 import { QuickGiftLinkCard } from "../../components/dashboard/QuickGiftLinkCard";
@@ -212,42 +213,53 @@ function Dashboard() {
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-5 pt-24 pb-16 sm:px-8">
-        <header className="flex flex-col gap-2">
-          <h1 className="break-words text-4xl font-semibold tracking-[-0.03em] text-ink">
-            Creator dashboard
-          </h1>
-          <p className="text-sm break-words">
-            {session.mode === "privy" ? (
-              session.user ? (
-                <span className="text-emerald-600">
-                  privy session — @{session.user.handle} on {session.user.platform}
-                </span>
+      <main className="mx-auto flex max-w-6xl flex-col gap-4 px-3 pt-[5.5rem] pb-16 sm:px-4">
+        <header className="relative overflow-hidden rounded-[40px] bg-ink px-6 py-10 text-paper sm:px-10 sm:py-12">
+          <div className="relative z-10 flex max-w-2xl flex-col gap-4">
+            <p className="font-mono text-[12px] font-medium tracking-[0.08em] text-yellow uppercase">
+              {creatorHandle ? `Hey @${creatorHandle}` : "Hey there"}
+            </p>
+            <h1 className="display text-[clamp(2.75rem,7vw,5.25rem)] leading-[0.9] break-words text-paper">
+              Creator dashboard
+            </h1>
+            <p className="w-fit max-w-full rounded-2xl text-[13px] font-semibold break-words">
+              {session.mode === "privy" ? (
+                session.user ? (
+                  <span className="inline-block rounded-2xl bg-gain-50 px-3 py-2 text-gain">
+                    privy session — @{session.user.handle} on {session.user.platform}
+                  </span>
+                ) : (
+                  <span className="inline-block rounded-2xl bg-yellow px-3 py-2 text-ink">
+                    privy session — log in to see your dashboard
+                  </span>
+                )
               ) : (
-                <span className="text-amber-600">privy session — log in to see your dashboard</span>
-              )
-            ) : (
-              <span className="text-amber-600">
-                dev session — identity from the URL query (?platform=&amp;handle=),
-                unverified; set NEXT_PUBLIC_PRIVY_APP_ID for the real flow
-              </span>
+                <span className="inline-block rounded-2xl bg-yellow px-3 py-2 text-ink">
+                  dev session — identity from the URL query (?platform=&amp;handle=),
+                  unverified; set NEXT_PUBLIC_PRIVY_APP_ID for the real flow
+                </span>
+              )}
+            </p>
+
+            {session.mode === "privy" && !session.user && (
+              <button
+                type="button"
+                className="mt-2 inline-flex h-12 w-fit cursor-pointer items-center rounded-full bg-pink px-6 text-[15px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.97] disabled:opacity-50"
+                disabled={!session.ready}
+                onClick={() => void session.login()}
+              >
+                Log in with X or Twitch
+              </button>
             )}
-          </p>
+          </div>
+          <div aria-hidden="true" className="pointer-events-none absolute -right-10 -bottom-16 hidden size-[19rem] items-center justify-center gap-3 rounded-full bg-pink text-[110px] md:flex">
+            <Eye size="0.95em" blinkDelay={100} />
+            <Eye size="0.95em" blinkDelay={160} />
+          </div>
         </header>
 
-        {session.mode === "privy" && !session.user && (
-          <button
-            type="button"
-            className="w-fit cursor-pointer rounded-full bg-emerald-600 px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
-            disabled={!session.ready}
-            onClick={() => void session.login()}
-          >
-            Log in with X or Twitch
-          </button>
-        )}
-
         {!hash && state === "error" && session.mode === "dev" && (
-          <p role="alert" className="break-words text-sm text-red-600">
+          <p role="alert" className="w-fit rounded-2xl bg-pink-50 px-4 py-2.5 text-sm font-semibold break-words text-loss">
             missing platform or handle query parameter, e.g. /dashboard?platform=x&amp;handle=streamer
           </p>
         )}
@@ -261,16 +273,16 @@ function Dashboard() {
         <StatsGrid state={state} portfolio={portfolio} giftsSent={giftsSent} />
 
         {!hash && session.mode === "privy" && !error && (
-          <p className="break-words text-sm text-muted-foreground">
+          <p className="px-2 text-sm font-medium break-words text-text-secondary">
             waiting for your handle from the privy session…
           </p>
         )}
         {error && (
-          <p role="alert" className="break-words text-sm text-red-600">{error}</p>
+          <p role="alert" className="w-fit max-w-full rounded-2xl bg-pink-50 px-4 py-2.5 text-sm font-semibold break-words text-loss">{error}</p>
         )}
-        {txHash && <p className="break-all text-sm text-emerald-600">Sent: {txHash}</p>}
+        {txHash && <p className="w-fit max-w-full rounded-2xl bg-gain-50 px-4 py-2.5 font-mono text-sm break-all text-gain">Sent: {txHash}</p>}
 
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2">
           <QuickGiftLinkCard handle={creatorHandle} />
           <OverlayWidgetCard handle={creatorHandle} />
         </div>
@@ -289,7 +301,7 @@ function Dashboard() {
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<main className="px-6 pt-24 pb-16">loading</main>}>
+    <Suspense fallback={<main className="px-6 pt-28 pb-16 font-semibold text-text-secondary">loading</main>}>
       <Dashboard />
     </Suspense>
   );

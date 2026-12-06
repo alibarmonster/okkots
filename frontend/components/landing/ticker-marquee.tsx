@@ -14,7 +14,7 @@ interface StockSeed {
 }
 
 const STOCKS: StockSeed[] = [
-  { ticker: "AAPLc", logo: "apple", brand: "#0a0f1f", priceUsd8: 231_36000000n, change24h: 0.0142 },
+  { ticker: "AAPLc", logo: "apple", brand: "#26172e", priceUsd8: 231_36000000n, change24h: 0.0142 },
   { ticker: "NVDAc", logo: "nvidia", brand: "#76b900", priceUsd8: 144_28000000n, change24h: 0.0318 },
   { ticker: "MSFTc", logo: "microsoft", brand: "#00a4ef", priceUsd8: 428_90000000n, change24h: 0.0085 },
   { ticker: "GOOGLc", logo: "google", brand: "#4285f4", priceUsd8: 179_45000000n, change24h: -0.0041 },
@@ -70,22 +70,24 @@ export function TickerMarquee() {
   }, [reduceMotion]);
 
   return (
-    <section aria-label="Tokenized stocks" className="border-y border-line bg-paper">
-      <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 px-5 py-7 sm:px-8 md:flex-row md:items-center md:gap-10 lg:px-12">
-        <div className="shrink-0 md:w-48">
-          <p className="text-[14px] font-medium text-ink">Tokenized stocks on Base</p>
-          <p className="mt-0.5 text-[12px] text-muted-foreground">
-            Examples. The approved list applies.
-          </p>
-        </div>
+    <section aria-label="Tokenized stocks" className="overflow-hidden py-10">
+      <div className="sr-sway -mx-4 -rotate-[1.5deg] bg-yellow px-4 py-4 shadow-[0_14px_0_-6px_var(--color-pink)]">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 px-5 sm:px-8 md:flex-row md:items-center md:gap-8 lg:px-12">
+          <div className="shrink-0 md:w-52">
+            <p className="display text-[22px] leading-none text-ink">Tokenized stocks on Base</p>
+            <p className="mt-1.5 text-[12px] font-semibold text-ink/75">
+              Examples. The approved list applies.
+            </p>
+          </div>
 
-        <div className="min-w-0 flex-1 overflow-hidden">
-          <PriceTicker
-            items={items}
-            speed={40}
-            label="Tokenized stock prices on Base"
-            className="border-y-0 bg-transparent py-1"
-          />
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <PriceTicker
+              items={items}
+              speed={40}
+              label="Tokenized stock prices on Base"
+              className="border-y-0 bg-transparent py-1"
+            />
+          </div>
         </div>
       </div>
     </section>

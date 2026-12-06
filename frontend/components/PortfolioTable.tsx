@@ -57,8 +57,8 @@ function refundable(position: Position, now: number): boolean {
 export default function PortfolioTable({ now, positions, onRefund }: PortfolioTableProps) {
   const total = positions.reduce((sum, p) => sum + p.costBasisUSD, 0n);
   return (
-    <table className="w-full text-left">
-      <thead>
+    <table className="w-full min-w-[40rem] border-separate border-spacing-y-1.5 text-left text-[14px]">
+      <thead className="font-mono text-[11px] tracking-[0.06em] text-muted-foreground uppercase [&_th]:px-3 [&_th]:pb-1 [&_th]:font-medium">
         <tr>
           <th>kind</th>
           <th>token</th>
@@ -71,24 +71,32 @@ export default function PortfolioTable({ now, positions, onRefund }: PortfolioTa
       </thead>
       <tbody>
         {positions.map((p) => (
-          <tr key={p.id}>
-            <td>{p.kind}</td>
-            <td className="break-all">
+          <tr key={p.id} className="bg-paper [&>td]:px-3 [&>td]:py-3 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
+            <td>
+              <span className={p.kind === "pot" ? "rounded-full bg-lilac px-2.5 py-1 text-[12px] font-bold" : "rounded-full bg-pink-50 px-2.5 py-1 text-[12px] font-bold text-pink-700"}>
+                {p.kind}
+              </span>
+            </td>
+            <td className="font-mono text-[12.5px] whitespace-nowrap">
               {p.kind === "pot" && p.potId ? (
-                <Link href={`/claim/pot/${p.potId}`} className="underline">
+                <Link href={`/claim/pot/${p.potId}`} className="font-semibold text-pink-700 underline decoration-2 underline-offset-2">
                   {p.token}
                 </Link>
               ) : (
                 p.token
               )}
             </td>
-            <td>{p.rawAmount.toString()}</td>
-            <td>{formatUSD(usd(p.costBasisUSD))}</td>
-            <td>{p.status.toLowerCase()}</td>
-            <td>{new Date(Number(p.expiry) * 1000).toISOString().slice(0, 10)}</td>
+            <td className="font-mono tabular">{p.rawAmount.toString()}</td>
+            <td className="display text-[17px] tabular">{formatUSD(usd(p.costBasisUSD))}</td>
+            <td>
+              <span className={p.status === "CLAIMED" ? "rounded-full bg-gain-50 px-2.5 py-1 text-[12px] font-bold text-gain" : "rounded-full bg-yellow-200 px-2.5 py-1 text-[12px] font-bold"}>
+                {p.status.toLowerCase()}
+              </span>
+            </td>
+            <td className="font-mono text-[12.5px]">{new Date(Number(p.expiry) * 1000).toISOString().slice(0, 10)}</td>
             <td>
               {refundable(p, now) && (
-                <button type="button" className="rounded bg-amber-600 px-3 py-1 font-semibold" onClick={() => onRefund(p)}>
+                <button type="button" className="cursor-pointer rounded-full bg-orange px-4 py-1.5 text-[13px] font-bold text-ink transition-transform active:scale-[0.97]" onClick={() => onRefund(p)}>
                   Refund
                 </button>
               )}
@@ -97,11 +105,11 @@ export default function PortfolioTable({ now, positions, onRefund }: PortfolioTa
         ))}
       </tbody>
       <tfoot>
-        <tr>
-          <td colSpan={3} className="font-semibold">Total value</td>
-          <td className="font-semibold">{formatUSD(usd(total))}</td>
+        <tr className="bg-ink text-paper [&>td]:px-3 [&>td]:py-3.5 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
+          <td colSpan={3} className="font-bold">Total value</td>
+          <td className="display text-[19px] text-yellow tabular">{formatUSD(usd(total))}</td>
           <td colSpan={3}>
-            <small className="text-neutral-500">deposit cost basis</small>
+            <small className="text-[12px] text-on-ink-muted">deposit cost basis</small>
           </td>
         </tr>
       </tfoot>
