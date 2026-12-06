@@ -6,6 +6,8 @@ export interface SplitHeadingProps {
   className?: string;
   baseDelay?: number;
   total?: number;
+  /** Extra classes per line, by index, e.g. to colour the punchline. */
+  lineClassNames?: string[];
 }
 
 /**
@@ -19,6 +21,7 @@ export function SplitHeading({
   className,
   baseDelay = 150,
   total = 420,
+  lineClassNames = [],
 }: SplitHeadingProps) {
   const wordsPerLine = lines.map((line) => line.trim().split(/\s+/).filter(Boolean));
   const totalWords = wordsPerLine.reduce((acc, words) => acc + words.length, 0);
@@ -29,7 +32,7 @@ export function SplitHeading({
       <span className="sr-only">{lines.join(" ")}</span>
       <span aria-hidden="true" className="block">
         {wordsPerLine.map((words, lineIndex) => (
-          <span key={lineIndex} className="block">
+          <span key={lineIndex} className={lineClassNames[lineIndex] ? `block ${lineClassNames[lineIndex]}` : "block"}>
             {words.map((word, wordIndex) => {
               const i = cursor++;
               const t = totalWords > 1 ? i / (totalWords - 1) : 0;

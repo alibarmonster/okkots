@@ -1,5 +1,8 @@
 "use client";
 
+import { CircleDollarSign, Gift, Hourglass, PartyPopper, Send, type LucideIcon } from "lucide-react";
+
+import { Eye, IconBadge, TONE, type Tone } from "../brand/brand";
 import type { Portfolio } from "../../lib/escrow";
 import { formatUSD } from "../../lib/format";
 
@@ -11,6 +14,21 @@ export const GRID_KEYS = [
   "gifts received",
   "gifts sent",
 ] as const;
+
+type GridKey = (typeof GRID_KEYS)[number];
+
+/** Each tile's colour and icon; the first tile is the big one. */
+const TILE: Record<GridKey, { tone: Tone; badge: Tone; icon: LucideIcon }> = {
+  "portfolio value": { tone: "pink", badge: "yellow", icon: CircleDollarSign },
+  pending: { tone: "yellow", badge: "white", icon: Hourglass },
+  claimed: { tone: "lilac", badge: "pink", icon: PartyPopper },
+  "gifts received": { tone: "sky", badge: "white", icon: Gift },
+  "gifts sent": { tone: "orange", badge: "white", icon: Send },
+};
+
+const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4";
+const BIG = "col-span-2 sm:row-span-2";
+const LABEL = "font-mono text-[11px] font-medium tracking-[0.06em] uppercase opacity-80";
 
 export type DashboardDataState = "loading" | "unconfigured" | "live" | "error";
 
@@ -25,34 +43,54 @@ function usd(basis: bigint): number {
   return Number(basis) / 1e8;
 }
 
-/** Creator portfolio summary grid + honest unconfigured/loading states. */
+function Tile({ k, big, children }: { k: GridKey; big?: boolean; children: React.ReactNode }) {
+  const t = TILE[k];
+  const order = GRID_KEYS.indexOf(k);
+  return (
+    <div
+      style={{ "--sr-delay": `${order * 6}%` } as React.CSSProperties}
+      className={`sr-pop flex flex-col rounded-[28px] p-5 ${TONE[t.tone]} ${big ? `${BIG} justify-between sm:p-7` : ""}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <dt className={LABEL}>{k}</dt>
+        <IconBadge icon={t.icon} tone={t.badge} size={big ? 52 : 40} />
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Creator portfolio summary as colour tiles, plus honest unconfigured/loading states. */
 export function StatsGrid({ state, portfolio, giftsSent }: StatsGridProps) {
   if (state === "unconfigured") {
     return (
-      <section className="rounded-2xl border border-line bg-paper p-6">
-        <p role="status" className="break-words text-sm font-medium text-amber-600">
-          indexer not configured: set NEXT_PUBLIC_INDEXER_HTTP — no live data is shown rather than a
-          portfolio of zeros
-        </p>
+      <section className="flex flex-wrap items-center gap-5 rounded-[36px] bg-card p-6 sm:p-8">
+        <span className="flex gap-1 text-[44px]" aria-hidden="true">
+          <Eye size="0.9em" outlined />
+          <Eye size="0.9em" outlined blinkDelay={80} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="display text-[26px] leading-tight">No live numbers yet</h2>
+          <p
+            role="status"
+            className="mt-2 w-fit rounded-2xl bg-yellow-200 px-3 py-2 font-mono text-[12.5px] break-words text-ink"
+          >
+            indexer not configured: set NEXT_PUBLIC_INDEXER_HTTP — no live data is shown rather than a
+            portfolio of zeros
+          </p>
+        </div>
       </section>
     );
   }
 
   if (state === "loading") {
     return (
-      <section className="rounded-2xl border border-line bg-paper p-6">
-        <dl
-          className="grid grid-cols-2 gap-4 sm:grid-cols-5"
-          aria-busy="true"
-          data-testid="portfolio-skeleton"
-        >
-          {GRID_KEYS.map((k) => (
-            <div key={k} className="rounded-xl border border-line bg-paper-2 p-4">
-              <dt className="font-mono text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
-                {k}
-              </dt>
-              <dd className="mt-2 h-6 w-24 animate-pulse rounded bg-ink/15" />
-            </div>
+      <section>
+        <dl className={GRID} aria-busy="true" data-testid="portfolio-skeleton">
+          {GRID_KEYS.map((k, i) => (
+            <Tile key={k} k={k} big={i === 0}>
+              <dd className={`mt-4 animate-pulse rounded-full bg-current/15 ${i === 0 ? "h-14 w-48" : "h-7 w-24"}`} />
+            </Tile>
           ))}
         </dl>
       </section>
@@ -61,62 +99,45 @@ export function StatsGrid({ state, portfolio, giftsSent }: StatsGridProps) {
 
   if (state === "live" && portfolio) {
     return (
-      <section className="rounded-2xl border border-line bg-paper p-6 shadow-xs">
-        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="break-words text-2xl font-semibold tracking-[-0.02em] text-ink">
+      <section>
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 px-1">
+          <h2 className="display text-[30px] leading-tight break-words text-ink">
             @{portfolio.handle} on {portfolio.platform}
           </h2>
-          <span className="font-mono text-xs text-muted-foreground">deposit cost basis</span>
+          <span className="rounded-full bg-card px-3 py-1 font-mono text-xs text-text-secondary">
+            deposit cost basis
+          </span>
         </div>
 
-        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-          <div className="rounded-xl border border-line bg-paper-2 p-4">
-            <dt className="font-mono text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
-              portfolio value
-            </dt>
-            <dd className="mt-2 text-lg font-semibold text-ink tabular">
-              {formatUSD(usd(portfolio.pendingCostBasis + portfolio.claimedCostBasis))}
-              <small className="ml-1 block text-xs font-normal text-muted-foreground">
-                deposit cost basis
-              </small>
+        <dl className={GRID}>
+          <Tile k="portfolio value" big>
+            <dd className="mt-8">
+              <span className="display block text-[clamp(2.75rem,7vw,4.75rem)] leading-none tracking-[-0.05em] tabular">
+                {formatUSD(usd(portfolio.pendingCostBasis + portfolio.claimedCostBasis))}
+              </span>
+              <small className="mt-2 block text-[13px] font-semibold opacity-85">deposit cost basis</small>
             </dd>
-          </div>
+          </Tile>
 
-          <div className="rounded-xl border border-line bg-paper-2 p-4">
-            <dt className="font-mono text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
-              pending
-            </dt>
-            <dd className="mt-2 font-mono text-sm font-medium text-ink tabular">
+          <Tile k="pending">
+            <dd className="mt-5 font-mono text-[14px] leading-snug font-medium break-all tabular">
               {portfolio.pendingAmount.toString()} raw units
             </dd>
-          </div>
+          </Tile>
 
-          <div className="rounded-xl border border-line bg-paper-2 p-4">
-            <dt className="font-mono text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
-              claimed
-            </dt>
-            <dd className="mt-2 font-mono text-sm font-medium text-ink tabular">
+          <Tile k="claimed">
+            <dd className="mt-5 font-mono text-[14px] leading-snug font-medium break-all tabular">
               {portfolio.claimedAmount.toString()} raw units
             </dd>
-          </div>
+          </Tile>
 
-          <div className="rounded-xl border border-line bg-paper-2 p-4">
-            <dt className="font-mono text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
-              gifts received
-            </dt>
-            <dd className="mt-2 font-mono text-lg font-semibold text-ink tabular">
-              {portfolio.totalGifts}
-            </dd>
-          </div>
+          <Tile k="gifts received">
+            <dd className="display mt-4 text-[40px] leading-none tabular">{portfolio.totalGifts}</dd>
+          </Tile>
 
-          <div className="rounded-xl border border-line bg-paper-2 p-4">
-            <dt className="font-mono text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
-              gifts sent
-            </dt>
-            <dd className="mt-2 font-mono text-lg font-semibold text-ink tabular">
-              {giftsSent ?? "—"}
-            </dd>
-          </div>
+          <Tile k="gifts sent">
+            <dd className="display mt-4 text-[40px] leading-none tabular">{giftsSent ?? "—"}</dd>
+          </Tile>
         </dl>
       </section>
     );

@@ -238,56 +238,56 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
     .slice(0, 3);
 
   return (
-    <main className="flex h-full w-full flex-col gap-5 p-10 text-3xl font-black text-white [text-shadow:0_2px_8px_rgba(0,0,0,0.9)]">
+    <main className="flex h-full w-full flex-col items-start gap-5 p-10 text-3xl font-bold text-ink">
       {!endpoint && (
-        <p role="alert" className="break-words text-amber-300">
+        <p role="alert" className="max-w-full rounded-3xl bg-yellow px-6 py-4 break-words">
           indexer not configured: set NEXT_PUBLIC_INDEXER_WS — no live portfolio to show
         </p>
       )}
-      {status === "connecting" && <p role="status">connecting</p>}
+      {status === "connecting" && <p role="status" className="rounded-full bg-card px-6 py-3">connecting</p>}
       {status === "reconnecting" && (
-        <p role="status">reconnecting — indexer socket dropped, retrying</p>
+        <p role="status" className="rounded-3xl bg-card px-6 py-3">reconnecting — indexer socket dropped, retrying</p>
       )}
       {status === "error" && (
-        <p role="alert" className="break-words text-red-400">indexer error: {error}</p>
+        <p role="alert" className="max-w-full rounded-3xl bg-pink-50 px-6 py-4 break-words text-loss">indexer error: {error}</p>
       )}
-      <h1 className="break-words text-5xl">@{handle} on {platform}</h1>
+      <h1 className="display -rotate-1 rounded-[28px] bg-ink px-7 py-4 text-5xl break-words text-paper">@{handle} on {platform}</h1>
       {alerts.map((alert) => (
         <aside
           key={alert.id}
           role="alert"
-          className="w-fit max-w-full animate-pulse rounded-2xl border-2 border-emerald-300 bg-emerald-950/90 px-6 py-4"
+          className="pop-in w-fit max-w-full rounded-[32px] bg-pink px-8 py-5 text-white"
         >
-          <p className="break-words text-3xl">
+          <p className="display text-4xl break-words">
             New gift {short(alert.sender)} — {formatUSD(usd(BigInt(alert.costBasisUSD)))}
           </p>
-          <p className="break-words text-xl font-semibold text-emerald-200">
+          <p className="mt-1 text-xl font-semibold break-words text-white">
             {alert.cardTheme} — {alert.message}
           </p>
         </aside>
       ))}
       {gifts.length > 0 && (
         <>
-          <p>
-            Total value <span>{formatUSD(usd(pending + claimed))}</span>
-            <small className="ml-2 text-lg font-semibold text-neutral-200">deposit cost basis</small>
+          <p className="rounded-[32px] bg-yellow px-8 py-5">
+            Total value <span className="display text-5xl">{formatUSD(usd(pending + claimed))}</span>
+            <small className="ml-2 text-lg font-semibold text-ink/80">deposit cost basis</small>
           </p>
-          <div className="flex gap-10">
-            <figure>
-              <figcaption>pending</figcaption>
-              <span>{formatUSD(usd(pending))}</span>
+          <div className="flex gap-4">
+            <figure className="rounded-[28px] bg-lilac px-7 py-4">
+              <figcaption className="font-mono text-lg font-medium">pending</figcaption>
+              <span className="display text-4xl">{formatUSD(usd(pending))}</span>
             </figure>
-            <figure>
-              <figcaption>claimed</figcaption>
-              <span>{formatUSD(usd(claimed))}</span>
+            <figure className="rounded-[28px] bg-sky px-7 py-4">
+              <figcaption className="font-mono text-lg font-medium">claimed</figcaption>
+              <span className="display text-4xl">{formatUSD(usd(claimed))}</span>
             </figure>
           </div>
           {leaderboard.length > 0 ? (
-            <ol aria-label="Top gifters" className="flex flex-col gap-1 text-2xl font-bold">
+            <ol aria-label="Top gifters" className="flex flex-col gap-2 text-2xl font-bold">
               {leaderboard.map((entry, i) => (
-                <li key={entry.id} className="break-all">
+                <li key={entry.id} className="w-fit rounded-full bg-card px-6 py-2.5 break-all">
                   #{i + 1} {short(entry.sender)} — {formatUSD(Number(BigInt(entry.costBasisUSDTotal)) / 1e8)}
-                  <small className="ml-2 text-lg font-semibold text-neutral-200">
+                  <small className="ml-2 text-lg font-semibold text-text-secondary">
                     {entry.giftCount} {entry.giftCount === 1 ? "gift" : "gifts"}
                   </small>
                 </li>
@@ -295,14 +295,14 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
             </ol>
           ) : (
             top && (
-              <p className="break-all">
+              <p className="rounded-full bg-card px-6 py-2.5 break-all">
                 Top gifter {short(top.sender)} — {top.count} {top.count === 1 ? "gift" : "gifts"}
               </p>
             )
           )}
-          <ol className="flex flex-col gap-1 text-2xl font-bold">
+          <ol className="flex flex-col gap-2 text-2xl font-semibold">
             {lastFive.map((g) => (
-              <li key={g.id} className="break-words">
+              <li key={g.id} className="w-fit max-w-full rounded-[24px] rounded-bl-md bg-card px-6 py-3 break-words">
                 {g.cardTheme} — {g.message}
               </li>
             ))}

@@ -38,27 +38,27 @@ export default function TopGifters({ handleHash }: TopGiftersProps) {
 
   if (error) {
     return (
-      <p role="alert" className="break-words text-sm text-amber-600">
+      <p role="alert" className="w-fit max-w-full rounded-2xl bg-yellow-200 px-4 py-2.5 text-sm font-semibold break-words text-ink">
         leaderboard unavailable: {error}
       </p>
     );
   }
-  if (!entries) return <p className="text-sm text-neutral-500">loading leaderboard…</p>;
+  if (!entries) return <p className="text-sm font-semibold text-ink/75">loading leaderboard…</p>;
   if (entries.length === 0) return null;
 
   return (
-    <section aria-label="Top gifters" className="flex flex-col gap-2">
-      <h2 className="text-lg font-semibold">Top gifters</h2>
-      <ol className="flex flex-col gap-1">
+    <section aria-label="Top gifters" className="flex flex-col gap-3">
+      <h2 className="display text-[28px] text-ink">Top gifters</h2>
+      <ol className="flex flex-col gap-2">
         {entries.map((entry, i) => (
-          <li key={entry.id} className="flex items-baseline justify-between gap-4 text-sm">
+          <li key={entry.id} className="flex items-center justify-between gap-4 rounded-full bg-card py-2.5 pr-5 pl-4 text-sm">
             <span className="break-all">
               #{i + 1} {short(entry.sender)}
-              <small className="ml-2 text-neutral-500">
+              <small className="ml-2 text-text-secondary">
                 {entry.giftCount} {entry.giftCount === 1 ? "gift" : "gifts"}
               </small>
             </span>
-            <span className="font-medium">{formatUSD(Number(entry.costBasisUSDTotal) / 1e8)}</span>
+            <span className="display text-[17px]">{formatUSD(Number(entry.costBasisUSDTotal) / 1e8)}</span>
           </li>
         ))}
       </ol>

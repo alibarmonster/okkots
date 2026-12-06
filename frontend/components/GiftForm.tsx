@@ -472,15 +472,15 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-5">
       {!escrowConfigured && (
-        <p className="text-amber-400">
+        <p className="w-fit max-w-full rounded-2xl bg-yellow-200 px-3 py-2 text-[13px] font-semibold break-words text-ink">
           chain not wired: set NEXT_PUBLIC_ESCROW_ADDRESS — deposits will fail
         </p>
       )}
-      <fieldset className="flex gap-4">
-        <legend>Pay with</legend>
-        <label>
+      <fieldset className="flex flex-wrap gap-2">
+        <legend className="mb-2 text-[13px] font-bold text-ink">Pay with</legend>
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-paper-2 px-4 py-2 text-[14px] font-bold text-ink accent-pink has-[:checked]:bg-ink has-[:checked]:text-paper has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
           <input
             type="radio"
             name="pay-currency"
@@ -489,7 +489,7 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
           />{" "}
           Stock
         </label>
-        <label>
+        <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-paper-2 px-4 py-2 text-[14px] font-bold text-ink accent-pink has-[:checked]:bg-ink has-[:checked]:text-paper has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
           <input
             type="radio"
             name="pay-currency"
@@ -501,10 +501,10 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
         </label>
       </fieldset>
       {usdcMissing.length > 0 && (
-        <p className="text-amber-400">usdc pay not wired: set {usdcMissing.join(" and ")}</p>
+        <p className="w-fit max-w-full rounded-2xl bg-yellow-200 px-3 py-2 text-[13px] font-semibold break-words text-ink">usdc pay not wired: set {usdcMissing.join(" and ")}</p>
       )}
       {wishlist && (
-        <p className="text-xs text-emerald-300">
+        <p className="w-fit rounded-2xl bg-lilac px-3 py-2 text-[13px] font-semibold text-ink">
           this streamer asked for{" "}
           {presets?.find((preset) => preset.address.toLowerCase() === wishlist.toLowerCase())?.symbol
             ?? `${wishlist.slice(0, 6)}…${wishlist.slice(-4)}`}{" "}
@@ -513,7 +513,7 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
       )}
       {presets && presets.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-neutral-400">Tokenized stock</span>
+          <span className="text-[13px] font-bold text-ink">Tokenized stock</span>
           <div className="flex flex-wrap gap-2">
             {presets.map((preset) => {
               const selected = token.toLowerCase() === preset.address.toLowerCase();
@@ -524,8 +524,8 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
                   onClick={() => setToken(preset.address)}
                   className={
                     selected
-                      ? "rounded-full border border-azure bg-azure px-3 py-1 font-mono text-xs font-medium text-white"
-                      : "rounded-full border border-neutral-700 px-3 py-1 font-mono text-xs hover:border-neutral-500"
+                      ? "display -rotate-2 rounded-full bg-pink px-4 py-2 text-[16px] text-white transition-transform"
+                      : "display rounded-full bg-paper-2 px-4 py-2 text-[16px] text-ink transition-colors hover:bg-yellow"
                   }
                 >
                   {preset.symbol}
@@ -535,12 +535,12 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
           </div>
         </div>
       )}
-      <div className="flex gap-2">
-        <div className="flex flex-1 flex-col gap-1">
-          <label htmlFor="token">Token</label>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <label htmlFor="token" className="text-[13px] font-bold text-ink">Token</label>
           <input
             id="token"
-            className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1"
+            className="rounded-2xl border-2 border-ink bg-card px-4 py-3 text-[15px] font-semibold text-ink placeholder:font-medium placeholder:text-ink/35 focus:border-pink focus:outline-none"
             value={token}
             onChange={(e) => setToken(e.target.value)}
           />
@@ -548,7 +548,7 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
         {payCurrency === "stock" && (
           <button
             type="button"
-            className="mt-6 rounded border border-neutral-700 px-3 py-1"
+            className="rounded-full bg-ink px-5 py-3 text-[14px] font-bold text-paper transition-colors hover:bg-pink"
             onClick={loadPrice}
           >
             Load price
@@ -557,19 +557,19 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
         {payCurrency === "usdc" && (
           <button
             type="button"
-            className="mt-6 rounded border border-neutral-700 px-3 py-1"
+            className="rounded-full bg-ink px-5 py-3 text-[14px] font-bold text-paper transition-colors hover:bg-pink"
             onClick={() => void loadQuote()}
           >
             Get quote
           </button>
         )}
       </div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor="amount">{payCurrency === "usdc" ? "Amount (USDC)" : "Amount"}</label>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="amount" className="text-[13px] font-bold text-ink">{payCurrency === "usdc" ? "Amount (USDC)" : "Amount"}</label>
         <input
           id="amount"
           inputMode="decimal"
-          className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1"
+          className="rounded-2xl border-2 border-ink bg-card px-4 py-3 text-[15px] font-semibold text-ink placeholder:font-medium placeholder:text-ink/35 focus:border-pink focus:outline-none"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
         />
@@ -580,7 +580,7 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
                 key={amt}
                 type="button"
                 onClick={() => setAmount(String(amt))}
-                className="rounded-full border border-neutral-700 px-3 py-1 font-mono text-xs hover:border-neutral-500"
+                className="rounded-full bg-paper-2 px-4 py-2 font-mono text-[13px] font-medium text-ink transition-colors hover:bg-yellow"
               >
                 ${amt}
               </button>
@@ -589,18 +589,18 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
         )}
       </div>
       {payCurrency === "stock" && feed && (
-        <p>
+        <p className="text-[14px] font-semibold text-text-secondary">
           Feed price {formatUSD(feed.price)}{" "}
-          <span className={stale ? "text-amber-400" : "text-emerald-400"}>
+          <span className={stale ? "rounded-full bg-yellow-200 px-2 py-0.5 text-ink" : "rounded-full bg-gain-50 px-2 py-0.5 text-gain"}>
             {stale ? "last close" : "live"}
           </span>
         </p>
       )}
-      {payCurrency === "stock" && preview && <p>Cost basis preview: ≈ {preview}</p>}
+      {payCurrency === "stock" && preview && <p className="display text-[20px] text-ink">Cost basis preview: ≈ {preview}</p>}
       {payCurrency === "usdc" && (
-        <fieldset className="flex gap-4">
-          <legend>Route</legend>
-          <label>
+        <fieldset className="flex flex-wrap gap-2">
+          <legend className="mb-2 text-[13px] font-bold text-ink">Route</legend>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-paper-2 px-4 py-2 text-[14px] font-bold text-ink accent-pink has-[:checked]:bg-ink has-[:checked]:text-paper has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
             <input
               type="radio"
               name="usdc-route"
@@ -610,7 +610,7 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
             />{" "}
             Swap, then gift
           </label>
-          <label>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-paper-2 px-4 py-2 text-[14px] font-bold text-ink accent-pink has-[:checked]:bg-ink has-[:checked]:text-paper has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
             <input
               type="radio"
               name="usdc-route"
@@ -619,7 +619,7 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
             />{" "}
             One transaction
           </label>
-          <label>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-paper-2 px-4 py-2 text-[14px] font-bold text-ink accent-pink has-[:checked]:bg-ink has-[:checked]:text-paper has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
             <input
               type="radio"
               name="usdc-route"
@@ -631,16 +631,16 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
         </fieldset>
       )}
       {payCurrency === "usdc" && !swapRouter && (
-        <p className="text-amber-400">
+        <p className="w-fit max-w-full rounded-2xl bg-yellow-200 px-3 py-2 text-[13px] font-semibold break-words text-ink">
           swap router not wired: set NEXT_PUBLIC_SWAP_ROUTER_ADDRESS — the one-transaction route still works
         </p>
       )}
       {payCurrency === "usdc" && (
-        <div className="flex flex-col gap-1">
-          <label htmlFor="slippage">Slippage</label>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="slippage" className="text-[13px] font-bold text-ink">Slippage</label>
           <select
             id="slippage"
-            className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1"
+            className="rounded-2xl border-2 border-ink bg-card px-4 py-3 text-[15px] font-semibold text-ink placeholder:font-medium placeholder:text-ink/35 focus:border-pink focus:outline-none"
             value={slippageBps}
             onChange={(e) => setSlippageBps(Number(e.target.value))}
           >
@@ -651,14 +651,14 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
         </div>
       )}
       {payCurrency === "usdc" && quote && (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1 rounded-2xl bg-sky px-4 py-3 text-[14px] font-semibold text-ink">
           <p className="break-words">
             Quoted {formatUnits(quote.amountOut, quote.stockDecimals)} stock
             {quote.mock && (
-              <span className="text-amber-400"> (mock rate — set NEXT_PUBLIC_QUOTER_ADDRESS for live quotes)</span>
+              <span className="text-pink-700"> (mock rate — set NEXT_PUBLIC_QUOTER_ADDRESS for live quotes)</span>
             )}{" "}
             · quote age {quoteAge}s
-            {quoteStale && <span className="text-amber-400"> — stale, press Get quote</span>}
+            {quoteStale && <span className="text-pink-700"> — stale, press Get quote</span>}
           </p>
           <p>You pay {formatUSD(Number(amount) || 0)} USDC</p>
           <p className="break-words">
@@ -668,27 +668,27 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
         </div>
       )}
       {payCurrency === "usdc" && usdcRoute === "wallet" && (
-        <ol aria-label="swap steps" className="flex flex-col gap-1">
+        <ol aria-label="swap steps" className="flex flex-col gap-1 rounded-2xl bg-paper-2 px-4 py-3 font-mono text-[13px] text-ink">
           {WALLET_ROUTE_STEPS.map((label, i) => (
             <li key={label}>{label} — {steps[i]}</li>
           ))}
         </ol>
       )}
-      <div className="flex flex-col gap-1">
-        <label htmlFor="message">Message</label>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="message" className="text-[13px] font-bold text-ink">Message</label>
         <textarea
           id="message"
-          className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1"
+          className="rounded-2xl border-2 border-ink bg-card px-4 py-3 text-[15px] font-semibold text-ink placeholder:font-medium placeholder:text-ink/35 focus:border-pink focus:outline-none"
           rows={3}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
         />
       </div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor="theme">Theme</label>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="theme" className="text-[13px] font-bold text-ink">Theme</label>
         <select
           id="theme"
-          className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1"
+          className="rounded-2xl border-2 border-ink bg-card px-4 py-3 text-[15px] font-semibold text-ink placeholder:font-medium placeholder:text-ink/35 focus:border-pink focus:outline-none"
           value={theme}
           onChange={(e) => setTheme(e.target.value)}
         >
@@ -702,17 +702,17 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
             id="custom-theme"
             aria-label="Custom theme"
             placeholder="your meme theme (32 bytes max)"
-            className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1"
+            className="rounded-2xl border-2 border-ink bg-card px-4 py-3 text-[15px] font-semibold text-ink placeholder:font-medium placeholder:text-ink/35 focus:border-pink focus:outline-none"
             value={customTheme}
             onChange={(e) => setCustomTheme(e.target.value)}
           />
         )}
       </div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor="unlock-type">Unlock type</label>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="unlock-type" className="text-[13px] font-bold text-ink">Unlock type</label>
         <select
           id="unlock-type"
-          className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1"
+          className="rounded-2xl border-2 border-ink bg-card px-4 py-3 text-[15px] font-semibold text-ink placeholder:font-medium placeholder:text-ink/35 focus:border-pink focus:outline-none"
           value={unlockType}
           onChange={(e) => setUnlockType(Number(e.target.value) as UnlockType)}
         >
@@ -721,44 +721,44 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
         </select>
       </div>
       {unlockType === UnlockType.TIME ? (
-        <div className="flex flex-col gap-1">
-          <label htmlFor="unlock-at">Unlock at</label>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="unlock-at" className="text-[13px] font-bold text-ink">Unlock at</label>
           <input
             id="unlock-at"
             type="datetime-local"
-            className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1"
+            className="rounded-2xl border-2 border-ink bg-card px-4 py-3 text-[15px] font-semibold text-ink placeholder:font-medium placeholder:text-ink/35 focus:border-pink focus:outline-none"
             value={unlockAt}
             onChange={(e) => setUnlockAt(e.target.value)}
           />
         </div>
       ) : (
-        <div className="flex flex-col gap-1">
-          <label htmlFor="milestone-spec">Milestone spec</label>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="milestone-spec" className="text-[13px] font-bold text-ink">Milestone spec</label>
           <input
             id="milestone-spec"
-            className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1"
+            className="rounded-2xl border-2 border-ink bg-card px-4 py-3 text-[15px] font-semibold text-ink placeholder:font-medium placeholder:text-ink/35 focus:border-pink focus:outline-none"
             value={milestoneSpec}
             onChange={(e) => setMilestoneSpec(e.target.value)}
           />
         </div>
       )}
-      {error && <p role="alert" className="break-words text-red-400">{error}</p>}
+      {error && <p role="alert" className="w-fit max-w-full rounded-2xl bg-pink-50 px-4 py-2.5 text-sm font-semibold break-words text-loss">{error}</p>}
       {swapFailure && (
-        <div className="flex flex-col gap-1">
-          <p role="alert" className="break-words text-red-400">{swapFailure.message}</p>
+        <div className="flex flex-col items-start gap-2">
+          <p role="alert" className="w-fit max-w-full rounded-2xl bg-pink-50 px-4 py-2.5 text-sm font-semibold break-words text-loss">{swapFailure.message}</p>
           <button
             type="button"
-            className="rounded border border-neutral-700 px-3 py-1"
+            className="rounded-full bg-ink px-5 py-3 text-[14px] font-bold text-paper transition-colors hover:bg-pink"
             onClick={retryWithFreshQuote}
           >
             Retry with a fresh quote
           </button>
         </div>
       )}
-      {txHash && <p className="break-all text-emerald-400">Sent: {txHash}</p>}
+      {txHash && <p className="w-fit max-w-full rounded-2xl bg-gain-50 px-4 py-2.5 font-mono text-sm break-all text-gain">Sent: {txHash}</p>}
       <button
         type="button"
-        className="rounded bg-emerald-600 px-4 py-2 font-semibold disabled:opacity-50"
+        className="h-14 cursor-pointer rounded-full bg-pink px-8 text-[17px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
         disabled={sendDisabled}
         onClick={submit}
       >

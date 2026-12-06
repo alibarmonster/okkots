@@ -11,7 +11,7 @@ import { getGlyphAtlas, loadGlyphFont, monoFontFamily, type GlyphAtlas } from "@
 import { rampGlyphs } from "@/lib/glyph/ramp";
 import { sampleImage, sampleSource, type GlyphSample } from "@/lib/glyph/sample-image";
 
-export type GlyphMapTone = "green" | "indigo" | "ember" | "mono" | "riso" | "youtube" | "twitch" | "kick";
+export type GlyphMapTone = "green" | "indigo" | "ember" | "mono" | "riso" | "youtube" | "twitch" | "kick" | "pop-pink" | "pop-violet" | "pop-plum";
 export type GlyphMapRamp = "classic" | "binary" | "blocks";
 
 export interface GlyphMapWatcher {
@@ -72,10 +72,13 @@ const TONES: Record<GlyphMapTone, ToneColors> = {
   riso: { ground: "#f6f0e2", ink: "#123f8c", soft: "#9db4e0", hot: "#f0458f", panel: "#123f8c", panelFg: "#f6f0e2", panelMuted: "#c9d6ea" },
   youtube: { ground: "#fff6f5", ink: "#ff0000", soft: "#ff8a80", hot: "#282828", panel: "#cc0000", panelFg: "#fff7f6", panelMuted: "#ffe1de" },
   twitch: { ground: "#f6f1ff", ink: "#9146ff", soft: "#c6a6ff", hot: "#1f1235", panel: "#772ce8", panelFg: "#faf7ff", panelMuted: "#e4d7ff" },
+  "pop-pink": { ground: "#ffe4ee", ink: "#e0115f", soft: "#ff8fb8", hot: "#26172e", panel: "#b30c4b", panelFg: "#ffffff", panelMuted: "#ffe4ee" },
+  "pop-violet": { ground: "#efe9ff", ink: "#5b34e6", soft: "#b8a3f5", hot: "#e0115f", panel: "#5b34e6", panelFg: "#ffffff", panelMuted: "#e4d9fb" },
+  "pop-plum": { ground: "#fff0b3", ink: "#26172e", soft: "#c9a227", hot: "#e0115f", panel: "#3a2545", panelFg: "#fff3df", panelMuted: "#d8c9dd" },
   kick: { ground: "#0b0e0f", ink: "#53fc18", soft: "#2e8c10", hot: "#e9ffe0", panel: "#141a17", panelFg: "#f3fff0", panelMuted: "#a9b8a6" },
 };
 
-const SERIF = "[font-family:var(--font-geist-serif),ui-serif,Georgia,'Times_New_Roman',serif]";
+const SERIF = "[font-family:var(--font-geist-serif),ui-serif,Georgia,'Times_New_Roman',serif] font-extrabold tracking-[-0.03em]";
 const MORPH = { type: "spring", stiffness: 300, damping: 32 } as const;
 
 /* ------------------------------------------------------------------ default art */
@@ -560,8 +563,8 @@ export function GlyphMapCard({
           ref={cardRef}
           layoutId={`${id}-card`}
           transition={morph}
-          style={{ borderRadius: 26, background: colors.panel }}
-          className="@container/card relative overflow-hidden shadow-[0_1px_2px_rgb(0_0_0/0.06),0_12px_32px_-12px_rgb(0_0_0/0.25)]"
+          style={{ borderRadius: 32, background: colors.panel }}
+          className="@container/card relative overflow-hidden shadow-[0_18px_0_-8px_rgb(38_23_46/0.18)]"
         >
           <motion.div layoutId={`${id}-map`} transition={morph} role="img" aria-label={alt} className="relative">
             <GlyphField image={image} colors={colors} ramp={ramp} cell={cell} className="aspect-[5/4] w-full" />
