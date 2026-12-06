@@ -55,7 +55,9 @@ in the UI instead of silently pretending.
 | `NEXT_PUBLIC_INDEXER_WS` | overlay | overlay shows "indexer not configured" instead of a live portfolio |
 
 The indexer endpoints point at the Envio HyperIndex in `backend/` (GraphQL
-on port 8080 for `envio dev`). The whole local path — chain, deploy,
+on port 8080 for `envio dev`). The endpoint is a Hasura schema: queries use
+`where: { f: { _eq: ... } }` with `String!` variables, and the overlay speaks
+the `graphql-transport-ws` subprotocol with one root field per subscription. The whole local path — chain, deploy,
 indexer, one gift, the indexer seeing it — is provable in one run with
 `./scripts/demo-local.sh` at the repo root; `bun run check` in `backend/`
 proves a live endpoint without the rest of the stack.
