@@ -11,7 +11,7 @@
 // slippage floor and a 30-second staleness gate, and every pay failure
 // named and retryable with a fresh quote, never a generic "failed".
 import { useEffect, useState } from "react";
-import { formatUnits, keccak256, parseUnits, stringToBytes } from "viem";
+import { formatUnits, parseUnits } from "viem";
 
 import {
   type Address,
@@ -27,7 +27,6 @@ import {
   encodeDepositGift,
   readDepositNonce,
   readFeedPrice,
-  withBuilderCode,
   type DepositParams,
   type FeedPrice,
 } from "../lib/escrow";
@@ -50,26 +49,20 @@ import {
 } from "../lib/swap";
 import { SWAP_GIFT_TYPES, eip712Domain, handleHash } from "../lib/voucher";
 import { formatUSD, valueUSD } from "../lib/format";
+import {
+  CUSTOM_THEME,
+  STALE_AFTER_SECONDS,
+  THEMES,
+  buildDepositParams,
+  byteLength,
+  connectWallet,
+  localInputValue,
+  parsePayAmount,
+  sendTransaction as send,
+} from "../lib/gift";
 
-declare global {
-  interface Window {
-    ethereum?: { request(args: { method: string; params?: unknown[] }): Promise<unknown> };
-  }
-}
-
-const THEMES = ["stonks", "rocket", "midnight", "diamond hands", "paper hands", "to the moon"];
-/** Select value meaning "type your own meme theme" (F6). */
-const CUSTOM_THEME = "__custom";
-/** Fixed claim window, above the escrow's 24-hour minimum. */
-const CLAIM_WINDOW_SECONDS = 604800n;
-/** Past this age a feed answer is labelled "last close", not live. */
-const STALE_AFTER_SECONDS = 3600;
 /** Slippage choices in basis points, per the task's 0.5 / 1 / 2 % ladder. */
 const SLIPPAGE_CHOICES = [50, 100, 200];
-/** The pay token is 6-dec USDC, so USD amounts parse at six places.
- *  ponytail: a second pay token with other decimals would need the
- *  escrow's payTokens registry read; add that when one ships. */
-const PAY_TOKEN_DECIMALS = 6;
 /** Wallet-route steps, each shown with its own state. */
 const WALLET_ROUTE_STEPS = ["Approve USDC", "Swap to stock", "Deposit gift"] as const;
 type StepState = "pending" | "active" | "done";
@@ -78,34 +71,6 @@ type PayCurrency = "stock" | "usdc";
 type UsdcRoute = "wallet" | "atomic" | "gasless";
 /** Quote plus the input key it answers for, so edited inputs never submit stale numbers. */
 type KeyedQuote = SwapQuote & { key: string };
-
-function pad(n: number) {
-  return String(n).padStart(2, "0");
-}
-
-/** `datetime-local` value for `ms` in the browser's local timezone. */
-function localInputValue(ms: number) {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-/** UTF-8 byte length, matching the escrow's MAX_MESSAGE_LENGTH check. */
-function byteLength(s: string) {
-  return new TextEncoder().encode(s).length;
-}
-
-/** Pay-token amount in raw 6-dec units; undefined when empty, unparsable or zero. */
-function parsePayAmount(v: string): bigint | undefined {
-  const trimmed = v.trim();
-  if (!trimmed) return undefined;
-  let raw: bigint;
-  try {
-    raw = parseUnits(trimmed, PAY_TOKEN_DECIMALS);
-  } catch {
-    return undefined;
-  }
-  return raw > 0n ? raw : undefined;
-}
 
 /** Props: routed platform and handle the gift is addressed to. */
 export interface GiftFormProps {
@@ -208,42 +173,20 @@ export default function GiftForm({ platform, handle, presets, quickAmounts, wish
 
   /** Shared gift fields for every pay route, keyed to `nowSec`. */
   function giftParams(amountRaw: bigint, nowSec: bigint): DepositParams {
-    const unlock = unlockType === UnlockType.TIME
-      ? BigInt(Math.floor(new Date(unlockAt).getTime() / 1000))
-      : nowSec;
-    return {
-      token: token.trim() as Address,
-      amount: amountRaw,
-      platform,
-      handle,
-      cardTheme: cardTheme(),
-      message,
-      unlockTimestamp: unlock,
-      expiryTimestamp: unlock + CLAIM_WINDOW_SECONDS,
-      unlockType,
-      milestoneHash: unlockType === UnlockType.MILESTONE
-        ? keccak256(stringToBytes(milestoneSpec))
-        : `0x${"0".repeat(64)}`,
-      maxCostBasisUSD: 0n,
-    };
-  }
-
-  async function connectWallet(): Promise<Address> {
-    const accounts = (await window.ethereum!.request({ method: "eth_requestAccounts" })) as string[];
-    return accounts[0] as Address;
-  }
-
-  /**
-   * Sends one transaction through the injected wallet. Escrow-bound
-   * calls carry the Builder Code suffix; router and token calls stay
-   * strict ABI, which the router requires to decode.
-   */
-  async function send(from: Address, to: Address, data: `0x${string}`): Promise<`0x${string}`> {
-    const escrow = findEscrowAddress();
-    const tx = escrow && to.toLowerCase() === escrow.toLowerCase()
-      ? withBuilderCode({ from, to, data })
-      : { from, to, data };
-    return (await window.ethereum!.request({ method: "eth_sendTransaction", params: [tx] })) as `0x${string}`;
+    return buildDepositParams(
+      {
+        token: token.trim() as Address,
+        amount: amountRaw,
+        platform,
+        handle,
+        cardTheme: cardTheme(),
+        message,
+        unlockType,
+        unlockAt,
+        milestoneSpec,
+      },
+      nowSec,
+    );
   }
 
   async function submitStock() {
