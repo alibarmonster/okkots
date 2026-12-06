@@ -6,8 +6,10 @@ import { cn } from "@/lib/utils";
 import type { NavItem } from "@/lib/nav/types";
 
 export interface TakeoverNavProps {
-  /** Name shown on the bar, set in mono capitals. */
+  /** Name shown on the bar, set in mono capitals; also the accessible name when `brand` is given. */
   name: string;
+  /** Optional mark rendered in place of the plain name, e.g. a wordmark. */
+  brand?: ReactNode;
   /** Where the name links. @default "/" */
   nameHref?: string;
   /** Sections; they sit on the bar and become the giant words of the open menu. */
@@ -38,6 +40,7 @@ const OUT = [0.22, 1, 0.36, 1] as const;
  */
 export function TakeoverNav({
   name,
+  brand,
   nameHref = "/",
   items,
   corners = {},
@@ -70,6 +73,7 @@ export function TakeoverNav({
     setHover(null);
   };
   const mono = "font-mono text-[12px] tracking-[0.08em] uppercase";
+  const link = "text-[14px] font-semibold";
   const layout = reduceMotion ? { duration: 0 } : { duration: 0.7, ease: EASE };
   // Four dots that turn into a plus-like cross when open.
   const dots = [
@@ -101,7 +105,7 @@ export function TakeoverNav({
                       onClick={close}
                       onPointerEnter={() => setHover(item.label)}
                       onFocus={() => setHover(item.label)}
-                      className="block rounded-sm text-center text-[clamp(2.75rem,13cqi,9.5rem)] leading-none font-extrabold tracking-[-0.06em] uppercase outline-none transition-opacity duration-300 focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-inset"
+                      className="display block rounded-sm text-center text-[clamp(2.75rem,13cqi,9.5rem)] leading-none tracking-[-0.05em] outline-none transition-opacity duration-300 focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-inset"
                       style={{ opacity: hover && hover !== item.label ? 0.22 : 1 }}
                       initial={reduceMotion ? { opacity: 0 } : { y: "110%" }}
                       animate={reduceMotion ? { opacity: 1 } : { y: "0%" }}
@@ -109,7 +113,7 @@ export function TakeoverNav({
                       transition={{ duration: 0.8, ease: OUT, delay: 0.3 + i * 0.07 }}
                     >
                       {/* Stretched tall and narrow; the line box still fits the capitals, so nothing is clipped. */}
-                      <span className="block [transform:scale(0.86,1.22)]">{item.label}</span>
+                      <span className="block">{item.label}</span>
                     </motion.a>
                   </li>
                 ))}
@@ -139,22 +143,22 @@ export function TakeoverNav({
           layout
           transition={{ layout }}
           className={cn(
-            "flex h-12 items-center gap-5 overflow-hidden rounded-xl px-4 text-white backdrop-blur-xl",
+            "flex h-14 items-center gap-5 overflow-hidden pr-3 pl-5 backdrop-blur-xl",
             open
-              ? "w-[min(100%,18rem)] bg-black/15"
-              : "w-[min(100%,38rem)] bg-[#15131c]/45 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)] backdrop-saturate-150",
+              ? "w-[min(100%,18rem)] bg-white/20 text-white"
+              : "w-[min(100%,38rem)] bg-card/95 text-ink shadow-[0_10px_30px_-12px_rgb(38_23_46/0.35)] backdrop-saturate-150",
           )}
-          style={{ borderRadius: 12 }}
+          style={{ borderRadius: 999 }}
         >
-          <motion.a layout="position" transition={{ layout }} href={nameHref} className={cn(mono, "mr-auto rounded-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-white/70")}>
-            {name}
+          <motion.a layout="position" transition={{ layout }} href={nameHref} aria-label={brand ? name : undefined} className={cn(brand ? "text-[26px]" : mono, "mr-auto rounded-sm whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-pink")}>
+            {brand ?? name}
           </motion.a>
           <AnimatePresence initial={false}>
             {open ? null : (
               <motion.ul key="links" className="hidden items-center gap-6 @2xl:flex" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.35 } }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
                 {items.map((item) => (
                   <li key={item.label}>
-                    <a href={item.href ?? item.items?.[0]?.href ?? "#"} className={cn(mono, "relative rounded-sm text-[13px] whitespace-nowrap text-white/85 outline-none after:absolute after:inset-x-0 after:-bottom-1 after:h-px after:origin-right after:scale-x-0 after:bg-current after:transition-transform after:duration-300 hover:text-white hover:after:origin-left hover:after:scale-x-100 focus-visible:ring-2 focus-visible:ring-white/70")}>
+                    <a href={item.href ?? item.items?.[0]?.href ?? "#"} className={cn(link, "relative rounded-sm whitespace-nowrap text-ink/80 outline-none after:absolute after:inset-x-0 after:-bottom-1 after:h-[3px] after:origin-right after:scale-x-0 after:rounded-full after:bg-pink after:transition-transform after:duration-300 hover:text-ink hover:after:origin-left hover:after:scale-x-100 focus-visible:ring-2 focus-visible:ring-pink")}>
                       {item.label}
                     </a>
                   </li>
@@ -176,7 +180,7 @@ export function TakeoverNav({
             aria-controls={`${id}-menu`}
             aria-label={open ? "Close menu" : "Open menu"}
             onClick={() => (open ? close() : setOpen(true))}
-            className="relative after:absolute after:-inset-0.5 group -mr-2 grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/70"
+            className="relative after:absolute after:-inset-0.5 group grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-ink text-paper outline-none hover:bg-pink focus-visible:ring-2 focus-visible:ring-pink"
           >
             <svg viewBox="-8 -8 16 16" className="size-4 overflow-visible" aria-hidden="true">
               {dots.map(([x, y], i) => (

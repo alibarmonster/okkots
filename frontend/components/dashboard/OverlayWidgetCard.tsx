@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { Check, Copy, Tv } from "lucide-react";
 
+import { IconBadge } from "../brand/brand";
+
 import { OKKOTS_PLATFORM } from "../../lib/registry";
 
 export interface OverlayWidgetCardProps {
@@ -28,43 +30,43 @@ export function OverlayWidgetCard({ handle = "alice" }: OverlayWidgetCardProps) 
   }
 
   return (
-    <section className="flex flex-col justify-between rounded-2xl border border-line bg-paper p-6 shadow-xs">
+    <section className="sr-right flex flex-col justify-between rounded-[36px] bg-ink p-6 text-paper sm:p-8">
       <div>
         <div className="flex items-center justify-between gap-3">
-          <p className="font-mono text-[11px] tracking-[0.1em] text-muted-foreground uppercase">
-            OBS stream widget
-          </p>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-paper-2 px-2.5 py-1 font-mono text-[11px] text-text-secondary">
-            <Tv className="size-3" aria-hidden="true" />
+          <IconBadge icon={Tv} tone="pink" size={48} />
+          <span className="-rotate-2 rounded-full bg-lilac px-3 py-1.5 font-mono text-[12px] font-medium text-ink">
             1920×1080
           </span>
         </div>
-        <h3 className="mt-2 text-lg font-semibold tracking-[-0.02em] text-ink">
+        <p className="mt-5 font-mono text-[11px] font-medium tracking-[0.08em] text-on-ink-muted uppercase">
+          OBS stream widget
+        </p>
+        <h3 className="display mt-1 text-[28px] leading-tight text-paper">
           Live stock alert overlay
         </h3>
-        <p className="mt-1 text-sm text-text-secondary">
+        <p className="mt-1.5 text-[14.5px] font-medium text-on-ink-muted">
           Add this browser source in OBS, Streamlabs, or YouTube/Twitch/Kick scenes to display
           tokenized stock gifts live on stream.
         </p>
 
-        <div className="mt-4 rounded-xl border border-line bg-paper-2 px-3 py-2.5 font-mono text-xs break-all text-ink">
+        <div className="mt-5 rounded-2xl bg-ink-2 px-4 py-3.5 font-mono text-[13px] break-all text-yellow">
           {overlayPath}
         </div>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+      <div className="mt-7 flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={() => void copyOverlayUrl()}
-          className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-line bg-paper-2 px-4 font-mono text-xs text-ink transition-colors hover:border-ink"
+          className="inline-flex h-12 cursor-pointer items-center gap-2 rounded-full bg-yellow px-5 text-[14px] font-bold text-ink transition-colors hover:bg-yellow-200"
         >
-          {copied ? <Check className="size-3.5 text-gain" /> : <Copy className="size-3.5" />}
+          {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
           {copied ? "Copied URL" : "Copy overlay URL"}
         </button>
 
         <Link
           href={overlayPath}
-          className="inline-flex h-9 items-center rounded-full bg-ink px-4 font-mono text-xs text-paper transition-colors hover:bg-azure-600"
+          className="inline-flex h-12 items-center rounded-full bg-card px-5 text-[14px] font-bold text-ink transition-colors hover:bg-pink hover:text-white"
         >
           Preview overlay
         </Link>

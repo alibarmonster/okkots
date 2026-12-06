@@ -37,11 +37,13 @@ export function giftHref(
 
 export interface StartGiftFormProps {
   variant?: "compact" | "large";
+  /** Ground the form sits on, so the helper text keeps its contrast. @default "light" */
+  on?: "light" | "dark";
   className?: string;
 }
 
 /** Platform-only username input that routes straight to `/[handle]` (e.g. `/alice`). */
-export function StartGiftForm({ variant = "compact", className }: StartGiftFormProps) {
+export function StartGiftForm({ variant = "compact", on = "light", className }: StartGiftFormProps) {
   const id = useId();
   const [raw, setRaw] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -63,13 +65,14 @@ export function StartGiftForm({ variant = "compact", className }: StartGiftFormP
     <form onSubmit={onSubmit} noValidate className={cn("flex flex-col gap-3", className)}>
       <div
         className={cn(
-          "flex items-center rounded-full border border-ink/15 bg-paper pr-1.5 pl-4 transition-colors focus-within:border-ink",
-          large ? "h-16 pl-5 pr-2" : "h-14",
+          "flex items-center rounded-full border-[3px] bg-card pr-1.5 pl-4 transition-colors",
+          on === "dark" ? "border-card focus-within:border-yellow" : "border-ink focus-within:border-pink",
+          large ? "h-[4.5rem] pl-6 pr-2" : "h-16",
         )}
       >
         <span
           aria-hidden="true"
-          className={cn("font-mono text-muted-foreground select-none", large ? "text-[16px]" : "text-[13px]")}
+          className={cn("font-mono text-muted-foreground select-none", large ? "text-[16px]" : "text-[14px]")}
         >
           okkots.xyz/
         </span>
@@ -90,15 +93,15 @@ export function StartGiftForm({ variant = "compact", className }: StartGiftFormP
           aria-invalid={error ? "true" : "false"}
           aria-describedby={error ? `${id}-error` : undefined}
           className={cn(
-            "w-0 min-w-0 flex-1 bg-transparent px-1 text-ink placeholder:text-ink/30 focus:outline-none",
-            large ? "text-[18px]" : "text-[15px]",
+            "w-0 min-w-0 flex-1 bg-transparent px-1 font-semibold text-ink placeholder:text-ink/35 focus:outline-none",
+            large ? "text-[19px]" : "text-[16px]",
           )}
         />
         <button
           type="submit"
           className={cn(
-            "group inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-ink font-medium text-paper transition-[background-color,transform] duration-[160ms] ease-out hover:bg-azure-600 active:scale-[0.97]",
-            large ? "h-12 px-6 text-[15px]" : "h-10 px-5 text-[14px]",
+            "group inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full bg-pink font-bold text-white transition-[background-color,transform] duration-[160ms] ease-out hover:bg-pink-700 active:scale-[0.97]",
+            large ? "h-14 px-7 text-[16px]" : "h-12 px-5 text-[15px]",
           )}
         >
           <span>Send a gift</span>
@@ -110,12 +113,19 @@ export function StartGiftForm({ variant = "compact", className }: StartGiftFormP
       </div>
 
       {error ? (
-        <p id={`${id}-error`} role="alert" className="text-[13px] font-medium text-loss">
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className={cn(
+            "w-fit rounded-full px-3 py-1 text-[13px] font-semibold",
+            on === "dark" ? "bg-card text-loss" : "bg-pink-50 text-loss",
+          )}
+        >
           {error}
         </p>
       ) : null}
 
-      <p className="text-[13px] text-muted-foreground">
+      <p className={cn("text-[13px] font-medium", on === "dark" ? "text-on-ink-muted" : "text-text-secondary")}>
         Only usernames registered on okkots (like /alice) can receive tokenized stock gifts.
       </p>
     </form>

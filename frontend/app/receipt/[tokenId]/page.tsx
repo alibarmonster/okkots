@@ -51,9 +51,9 @@ export default async function ReceiptPage({ params }: ReceiptPageProps) {
 
   if (error || !receipt) {
     return (
-      <main className="mx-auto flex max-w-xl flex-col gap-4 px-6 py-16">
-        <h1 className="text-3xl font-bold">StonkGift #{tokenId}</h1>
-        <p role="alert" className="break-words text-amber-600">
+      <main className="mx-auto flex max-w-xl flex-col gap-4 px-5 py-16">
+        <h1 className="display text-[44px] leading-none">StonkGift #{tokenId}</h1>
+        <p role="alert" className="w-fit max-w-full rounded-2xl bg-yellow-200 px-4 py-2.5 text-sm font-semibold break-words text-ink">
           receipt unavailable: {error}
         </p>
       </main>
@@ -67,18 +67,18 @@ export default async function ReceiptPage({ params }: ReceiptPageProps) {
   const farcasterEmbed = receiptUrl ? `&embeds[]=${encodeURIComponent(receiptUrl)}` : "";
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col items-center gap-6 px-6 py-16">
-      <h1 className="text-3xl font-bold">{receipt.name}</h1>
+    <main className="mx-auto flex max-w-xl flex-col items-center gap-6 px-5 py-16">
+      <h1 className="display text-center text-[44px] leading-none">{receipt.name}</h1>
       {/* the card is rendered on chain; the page only surfaces it */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={receipt.imageDataUri} alt={receipt.name} width={350} height={500} className="rounded-2xl" />
-      <p className="text-sm text-neutral-500">{receipt.description}</p>
+      <img src={receipt.imageDataUri} alt={receipt.name} width={350} height={500} className="-rotate-2 rounded-[32px] shadow-[0_18px_0_-8px_rgb(38_23_46/0.2)]" />
+      <p className="text-center text-[15px] font-medium text-text-secondary">{receipt.description}</p>
       <div className="flex flex-wrap items-center justify-center gap-3">
         <a
           href={`https://x.com/intent/post?text=${shareText}${shareUrl}`}
           target="_blank"
           rel="noreferrer"
-          className="rounded-full bg-black px-6 py-2 text-sm font-medium text-white"
+          className="inline-flex h-12 items-center rounded-full bg-pink px-6 text-[15px] font-bold text-white hover:bg-pink-700"
         >
           Share on X
         </a>
@@ -86,7 +86,7 @@ export default async function ReceiptPage({ params }: ReceiptPageProps) {
           href={`https://warpcast.com/~/compose?text=${shareText}${farcasterEmbed}`}
           target="_blank"
           rel="noreferrer"
-          className="rounded-full border border-neutral-300 px-6 py-2 text-sm font-medium"
+          className="inline-flex h-12 items-center rounded-full bg-card px-6 text-[15px] font-bold text-ink hover:bg-yellow"
         >
           Share on Farcaster
         </a>

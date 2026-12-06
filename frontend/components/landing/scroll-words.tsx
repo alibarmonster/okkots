@@ -23,7 +23,7 @@ function Word({
   return (
     <motion.span
       style={{ opacity }}
-      className={muted ? "text-muted-foreground" : "text-ink"}
+      className={muted ? "text-pink-700" : "text-ink"}
     >
       {word}{" "}
     </motion.span>
@@ -52,10 +52,10 @@ export function ScrollWords({ lead, rest }: ScrollWordsProps) {
     return (
       <p
         ref={ref}
-        className="text-[clamp(1.75rem,3.4vw,3.25rem)] font-medium leading-[1.1] tracking-[-0.035em]"
+        className="font-display text-[clamp(1.9rem,3.6vw,3.4rem)] font-bold leading-[1.08] tracking-[-0.03em]"
       >
         <span className="text-ink">{lead}</span>{" "}
-        <span className="text-muted-foreground">{rest}</span>
+        <span className="text-pink-700">{rest}</span>
       </p>
     );
   }
@@ -63,7 +63,7 @@ export function ScrollWords({ lead, rest }: ScrollWordsProps) {
   return (
     <p
       ref={ref}
-      className="text-[clamp(1.75rem,3.4vw,3.25rem)] font-medium leading-[1.1] tracking-[-0.035em]"
+      className="font-display text-[clamp(1.9rem,3.6vw,3.4rem)] font-bold leading-[1.08] tracking-[-0.03em]"
     >
       {leadWords.map((word, i) => (
         <Word key={`l-${i}`} word={word} index={i} total={total} progress={scrollYProgress} />

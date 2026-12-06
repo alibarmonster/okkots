@@ -11,6 +11,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
+import { SiteHeader } from "../../../../components/landing/site-header";
 import { type Address, getEscrowAddress } from "../../../../lib/chain";
 import {
   type PotMilestoneRow,
@@ -113,41 +114,45 @@ export default function PotClaimPage() {
   }
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-16">
-      <h1 className="break-words text-4xl font-bold">Claim pot</h1>
+    <>
+    <SiteHeader />
+    <main className="mx-auto flex max-w-2xl flex-col gap-4 px-3 pt-[5.5rem] pb-16 sm:px-4">
+      <section className="flex flex-col items-start gap-5 rounded-[40px] bg-sky p-7 sm:p-10">
+      <h1 className="display text-[clamp(3rem,9vw,5.5rem)] leading-[0.88] break-words text-ink">Claim pot</h1>
       {pot && (
-        <div className="flex flex-col gap-1">
-          <p className="break-words">status: {pot.status.toLowerCase()}</p>
-          <p className="break-words">
+        <div className="flex w-full flex-col gap-3">
+          <p className="w-fit rounded-full bg-ink px-3 py-1.5 font-mono text-[12.5px] break-words text-paper">status: {pot.status.toLowerCase()}</p>
+          <p className="display text-[22px] leading-snug break-words text-ink">
             total {formatUSD(usd(pot.costBasisUSD))} cost basis — expires{" "}
             {new Date(Number(pot.expiry) * 1000).toLocaleString()}
           </p>
-          <p className="break-words font-mono text-xs text-neutral-500">token {pot.token}</p>
+          <p className="font-mono text-xs break-words text-text-secondary">token {pot.token}</p>
         </div>
       )}
+      </section>
       {badge && (
-        <div className="flex flex-col gap-1 rounded-2xl border-2 border-emerald-300 bg-emerald-950/90 px-4 py-3">
-          <p className="font-semibold text-emerald-200">{badge.label}</p>
-          <p className="break-words text-sm text-emerald-300">{badge.detail}</p>
+        <div className="flex flex-col gap-1 rounded-[28px] bg-ink px-6 py-5 text-paper">
+          <p className="display text-[22px] text-yellow">{badge.label}</p>
+          <p className="text-sm font-medium break-words text-on-ink-muted">{badge.detail}</p>
           {milestone?.proofURI && (
             <a
               href={milestone.proofURI}
               target="_blank"
               rel="noreferrer"
-              className="break-words text-sm underline"
+              className="text-sm font-semibold break-words text-paper underline decoration-yellow decoration-2 underline-offset-4"
             >
               proof: {milestone.proofURI}
             </a>
           )}
         </div>
       )}
-      {error && <p role="alert" className="break-words text-red-400">{error}</p>}
-      {notice && <p className="break-words text-amber-400">{notice}</p>}
-      {txHash && <p className="break-all text-emerald-400">Sent: {txHash}</p>}
+      {error && <p role="alert" className="w-fit max-w-full rounded-2xl bg-pink-50 px-4 py-2.5 text-sm font-semibold break-words text-loss">{error}</p>}
+      {notice && <p className="w-fit max-w-full rounded-2xl bg-yellow-200 px-4 py-2.5 text-sm font-semibold break-words text-ink">{notice}</p>}
+      {txHash && <p className="w-fit max-w-full rounded-2xl bg-gain-50 px-4 py-2.5 font-mono text-sm break-all text-gain">Sent: {txHash}</p>}
       {canFinalize && (
         <button
           type="button"
-          className="w-fit rounded bg-emerald-600 px-4 py-2 font-semibold"
+          className="inline-flex h-14 w-fit cursor-pointer items-center rounded-full bg-pink px-8 text-[17px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           onClick={() => void sendCall("finalize", encodeFinalizePotMilestone(potId as `0x${string}`))}
         >
           Finalize milestone
@@ -156,12 +161,13 @@ export default function PotClaimPage() {
       {canClaim && (
         <button
           type="button"
-          className="w-fit rounded bg-emerald-600 px-4 py-2 font-semibold"
+          className="inline-flex h-14 w-fit cursor-pointer items-center rounded-full bg-pink px-8 text-[17px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           onClick={() => void sendCall("claim", encodeClaimResolvedPot(potId as `0x${string}`))}
         >
           Claim pot
         </button>
       )}
     </main>
+    </>
   );
 }

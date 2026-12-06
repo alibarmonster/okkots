@@ -1,23 +1,36 @@
-// App Router root layout: loads Tailwind, Host Grotesk & DM Mono, and the document shell
-// every surface (gift, claim, overlay, dashboard) renders inside. Providers mounts
-// Privy only when NEXT_PUBLIC_PRIVY_APP_ID is set; unconfigured, the tree is unchanged.
+// App Router root layout: loads Tailwind, the self-hosted brand faces (Bricolage Grotesque
+// for display, Plus Jakarta Sans for text, DM Mono for data) and the document shell every
+// surface (gift, claim, overlay, dashboard) renders inside. Fonts ship from app/fonts so a
+// build never depends on reaching Google Fonts. Providers mounts Privy only when
+// NEXT_PUBLIC_PRIVY_APP_ID is set; unconfigured, the tree is unchanged.
 import type { Metadata } from "next";
-import { DM_Mono, Host_Grotesk } from "next/font/google";
+import localFont from "next/font/local";
 
 import "./globals.css";
 import { Providers } from "./providers";
 
-/** Primary sans and display face. */
-const hostGrotesk = Host_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-host-grotesk",
+/** Chunky display face for headlines, the wordmark and big numbers. */
+const bricolage = localFont({
+  src: "./fonts/BricolageGrotesque-Variable.woff2",
+  weight: "200 800",
+  variable: "--font-bricolage",
+  display: "swap",
+});
+
+/** Text face for body copy, labels and controls. */
+const jakarta = localFont({
+  src: "./fonts/PlusJakartaSans-Variable.woff2",
+  weight: "200 800",
+  variable: "--font-jakarta",
   display: "swap",
 });
 
 /** Mono face for tickers, amounts, handles and durations. */
-const dmMono = DM_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
+const dmMono = localFont({
+  src: [
+    { path: "./fonts/DMMono-Regular.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/DMMono-Medium.woff2", weight: "500", style: "normal" },
+  ],
   variable: "--font-dm-mono",
   display: "swap",
   preload: false,
@@ -33,10 +46,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html
-      lang="en"
-      className={`${hostGrotesk.variable} ${dmMono.variable}`}
-    >
+    <html lang="en" className={`${bricolage.variable} ${jakarta.variable} ${dmMono.variable}`}>
       <body className="min-h-dvh bg-paper font-sans text-ink antialiased">
         <Providers>{children}</Providers>
       </body>

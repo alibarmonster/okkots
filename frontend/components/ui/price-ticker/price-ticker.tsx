@@ -41,18 +41,22 @@ function Item({ item }: { item: TickerItem }) {
   const up = change > 0;
   const down = change < 0;
   return (
-    <span className="flex shrink-0 items-center gap-2 px-5 text-sm whitespace-nowrap">
-      {item.token ? <TokenIcon token={item.token} size={20} /> : null}
-      <span className="font-medium text-foreground">{item.label}</span>
+    <span className="mx-1.5 flex shrink-0 items-center gap-2.5 rounded-full bg-card py-2 pr-4 pl-2 text-sm whitespace-nowrap text-ink">
+      {item.token ? (
+        <span className="grid size-8 place-items-center rounded-full bg-paper">
+          <TokenIcon token={item.token} size={18} />
+        </span>
+      ) : null}
+      <span className="display text-[17px] tracking-[-0.02em] text-foreground">{item.label}</span>
       <span className="font-mono text-foreground">
         <RollingValue value={formatUsd(item.price, item.priceDecimals ?? USD_DECIMALS)} trend={item.price} />
       </span>
       {item.change24h !== undefined ? (
         <span
           className={cn(
-            "inline-flex items-center gap-0.5 font-mono text-xs tabular-nums",
-            up && "text-[color-mix(in_oklab,var(--success)_75%,var(--foreground))]",
-            down && "text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))]",
+            "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-mono text-xs font-medium tabular-nums",
+            up && "bg-gain-50 text-gain",
+            down && "bg-pink-50 text-loss",
             !up && !down && "text-muted-foreground",
           )}
         >

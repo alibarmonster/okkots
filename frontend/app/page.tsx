@@ -1,9 +1,25 @@
-// Landing page. Onda-inspired editorial structure with CoinCrewHero, tokenized stock marquee,
-// DotBurstFeatureTabs, multi-platform GlyphMapCard overlays (YouTube, Twitch, Kick) and halftone footer.
+// Landing page in the playful okkots identity: a bento of big rounded colour panels on cream,
+// the googly-eyed CoinCrewHero, a tilted yellow ticker band, a scrolling stat-pill stack,
+// tilted step cards, DotBurstFeatureTabs, GlyphMapCard overlays (YouTube, Twitch, Kick)
+// and the halftone footer.
 // The overlay link only claims "live" when the indexer endpoint is configured;
 // unconfigured, it says demo and the overlay itself shows its notice.
 import Link from "next/link";
+import {
+  BadgeCheck,
+  HandCoins,
+  LockKeyhole,
+  Scale,
+  ShieldCheck,
+  Signature,
+  Timer,
+  TrendingUp,
+  Tv,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react";
 
+import { Eye, IconBadge, PillStack, Starburst, type Pill, type Tone } from "@/components/brand/brand";
 import { getPayTokenAddress } from "@/lib/chain";
 import { ProcessSteps, type ProcessStep } from "@/components/landing/process-steps";
 import { ScrollWords } from "@/components/landing/scroll-words";
@@ -30,17 +46,30 @@ const INDEXER_CONFIGURED = Boolean(process.env.NEXT_PUBLIC_INDEXER_HTTP);
 const USDC_PAY_CONFIGURED = Boolean(getPayTokenAddress());
 
 const CONTAINER = "mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-12";
-const SECTION = "border-t border-line py-24 md:py-36";
-const H2 = "text-[clamp(2.25rem,4.6vw,4.25rem)] font-medium leading-[0.98] tracking-[-0.04em] text-balance";
-const SIDE_P = "text-[17px] leading-relaxed text-ink/70";
+/** Outer gutter that turns every section into a rounded panel on the cream board. */
+const BOARD = "px-3 sm:px-4";
+const PANEL = "overflow-hidden rounded-[36px] md:rounded-[48px]";
+const SECTION = "py-20 md:py-28";
+const H2 = "display text-[clamp(2.6rem,5.4vw,5rem)] text-balance";
+const SIDE_P = "text-[17px] leading-relaxed font-medium text-text-secondary";
 
 const COINS: CoinAgent[] = [
-  { color: "#0052ff", mood: "happy" },
-  { color: "#f0458f", mood: "grin" },
-  { color: "#eef1f7", mood: "wink" },
-  { color: "#0a0f1f", mood: "cool" },
-  { color: "#f5b83d", mood: "surprised" },
-  { color: "#8fb0ff", mood: "shy" },
+  { color: "#e0115f", mood: "happy" },
+  { color: "#ffc917", mood: "surprised" },
+  { color: "#e4d9fb", mood: "wink" },
+  { color: "#ff5b24", mood: "grin" },
+  { color: "#b5e0f2", mood: "shy" },
+  { color: "#fff3df", mood: "happy" },
+];
+
+/** Sample activity for the pill stack; labelled as samples on the page. */
+const PILLS: Pill[] = [
+  { tone: "pink", badge: "yellow", icon: HandCoins, value: "0.25 AAPLc", label: "sent to @alice with a note" },
+  { tone: "sky", badge: "white", icon: LockKeyhole, value: "$57.84", label: "held in escrow" },
+  { tone: "yellow", badge: "white", icon: TrendingUp, value: "+3.18%", label: "NVDAc since the gift" },
+  { tone: "white", badge: "lilac", icon: BadgeCheck, value: "3 gifts", label: "claimed by @kaito" },
+  { tone: "orange", badge: "white", icon: Timer, value: "7 days", label: "to claim, then it goes back" },
+  { tone: "plum", badge: "pink", icon: Tv, value: "$1,204", label: "chat's portfolio on stream" },
 ];
 
 const STEPS: ProcessStep[] = [
@@ -89,14 +118,14 @@ const FEATURES: DotBurstFeature[] = [
     id: "gift",
     title: "Gift a real stock",
     description: "Any approved B20 equity, from a dollar up.",
-    color: "#0052ff",
+    color: "#e0115f",
     card: (
       <FeatureNote
         app="okkots"
         title="AAPLc gift"
         body="You sent 0.25 AAPLc to @alice with a note."
         chip="in escrow"
-        accent="#0052ff"
+        accent="#e0115f"
       >
         <span className="font-mono text-2xl tabular-nums">$57.84</span>
       </FeatureNote>
@@ -106,14 +135,14 @@ const FEATURES: DotBurstFeature[] = [
     id: "escrow",
     title: "Locked, refundable",
     description: "Unclaimed gifts return to the sender after expiry.",
-    color: "#e23d82",
+    color: "#ff5b24",
     card: (
       <FeatureNote
         app="okkots"
         title="Gift expires in 7 days"
         body="If it is never claimed, the shares go back to you."
         chip="refundable"
-        accent="#e23d82"
+        accent="#c2410c"
       >
         <span className="font-mono text-sm tabular-nums">unlock · 21 Nov 2026</span>
       </FeatureNote>
@@ -123,7 +152,7 @@ const FEATURES: DotBurstFeature[] = [
     id: "claim",
     title: "Claim without gas",
     description: "Smart-wallet claim, paymaster sponsored.",
-    color: "#0a0f1f",
+    color: "#26172e",
     card: (
       <FeatureNote
         app="okkots"
@@ -140,14 +169,14 @@ const FEATURES: DotBurstFeature[] = [
     id: "overlay",
     title: "Live on stream",
     description: "Pending and claimed, counted apart.",
-    color: "#003ecb",
+    color: "#5b34e6",
     card: (
       <FeatureNote
         app="OBS overlay"
         title="Chat's Portfolio"
         body="A refunded gift never inflates the number chat is proud of."
         chip="live"
-        accent="#003ecb"
+        accent="#5b34e6"
       >
         <span className="font-mono text-2xl tabular-nums">$1,204.61</span>
       </FeatureNote>
@@ -156,20 +185,22 @@ const FEATURES: DotBurstFeature[] = [
   ...(USDC_PAY_CONFIGURED ? [USDC_PAY_FEATURE] : []),
 ];
 
-const GUARANTEES: [string, string][] = [
-  ["Escrow", "Shares sit in the contract, never in a wallet we control."],
-  ["Clawback", "A gift that is never claimed goes back to its sender, and only to them."],
-  ["Signed claims", "Every claim carries a signer authorization bound to the handle hash."],
-  [
-    "Policy",
-    "Payout honours the token's own transfer policy, so compliance is enforced on chain.",
-  ],
+const GUARANTEES: { k: string; v: string; icon: LucideIcon; tone: Tone }[] = [
+  { k: "Escrow", v: "Shares sit in the contract, never in a wallet we control.", icon: ShieldCheck, tone: "yellow" },
+  { k: "Clawback", v: "A gift that is never claimed goes back to its sender, and only to them.", icon: Undo2, tone: "lilac" },
+  { k: "Signed claims", v: "Every claim carries a signer authorization bound to the handle hash.", icon: Signature, tone: "sky" },
+  {
+    k: "Policy",
+    v: "Payout honours the token's own transfer policy, so compliance is enforced on chain.",
+    icon: Scale,
+    tone: "orange",
+  },
 ];
 
-const PORTFOLIO_ROWS: [string, string][] = [
-  ["pending", "held in escrow, still the sender's"],
-  ["claimed", "shares delivered, receipt minted"],
-  ["refunded", "returned after expiry, out of both columns"],
+const PORTFOLIO_ROWS: [string, string, Tone][] = [
+  ["pending", "held in escrow, still the sender's", "yellow"],
+  ["claimed", "shares delivered, receipt minted", "pink"],
+  ["refunded", "returned after expiry, out of both columns", "white"],
 ];
 
 const OVERLAY_CARDS: {
@@ -187,7 +218,7 @@ const OVERLAY_CARDS: {
     id: "youtube",
     image: "/glyph/youtube.svg",
     imageAlt: "YouTube logo drawn in glyphs",
-    tone: "youtube",
+    tone: "pop-pink",
     ramp: "blocks",
     title: "YouTube",
     description: "The same overlay, added as an OBS browser source on a YouTube Live stream.",
@@ -200,7 +231,7 @@ const OVERLAY_CARDS: {
     id: "twitch",
     image: "/glyph/twitch.svg",
     imageAlt: "Twitch logo drawn in glyphs",
-    tone: "twitch",
+    tone: "pop-violet",
     ramp: "classic",
     title: "Twitch",
     description: "Gifts sent to a Twitch handle, claimed with a Twitch login.",
@@ -214,7 +245,7 @@ const OVERLAY_CARDS: {
     id: "kick",
     image: "/glyph/kick.svg",
     imageAlt: "Kick logo drawn in glyphs",
-    tone: "kick",
+    tone: "pop-plum",
     ramp: "binary",
     title: "Kick",
     description: "The same overlay, added as an OBS browser source on a Kick stream.",
@@ -230,185 +261,239 @@ export default function Home() {
   return (
     <>
       <SiteHeader />
-      <main id="main" className="bg-paper text-ink">
+      <main id="main" className="flex flex-col gap-3 bg-paper pt-3 text-ink sm:gap-4 sm:pt-4">
         {/* Hero */}
-        <CoinCrewHero
-          agents={COINS}
-          speed={0.8}
-          track={{ from: [0.58, 1.14], to: [1.14, 0.06] }}
-          narrowTrack={{ from: [-0.08, 0.40], to: [0.76, -0.14] }}
-          maxCoin={240}
-          className="min-h-[100svh] rounded-none bg-paper p-0 sm:p-0"
-        >
-          <div className={`${CONTAINER} flex flex-1 flex-col justify-center pt-24 pb-10 md:pt-28 md:pb-14`}>
-            <div className="my-auto max-w-[44rem]">
-              <SplitHeading
-                as="h1"
-                lines={["Gift a stock.", "Not a tip."]}
-                className="text-[clamp(3.25rem,8.4vw,8rem)] font-medium leading-[0.9] tracking-[-0.04em] text-ink"
-              />
+        <div className={`${BOARD} sr-hero-out`}>
+          <CoinCrewHero
+            agents={COINS}
+            speed={0.8}
+            track={{ from: [0.58, 1.14], to: [1.14, 0.06] }}
+            narrowTrack={{ from: [-0.18, 1.04], to: [1.18, 0.8] }}
+            maxCoin={240}
+            className={`min-h-[calc(100svh-1.5rem)] bg-ink p-0 text-paper sm:p-0 ${PANEL}`}
+          >
+            <div className={`${CONTAINER} flex flex-1 flex-col justify-center pt-28 pb-60 md:pt-32 md:pb-16`}>
+              <div className="sr-hero-copy relative my-auto max-w-[46rem]">
+                <Starburst
+                  tone="yellow"
+                  size={128}
+                  className="pop-in absolute -top-20 right-0 hidden rotate-12 sm:grid lg:-right-24"
+                >
+                  Zero gas to claim
+                </Starburst>
+                <SplitHeading
+                  as="h1"
+                  lines={["Gift a stock.", "Not a tip."]}
+                  lineClassNames={["", "text-yellow"]}
+                  className="display text-[clamp(3.6rem,9.6vw,9rem)] leading-[0.88] tracking-[-0.05em] text-paper"
+                />
 
-              <div
-                className="hero-rise mt-8 max-w-md"
-                style={{ "--d": "700ms" } as React.CSSProperties}
-              >
-                <p className="text-[17px] leading-relaxed text-ink/75">
-                  Send a slice of a tokenized stock to a streamer by handle. It waits in escrow,
-                  they claim it with a social login, and chat watches it grow on stream.
-                </p>
+                <div
+                  className="hero-rise mt-8 max-w-lg"
+                  style={{ "--d": "700ms" } as React.CSSProperties}
+                >
+                  <p className="text-[18px] leading-relaxed font-medium text-paper/85">
+                    Send a slice of a tokenized stock to a streamer by handle. It waits in escrow,
+                    they claim it with a social login, and chat watches it grow on stream.
+                  </p>
 
-                <StartGiftForm variant="compact" className="mt-7" />
+                  <StartGiftForm variant="compact" on="dark" className="mt-7" />
 
-                <div className="mt-5">
-                  <Link
-                    href={OVERLAY_HREF}
-                    className="text-[14px] font-medium text-ink underline decoration-azure decoration-2 underline-offset-[6px] transition-colors hover:text-azure-600"
-                  >
-                    {INDEXER_CONFIGURED ? "See a live overlay" : "See the overlay (demo data)"}
-                  </Link>
+                  <div className="mt-6">
+                    <Link
+                      href={OVERLAY_HREF}
+                      className="inline-flex items-center gap-2 text-[15px] font-bold text-paper underline decoration-yellow decoration-[3px] underline-offset-[7px] transition-colors hover:text-yellow"
+                    >
+                      {INDEXER_CONFIGURED ? "See a live overlay" : "See the overlay (demo data)"}
+                    </Link>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        </CoinCrewHero>
+          </CoinCrewHero>
+        </div>
 
         <TickerMarquee />
 
         {/* Why */}
-        <section id="why" aria-label="Why a stock" className={SECTION}>
-          <div className={CONTAINER}>
-            <div className="lg:w-9/12">
-              <ScrollWords
-                lead="A tip is spent before the stream ends. A share of a real company stays, and chat can watch it grow."
-                rest="Tokenized equities on Base, sent by handle, held in escrow until the creator claims them."
-              />
+        <section id="why" aria-label="Why a stock" className={BOARD}>
+          <div className={`${PANEL} sr-panel bg-card`}>
+            <div className={`${CONTAINER} grid items-center gap-12 py-16 md:py-24 lg:grid-cols-12`}>
+              <div className="sr-left lg:col-span-7">
+                <ScrollWords
+                  lead="A tip is spent before the stream ends. A share of a real company stays, and chat can watch it grow."
+                  rest="Tokenized equities on Base, sent by handle, held in escrow until the creator claims them."
+                />
+              </div>
+              <div className="sr-right relative lg:col-span-5">
+                <div className="rounded-[40px] bg-lilac p-4 sm:p-5">
+                  <div className="mb-3 flex items-center justify-between px-2 pt-1">
+                    <span className="flex gap-1.5 text-[34px]">
+                      <Eye size="0.9em" outlined blinkDelay={120} />
+                      <Eye size="0.9em" outlined blinkDelay={180} />
+                    </span>
+                    <span className="rounded-full bg-white px-3 py-1.5 font-mono text-[11px] font-medium tracking-[0.04em] text-ink uppercase">
+                      Sample activity
+                    </span>
+                  </div>
+                  <PillStack pills={PILLS} className="h-[26rem]" />
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
         {/* How */}
-        <section id="how" className={SECTION}>
-          <div className={CONTAINER}>
-            <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
-              <h2 className={`${H2} lg:col-span-7`}>
-                Three steps, and the money never leaves the stock.
+        <section id="how" className={`${BOARD}`}>
+          <div className={`${CONTAINER} ${SECTION}`}>
+            <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
+              <h2 className={`${H2} sr-left lg:col-span-8`}>
+                Three steps, and the money never leaves the <span className="text-pink">stock.</span>
               </h2>
-              <p className={`${SIDE_P} lg:col-span-4 lg:col-start-9`}>
+              <p className={`${SIDE_P} sr-rise lg:col-span-4`}>
                 No wallet setup for the creator. Pick a ticker, lock it in escrow, and they claim it
                 with a social login.
               </p>
             </div>
-            <div className="mt-16 md:mt-24">
+            <div className="mt-14 md:mt-20">
               <ProcessSteps steps={STEPS} />
             </div>
           </div>
         </section>
 
         {/* Features */}
-        <section id="features" className={SECTION}>
-          <div className={CONTAINER}>
-            <DotBurstFeatureTabs
-              heading={<>Between the tip and the claim.</>}
-              items={FEATURES}
-              interval={6}
-              dotDensity={0.35}
-            />
+        <section id="features" className={BOARD}>
+          <div className={`${PANEL} sr-panel bg-paper-2`}>
+            <div className={`${CONTAINER} ${SECTION}`}>
+              <DotBurstFeatureTabs
+                heading={<>Between the tip and the claim.</>}
+                items={FEATURES}
+                interval={6}
+                dotDensity={0.35}
+              />
+            </div>
           </div>
         </section>
 
         {/* Overlay */}
-        <section id="overlay" className={SECTION}>
-          <div className={CONTAINER}>
-            <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
-              <h2 className={`${H2} lg:col-span-7`}>One overlay. Every stream.</h2>
-              <div className="lg:col-span-4 lg:col-start-9">
-                <p className={SIDE_P}>
-                  Chat&apos;s portfolio renders as a browser source, so it sits in YouTube, Twitch
-                  and Kick scenes alike. Pending and claimed are counted apart, so a refund never
-                  flatters the total.
-                </p>
-                <ul className="mt-6 space-y-2.5 border-t border-line pt-6">
-                  {PORTFOLIO_ROWS.map(([k, v]) => (
-                    <li key={k} className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                      <span className="w-24 font-mono text-[12px] tracking-[0.08em] text-warm-ink">
-                        {k}
-                      </span>
-                      <span className="text-[14px] text-text-secondary">{v}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-
-            <div className="mt-16 grid gap-x-8 gap-y-14 md:mt-24 md:grid-cols-3">
-              {OVERLAY_CARDS.map((card) => (
-                <div key={card.id} className={card.offsetClass}>
-                  <GlyphMapCard
-                    image={card.image}
-                    imageAlt={card.imageAlt}
-                    tone={card.tone}
-                    ramp={card.ramp}
-                    title={card.title}
-                    description={card.description}
-                    location="Base · escrow"
-                    label="Overlay · sample"
-                    cell={8}
-                    watchers={card.watchers}
-                    className="max-w-none"
-                  />
-                  <p className="mt-3 text-[13px] text-muted-foreground">
-                    Browser source · 1920×1080
+        <section id="overlay" className={BOARD}>
+          <div className={`${PANEL} sr-panel bg-lilac`}>
+            <div className={`${CONTAINER} ${SECTION}`}>
+              <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
+                <h2 className={`${H2} sr-left lg:col-span-7`}>One overlay. Every stream.</h2>
+                <div className="sr-rise lg:col-span-5">
+                  <p className={SIDE_P}>
+                    Chat&apos;s portfolio renders as a browser source, so it sits in YouTube, Twitch
+                    and Kick scenes alike. Pending and claimed are counted apart, so a refund never
+                    flatters the total.
                   </p>
+                  <ul className="mt-6 flex flex-col gap-2">
+                    {PORTFOLIO_ROWS.map(([k, v, tone]) => (
+                      <li key={k} className="flex flex-wrap items-center gap-3">
+                        <span
+                          className={`w-24 rounded-full px-3 py-1.5 text-center font-mono text-[12px] font-medium ${
+                            tone === "pink" ? "bg-pink text-white" : tone === "yellow" ? "bg-yellow text-ink" : "bg-white text-ink"
+                          }`}
+                        >
+                          {k}
+                        </span>
+                        <span className="text-[14px] font-medium text-text-secondary">{v}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              ))}
-            </div>
+              </div>
 
-            <div className="mt-12 flex flex-col items-center gap-2 text-center">
-              <p className="text-[12px] text-muted-foreground">
-                Sample overlays, not live chain data.
-              </p>
-              <Link
-                href={OVERLAY_HREF}
-                className="text-[14px] font-medium text-ink underline decoration-azure decoration-2 underline-offset-[6px] transition-colors hover:text-azure-600"
-              >
-                {INDEXER_CONFIGURED ? "See a live overlay" : "See the overlay (demo data)"}
-              </Link>
+              <div className="mt-14 grid gap-x-6 gap-y-12 md:mt-20 md:grid-cols-3">
+                {OVERLAY_CARDS.map((card, i) => (
+                  <div
+                    key={card.id}
+                    className={`sr-parallax ${card.offsetClass}`}
+                    style={{ "--sr-from": `${[50, 120, 80][i]}px`, "--sr-to": `${[-50, -120, -80][i]}px` } as React.CSSProperties}
+                  >
+                    <div className={i === 0 ? "md:-rotate-2" : i === 1 ? "md:rotate-1" : "md:-rotate-1"}>
+                      <GlyphMapCard
+                        image={card.image}
+                        imageAlt={card.imageAlt}
+                        tone={card.tone}
+                        ramp={card.ramp}
+                        title={card.title}
+                        description={card.description}
+                        location="Base · escrow"
+                        label="Overlay · sample"
+                        cell={8}
+                        watchers={card.watchers}
+                        className="max-w-none"
+                      />
+                    </div>
+                    <p className="mt-4 text-[13px] font-semibold text-text-secondary">
+                      Browser source · 1920×1080
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-12 flex flex-col items-center gap-3 text-center">
+                <p className="text-[13px] font-medium text-text-secondary">
+                  Sample overlays, not live chain data.
+                </p>
+                <Link
+                  href={OVERLAY_HREF}
+                  className="inline-flex h-12 items-center rounded-full bg-ink px-6 text-[15px] font-bold text-paper transition-colors hover:bg-pink"
+                >
+                  {INDEXER_CONFIGURED ? "See a live overlay" : "See the overlay (demo data)"}
+                </Link>
+              </div>
             </div>
           </div>
         </section>
 
         {/* Guarantees */}
-        <section id="guarantees" className="bg-ink py-24 text-paper md:py-36">
-          <div className={CONTAINER}>
-            <h2 className={`${H2} text-paper`}>What the contract guarantees.</h2>
-            <dl className="mt-16 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
-              {GUARANTEES.map(([k, v]) => (
-                <div key={k} className="border-t border-paper/20 pt-6">
-                  <dt className="text-[17px] font-medium text-paper">{k}</dt>
-                  <dd className="mt-3 text-[15px] leading-[1.6] text-on-ink-muted">{v}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-14 max-w-[66ch] text-[13px] leading-[1.6] text-on-ink-muted">
-              Tokenized stocks are offered to eligible persons outside the US; eligibility is
-              enforced by the token&apos;s own transfer policy.
-            </p>
+        <section id="guarantees" className={BOARD}>
+          <div className={`${PANEL} sr-panel bg-pink text-white`}>
+            <div className={`${CONTAINER} ${SECTION}`}>
+              <h2 className={`${H2} sr-left max-w-4xl text-white`}>What the contract guarantees.</h2>
+              <dl className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {GUARANTEES.map(({ k, v, icon, tone }, i) => (
+                  <div
+                    key={k}
+                    style={{ "--sr-delay": `${i * 7}%` } as React.CSSProperties}
+                    className={`sr-pop flex flex-col rounded-[32px] bg-white p-6 text-ink ${i % 2 ? "lg:mt-8" : ""}`}
+                  >
+                    <IconBadge icon={icon} tone={tone} size={56} />
+                    <dt className="display mt-10 text-[28px] leading-none">{k}</dt>
+                    <dd className="mt-3 text-[15px] leading-[1.55] font-medium text-text-secondary">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-12 max-w-[66ch] text-[13px] leading-[1.6] font-medium text-white">
+                Tokenized stocks are offered to eligible persons outside the US; eligibility is
+                enforced by the token&apos;s own transfer policy.
+              </p>
+            </div>
           </div>
         </section>
 
         {/* Start */}
-        <section id="start" className={SECTION}>
-          <div className={CONTAINER}>
-            <div className="grid gap-12 lg:grid-cols-12 lg:items-end">
+        <section id="start" className={`${BOARD} pb-3 sm:pb-4`}>
+          <div className={`${PANEL} sr-panel relative bg-yellow`}>
+            <div className={`${CONTAINER} ${SECTION} grid gap-12 lg:grid-cols-12 lg:items-center`}>
               <div className="min-w-0 lg:col-span-6">
-                <h2 className="text-[clamp(3rem,6.5vw,6rem)] font-medium leading-[0.92] tracking-[-0.04em] text-balance text-ink">
-                  Send the first stock.
+                <h2 className="display text-[clamp(3.2rem,7.4vw,7rem)] leading-[0.88] tracking-[-0.05em] text-balance text-ink">
+                  <span className="sr-only">Send the first stock.</span>
+                  <span aria-hidden="true">
+                    Send the first st
+                    <span className="sr-zoom inline-block">
+                      <Eye size="0.62em" outlined blinkDelay={400} className="mx-[0.02em] translate-y-[0.04em]" />
+                    </span>
+                    ck.
+                  </span>
                 </h2>
-                <p className="mt-6 max-w-[44ch] text-[17px] leading-[1.65] text-ink/70">
+                <p className="mt-6 max-w-[44ch] text-[18px] leading-[1.6] font-semibold text-ink/80">
                   Pick a handle, pick a ticker, write one line. The rest is escrow and a link.
                 </p>
               </div>
-              <div className="min-w-0 lg:col-span-5 lg:col-start-8">
+              <div className="sr-rise min-w-0 lg:col-span-5 lg:col-start-8">
                 <StartGiftForm variant="large" />
               </div>
             </div>
@@ -418,14 +503,15 @@ export default function Home() {
 
       <DotScreenFooter
         tone="ink"
-        palette={{ ground: "#0a0f1f", ink: "#e9edf6", warm: "#f0458f" }}
+        palette={{ ground: "#26172e", ink: "#fff3df", warm: "#e0115f" }}
+        fontFamily="var(--font-display), ui-sans-serif, system-ui, sans-serif"
         plates={2}
         angle={15}
         gap={8}
         radius={56}
         crop={0.18}
         grain={0}
-        wordmark="OKKOTS"
+        wordmark="okkots"
         meta={<>© 2026 okkots · built on Base</>}
         columns={[
           {

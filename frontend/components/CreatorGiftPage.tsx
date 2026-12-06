@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Gift, ShieldCheck } from "lucide-react";
+
+import { Eye, IconBadge } from "./brand/brand";
 
 import GiftForm from "./GiftForm";
 import { SiteHeader } from "./landing/site-header";
@@ -29,14 +31,18 @@ export default function CreatorGiftPage({ handle }: CreatorGiftPageProps) {
     return (
       <>
         <SiteHeader />
-        <main className="mx-auto flex min-h-[70vh] max-w-xl flex-col justify-center gap-5 px-5 pt-28 pb-16">
-          <span className="w-fit rounded-full border border-line bg-paper-2 px-3 py-1 font-mono text-xs text-muted-foreground">
+        <main className="mx-auto flex min-h-[80vh] max-w-2xl flex-col justify-center gap-5 px-5 pt-28 pb-16">
+          <span className="flex gap-2 text-[64px]" aria-hidden="true">
+            <Eye size="0.9em" outlined />
+            <Eye size="0.9em" outlined blinkDelay={90} />
+          </span>
+          <span className="w-fit -rotate-2 rounded-full bg-yellow px-4 py-1.5 font-mono text-sm font-medium text-ink">
             /{handle}
           </span>
-          <h1 className="text-3xl font-semibold tracking-[-0.03em] text-ink">
+          <h1 className="display text-[clamp(2.5rem,6vw,4rem)] leading-[0.95] break-words text-ink">
             @{handle} is not registered on okkots
           </h1>
-          <p className="text-base leading-relaxed text-text-secondary">
+          <p className="text-[17px] leading-relaxed font-medium text-text-secondary">
             Usernames only work when registered on our platform. Register{" "}
             <span className="font-mono text-ink">/{handle}</span> in the creator dashboard to start
             receiving tokenized stocks.
@@ -44,13 +50,13 @@ export default function CreatorGiftPage({ handle }: CreatorGiftPageProps) {
           <div className="flex flex-wrap gap-3 pt-2">
             <Link
               href="/dashboard"
-              className="inline-flex h-11 items-center rounded-full bg-ink px-6 text-sm font-medium text-paper transition-colors hover:bg-azure-600"
+              className="inline-flex h-12 items-center rounded-full bg-pink px-6 text-[15px] font-bold text-white transition-colors hover:bg-pink-700"
             >
               Claim this username
             </Link>
             <Link
               href="/"
-              className="inline-flex h-11 items-center gap-2 rounded-full border border-line bg-paper px-5 text-sm font-medium text-ink transition-colors hover:border-ink"
+              className="inline-flex h-12 items-center gap-2 rounded-full bg-card px-5 text-[15px] font-bold text-ink transition-colors hover:bg-yellow"
             >
               <ArrowLeft className="size-4" aria-hidden="true" />
               Back to home
@@ -64,34 +70,39 @@ export default function CreatorGiftPage({ handle }: CreatorGiftPageProps) {
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto flex max-w-3xl flex-col gap-6 px-5 pt-24 pb-16 sm:px-8">
-        <section className="rounded-2xl border border-line bg-paper p-6 shadow-xs">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-azure-50 px-3 py-1 font-mono text-xs font-medium text-azure">
-                  okkots.xyz/{profile.handle}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-line bg-paper-2 px-2.5 py-1 font-mono text-[11px] text-text-secondary">
-                  <ShieldCheck className="size-3.5 text-azure" aria-hidden="true" />
-                  Tokenized stocks on Base · Held in escrow
-                </span>
-              </div>
-              <h1 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-ink">
-                {profile.displayName}
-              </h1>
-              <p className="mt-1 font-mono text-sm text-muted-foreground">@{profile.handle}</p>
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-text-secondary">
-                {profile.bio}
-              </p>
+      <main className="mx-auto flex max-w-3xl flex-col gap-4 px-3 pt-[5.5rem] pb-16 sm:px-4">
+        <section className="relative overflow-hidden rounded-[40px] bg-pink p-7 text-white sm:p-10">
+          <div className="relative z-10 flex max-w-[30rem] flex-col items-start">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-white px-3 py-1.5 font-mono text-xs font-medium text-pink-700">
+                okkots.xyz/{profile.handle}
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 font-mono text-[11px] text-paper">
+                <ShieldCheck className="size-3.5 text-yellow" aria-hidden="true" />
+                Tokenized stocks on Base · Held in escrow
+              </span>
             </div>
+            <h1 className="display mt-6 text-[clamp(3rem,9vw,5.5rem)] leading-[0.88] break-words">
+              {profile.displayName}
+            </h1>
+            <p className="mt-2 font-mono text-[15px] text-white">@{profile.handle}</p>
+            <p className="mt-4 text-[16px] leading-relaxed font-semibold text-white">
+              {profile.bio}
+            </p>
+          </div>
+          <div aria-hidden="true" className="pointer-events-none absolute -right-12 -bottom-14 hidden size-64 items-center justify-center gap-2 rounded-full bg-yellow text-[88px] sm:flex">
+            <Eye size="0.95em" blinkDelay={60} />
+            <Eye size="0.95em" blinkDelay={140} />
           </div>
         </section>
 
-        <section className="rounded-2xl border border-line bg-paper p-6 shadow-xs">
-          <h2 className="mb-4 text-lg font-semibold tracking-[-0.02em] text-ink">
-            Gift a tokenized stock
-          </h2>
+        <section className="sr-rise rounded-[40px] bg-card p-6 sm:p-9">
+          <div className="mb-6 flex items-center gap-4">
+            <IconBadge icon={Gift} tone="yellow" size={52} />
+            <h2 className="display text-[30px] leading-tight text-ink">
+              Gift a tokenized stock
+            </h2>
+          </div>
           <GiftForm
             platform={OKKOTS_PLATFORM}
             handle={profile.handle}

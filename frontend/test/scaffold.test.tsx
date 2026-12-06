@@ -3,15 +3,11 @@
 import { render, screen } from "@testing-library/react";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-// The layout's google fonts need the Next build pipeline; under vitest they
-// are stubbed to the CSS variables the shell strings onto <html>.
-vi.mock("next/font/google", () => {
-  const face = (variable: string) => ({ variable, style: {} });
-  return {
-    Host_Grotesk: () => face("--font-host-grotesk"),
-    DM_Mono: () => face("--font-dm-mono"),
-  };
-});
+// The layout's self-hosted fonts need the Next build pipeline; under vitest they
+// are stubbed to the CSS variable each face strings onto <html>.
+vi.mock("next/font/local", () => ({
+  default: (options: { variable: string }) => ({ variable: options.variable, style: {} }),
+}));
 
 import Layout from "../app/layout";
 import Page from "../app/page";
