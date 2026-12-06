@@ -1,4 +1,4 @@
-import type { Address } from "./chain";
+import { resolveDeployment, type Address, type DeploymentSheet } from "./chain";
 
 export const OKKOTS_PLATFORM = "okkots" as const;
 
@@ -15,6 +15,27 @@ export const FEATURED_STOCKS: FeaturedStock[] = [
   { symbol: "GOOGLc", name: "Alphabet · Tokenized", address: "0x4444444444444444444444444444444444444444" },
   { symbol: "COINc", name: "Coinbase · Tokenized", address: "0x5555555555555555555555555555555555555555" },
 ];
+
+/**
+ * Stocks offered in gift UIs. With an active deployment sheet that lists
+ * `contracts.stock`, only that approved stock is offered (the demo list's
+ * addresses are not approved on the deployed escrow); otherwise the default list.
+ */
+export function getFeaturedStocks(sheet?: DeploymentSheet): FeaturedStock[] {
+  const dep = resolveDeployment(sheet);
+  const stock = dep.deployed ? dep.contracts.stock : undefined;
+  if (!stock) return FEATURED_STOCKS;
+  // Referentially stable per address: consumers memoize on this list and the
+  // gift widget refetches the price whenever the stock object identity changes.
+  let list = deployedStockCache.get(stock);
+  if (!list) {
+    list = [{ symbol: "AAPLt", name: "Apple · Test", address: stock }];
+    deployedStockCache.set(stock, list);
+  }
+  return list;
+}
+
+const deployedStockCache = new Map<string, FeaturedStock[]>();
 
 export interface CreatorProfile {
   handle: string;

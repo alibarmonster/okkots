@@ -21,6 +21,7 @@ import {
 /** Logo files under public/logos, by ticker. */
 const LOGOS: Record<string, string> = {
   AAPLc: "/logos/apple.svg",
+  AAPLt: "/logos/apple.svg",
   NVDAc: "/logos/nvidia.svg",
   MSFTc: "/logos/microsoft.svg",
   GOOGLc: "/logos/google.svg",
@@ -48,7 +49,7 @@ export default function CreatorGiftWidget({ platform, handle, stocks, quickAmoun
   const payToken = getPayTokenAddress();
   const escrowConfigured = Boolean(findEscrowAddress());
   const giftStocks: GiftStock[] = useMemo(
-    () => stocks.map((s) => ({ ...s, name: s.name.replace(" · Tokenized", ""), logo: LOGOS[s.symbol] })),
+    () => stocks.map((s) => ({ ...s, name: s.name.replace(/ · (Tokenized|Test)$/, ""), logo: LOGOS[s.symbol] })),
     [stocks],
   );
 

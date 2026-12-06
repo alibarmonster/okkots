@@ -9,7 +9,7 @@ import { Eye } from "./brand/brand";
 import CreatorGiftWidget from "./CreatorGiftWidget";
 import { SiteHeader } from "./landing/site-header";
 import {
-  FEATURED_STOCKS,
+  getFeaturedStocks,
   OKKOTS_PLATFORM,
   getCreatorProfile,
   type CreatorProfile,
@@ -100,7 +100,7 @@ export default function CreatorGiftPage({ handle }: CreatorGiftPageProps) {
           <CreatorGiftWidget
             platform={OKKOTS_PLATFORM}
             handle={profile.handle}
-            stocks={FEATURED_STOCKS}
+            stocks={getFeaturedStocks()}
             quickAmounts={profile.quickAmounts}
           />
         </section>
