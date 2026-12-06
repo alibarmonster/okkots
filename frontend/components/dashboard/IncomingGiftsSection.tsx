@@ -17,6 +17,21 @@ export interface IncomingGiftRow {
   cardTheme: string;
   message: string;
   nftTokenId?: string;
+  /** Seconds; a TIME gift cannot be claimed before it. */
+  unlockTimestamp: bigint;
+  /** Seconds; the escrow refuses claims from this moment on. */
+  expiryTimestamp: bigint;
+}
+
+/**
+ * Whether the creator can claim `gift` right now: still pending, past its
+ * unlock time and before its expiry (the escrow reverts `Expired` at or
+ * after expiry, so such a gift must not offer a Claim action).
+ * @param nowSeconds Current unix time in seconds.
+ */
+export function isClaimable(gift: IncomingGiftRow, nowSeconds: number): boolean {
+  const now = BigInt(nowSeconds);
+  return gift.status === "PENDING" && now >= gift.unlockTimestamp && now < gift.expiryTimestamp;
 }
 
 function usd(basis: bigint): number {
@@ -41,6 +56,10 @@ export interface IncomingGiftsSectionProps {
   /** Which subsection to render; defaults to both stacked. */
   part?: "attention" | "recent" | "both";
   onViewAll?: () => void;
+  /** Unix seconds used to decide which gifts are claimable; defaults to now. */
+  now?: number;
+  /** Set when the incoming gifts read failed, so the empty state never claims "all caught up". */
+  error?: string;
 }
 
 /**
@@ -52,8 +71,15 @@ export function IncomingGiftsSection({
   mode = "overview",
   part = "both",
   onViewAll,
+  now = Math.floor(Date.now() / 1000),
+  error,
 }: IncomingGiftsSectionProps) {
-  const pending = gifts.filter((g) => g.status === "PENDING");
+  const pending = gifts.filter((g) => isClaimable(g, now));
+  const errorNotice = error ? (
+    <p role="alert" className="rounded-[28px] bg-pink-50 p-5 text-sm break-words text-loss">
+      Couldn&rsquo;t load incoming gifts: {error}
+    </p>
+  ) : null;
   const visible = mode === "overview" ? gifts.slice(0, 6) : gifts;
   const showAttention = part === "attention" || part === "both";
   const showRecent = part === "recent" || part === "both";
@@ -67,7 +93,7 @@ export function IncomingGiftsSection({
             title="Needs your attention"
             meta={pending.length > 0 ? `${pending.length}` : undefined}
           />
-          {pending.length > 0 ? (
+          {errorNotice ?? (pending.length > 0 ? (
             <div className="rounded-[28px] bg-card">
               <ul className="divide-y divide-line">
                 {pending.map((g) => (
@@ -113,7 +139,7 @@ export function IncomingGiftsSection({
                 receive tokenized stocks.
               </span>
             </div>
-          )}
+          ))}
         </section>
       )}
 
@@ -137,6 +163,7 @@ export function IncomingGiftsSection({
               }
             />
 
+            {errorNotice ?? (
             <div className="rounded-[28px] bg-card px-5">
               {visible.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">No gifts received yet.</p>
@@ -168,7 +195,7 @@ export function IncomingGiftsSection({
                         </div>
                       </div>
                       <div className="shrink-0">
-                        {g.status === "PENDING" ? (
+                        {isClaimable(g, now) ? (
                           <Link
                             href={`/claim/${g.id}`}
                             className="inline-flex h-8 items-center rounded-full bg-paper-2 px-3.5 text-xs font-bold text-ink transition-colors hover:bg-yellow"
@@ -189,6 +216,7 @@ export function IncomingGiftsSection({
                 </ul>
               )}
             </div>
+            )}
           </>
         )}
       </section>

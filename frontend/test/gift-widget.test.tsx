@@ -5,6 +5,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { getFeaturedStocks } from "../lib/registry";
 import { GiftWidget, type GiftRequest, type GiftStock } from "../components/ui/gift-widget/gift-widget";
 
 const AAPL: GiftStock = { symbol: "AAPLc", name: "Apple", address: "0x1111111111111111111111111111111111111111" };
@@ -30,6 +31,23 @@ afterEach(() => {
 });
 
 describe("GiftWidget", () => {
+  it("fetches the price once across rerenders when the stocks list is stable", async () => {
+    const stocks = getFeaturedStocks({
+      deployed: true,
+      chainId: 84532,
+      startBlock: 1,
+      contracts: { stock: "0x132E7Db4957174270A4f6f3201cB5857B085970A" },
+    });
+    const getPrice = vi.fn(async () => ({ price: 200, updatedAt: Math.floor(Date.now() / 1000), decimals: 18 }));
+    const ui = () => <GiftWidget recipient="alice" stocks={stocks} getPrice={getPrice} onGift={vi.fn()} />;
+    const { rerender } = render(ui());
+    for (let i = 0; i < 3; i++) {
+      rerender(ui());
+      await act(async () => {});
+    }
+    expect(getPrice).toHaveBeenCalledTimes(1);
+  });
+
   it("waits for an amount, then converts USDC to the stock without a quote button", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { getQuote } = setup();

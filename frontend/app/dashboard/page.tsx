@@ -4,9 +4,11 @@
 // or treasury mechanics.
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { getAddress } from "viem";
 
 import {
   IncomingGiftsSection,
+  isClaimable,
   type IncomingGiftRow,
 } from "../../components/dashboard/IncomingGiftsSection";
 import { OverlayWidgetCard } from "../../components/dashboard/OverlayWidgetCard";
@@ -23,6 +25,7 @@ import {
   encodeRefundExpiredGift,
   readPortfolio,
 } from "../../lib/escrow";
+import { indexerQuery, toBigInt } from "../../lib/indexer";
 import { OKKOTS_PLATFORM, type CreatorProfile } from "../../lib/registry";
 import { useSession } from "../../lib/session";
 import { handleHash } from "../../lib/voucher";
@@ -56,82 +59,79 @@ function revertReason(e: unknown): string {
   return errorMessage(e);
 }
 
-/** One row of each root the positions query reads; BigInt fields arrive as strings. */
+/** One row of each root the positions query reads; `numeric` fields arrive as strings or numbers. */
 interface PositionsQueryResult {
-  giftsSent: {
-    id: string;
-    status: "PENDING" | "CLAIMED" | "REFUNDED";
-    token: string;
-    rawAmount: string;
-    costBasisUSD: string;
-    expiryTimestamp: string;
-  }[];
-  contributions: { id: string; potId: string; amount: string; costBasisUSD: string; refunded: boolean }[];
-  pots: { id: string; expiry: string; token: string }[];
+  giftsSent: { id: string; status: "PENDING" | "CLAIMED" | "REFUNDED"; token: string; rawAmount: string | number; costBasisUSD: string | number; expiryTimestamp: string | number }[];
+  contributions: { id: string; potId: string; amount: string | number; costBasisUSD: string | number; refunded: boolean }[];
+  pots: { id: string; expiry: string | number; token: string }[];
 }
 
+/** Incoming gift rows; `numeric` fields arrive as strings or numbers. */
 interface IncomingGiftsQueryResult {
-  GiftEntity?: {
+  GiftEntity: {
     id: string;
     status: "PENDING" | "CLAIMED" | "REFUNDED";
     sender: string;
     token: string;
-    rawAmount: string;
-    costBasisUSD: string;
+    rawAmount: string | number;
+    costBasisUSD: string | number;
     cardTheme: string;
     message: string;
-    nftTokenId?: string | null;
+    nftTokenId?: string | number | null;
+    unlockTimestamp: string | number;
+    expiryTimestamp: string | number;
   }[];
 }
 
+/** Most incoming gifts one dashboard load reads. */
+const INCOMING_GIFTS_LIMIT = 100;
+
 const POSITIONS_QUERY = `
-  query Dashboard($sender: String!, $handleHash: Bytes!) {
-    giftsSent: GiftEntity(filter: { sender: { equal: $sender }, handleHash: { equal: $handleHash } }) {
+  query Dashboard($sender: String!, $handleHash: String!) {
+    giftsSent: GiftEntity(where: { sender: { _eq: $sender }, handleHash: { _eq: $handleHash } }) {
       id status token rawAmount costBasisUSD expiryTimestamp
     }
-    contributions: ContributionEntity(filter: { contributor: { equal: $sender } }) {
+    contributions: ContributionEntity(where: { contributor: { _eq: $sender } }) {
       id potId amount costBasisUSD refunded
     }
-    pots: PotEntity(filter: { handleHash: { equal: $handleHash } }) {
+    pots: PotEntity(where: { handleHash: { _eq: $handleHash } }) {
       id expiry token
     }
   }
 `;
 
+// GiftEntity has no creation time. Expiry is the unlock time plus a fixed
+// claim window, so ordering by expiry orders by unlock time: the closest
+// stand-in for "most recent" the indexer offers today.
 const INCOMING_GIFTS_QUERY = `
-  query IncomingGifts($handleHash: Bytes!) {
-    GiftEntity(filter: { handleHash: { equal: $handleHash } }) {
+  query IncomingGifts($handleHash: String!, $limit: Int!) {
+    GiftEntity(
+      where: { handleHash: { _eq: $handleHash } }
+      order_by: { expiryTimestamp: desc }
+      limit: $limit
+    ) {
       id status sender token rawAmount costBasisUSD cardTheme message nftTokenId
+      unlockTimestamp expiryTimestamp
     }
   }
 `;
 
-async function fetchPositions(
-  sender: Address,
-  hash: `0x${string}`,
-): Promise<{ positions: Position[]; giftsSent: number }> {
-  const endpoint = process.env.NEXT_PUBLIC_INDEXER_HTTP;
-  if (!endpoint) throw new Error("indexer not configured: set NEXT_PUBLIC_INDEXER_HTTP");
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ query: POSITIONS_QUERY, variables: { sender, handleHash: hash } }),
+async function fetchPositions(sender: Address, hash: `0x${string}`): Promise<{ positions: Position[]; giftsSent: number }> {
+  const data = await indexerQuery<PositionsQueryResult>(POSITIONS_QUERY, {
+    // Envio stores addresses checksummed; wallets report lowercase
+    sender: getAddress(sender),
+    handleHash: hash,
   });
-  if (!res.ok) throw new Error(`indexer query failed: HTTP ${res.status}`);
-  const body = (await res.json()) as { data?: PositionsQueryResult; errors?: { message: string }[] };
-  if (body.errors?.length) throw new Error(`indexer query failed: ${body.errors[0].message}`);
-  const data = body.data;
-  if (!data) throw new Error("indexer query failed: no data");
   const gifts: Position[] = data.giftsSent
     .filter((g) => g.status !== "REFUNDED")
     .map((g) => ({
       id: g.id,
       kind: "gift" as const,
       token: g.token as Address,
-      rawAmount: BigInt(g.rawAmount),
-      costBasisUSD: BigInt(g.costBasisUSD),
+      rawAmount: toBigInt(g.rawAmount),
+      costBasisUSD: toBigInt(g.costBasisUSD),
       status: g.status === "CLAIMED" ? ("CLAIMED" as const) : ("PENDING" as const),
-      expiry: BigInt(g.expiryTimestamp),
+      expiry: toBigInt(g.expiryTimestamp),
     }));
   const potById = new Map(data.pots.map((p) => [p.id, p]));
   const stakes: Position[] = data.contributions
@@ -143,41 +143,38 @@ async function fetchPositions(
         potId: c.potId,
         kind: "pot" as const,
         token: pot.token as Address,
-        rawAmount: BigInt(c.amount),
-        costBasisUSD: BigInt(c.costBasisUSD),
+        rawAmount: toBigInt(c.amount),
+        costBasisUSD: toBigInt(c.costBasisUSD),
         status: "PENDING" as const,
-        expiry: BigInt(pot.expiry),
+        expiry: toBigInt(pot.expiry),
       };
     });
   return { positions: [...gifts, ...stakes], giftsSent: data.giftsSent.length };
 }
 
-/** Fetches incoming gifts for `hash`, failing soft so mocked/offline runs keep working. */
+/**
+ * Fetches incoming gifts for `hash`, newest first.
+ * @throws Error when the indexer read fails, so the studio can say so
+ *   instead of showing an empty "all caught up" queue.
+ */
 async function fetchIncomingGifts(hash: `0x${string}`): Promise<IncomingGiftRow[]> {
-  const endpoint = process.env.NEXT_PUBLIC_INDEXER_HTTP;
-  if (!endpoint) return [];
-  try {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ query: INCOMING_GIFTS_QUERY, variables: { handleHash: hash } }),
-    });
-    if (!res.ok) return [];
-    const body = (await res.json()) as { data?: IncomingGiftsQueryResult };
-    return (body.data?.GiftEntity ?? []).map((g) => ({
-      id: g.id,
-      status: g.status,
-      sender: g.sender,
-      token: g.token as Address,
-      rawAmount: BigInt(g.rawAmount),
-      costBasisUSD: BigInt(g.costBasisUSD),
-      cardTheme: g.cardTheme,
-      message: g.message,
-      nftTokenId: g.nftTokenId ?? undefined,
-    }));
-  } catch {
-    return [];
-  }
+  const data = await indexerQuery<IncomingGiftsQueryResult>(INCOMING_GIFTS_QUERY, {
+    handleHash: hash,
+    limit: INCOMING_GIFTS_LIMIT,
+  });
+  return data.GiftEntity.map((g) => ({
+    id: g.id,
+    status: g.status,
+    sender: g.sender,
+    token: g.token as Address,
+    rawAmount: toBigInt(g.rawAmount),
+    costBasisUSD: toBigInt(g.costBasisUSD),
+    cardTheme: g.cardTheme,
+    message: g.message,
+    nftTokenId: g.nftTokenId == null ? undefined : String(g.nftTokenId),
+    unlockTimestamp: toBigInt(g.unlockTimestamp),
+    expiryTimestamp: toBigInt(g.expiryTimestamp),
+  }));
 }
 
 function Dashboard() {
@@ -204,6 +201,7 @@ function Dashboard() {
   const [state, setState] = useState<DashboardDataState>("loading");
   const [portfolio, setPortfolio] = useState<Portfolio>();
   const [incomingGifts, setIncomingGifts] = useState<IncomingGiftRow[]>([]);
+  const [incomingError, setIncomingError] = useState<string>();
   const [wallet, setWallet] = useState<Address>();
   const [positions, setPositions] = useState<Position[]>();
   const [giftsSent, setGiftsSent] = useState<number>();
@@ -227,6 +225,7 @@ function Dashboard() {
     setError(undefined);
     // a new identity must not keep showing the previous one's gifts and Claim links
     setIncomingGifts([]);
+    setIncomingError(undefined);
     readPortfolio(hash)
       .then((p) => {
         if (cancelled) return;
@@ -238,9 +237,13 @@ function Dashboard() {
         setError(errorMessage(e));
         setState("error");
       });
-    fetchIncomingGifts(hash).then((rows) => {
-      if (!cancelled) setIncomingGifts(rows);
-    });
+    fetchIncomingGifts(hash)
+      .then((rows) => {
+        if (!cancelled) setIncomingGifts(rows);
+      })
+      .catch((e) => {
+        if (!cancelled) setIncomingError(errorMessage(e));
+      });
     return () => {
       cancelled = true;
     };
@@ -288,7 +291,8 @@ function Dashboard() {
 
   const creatorHandle = registeredProfile?.handle ?? handle;
   const ownerId = session.user ? `${session.user.platform}:${session.user.handle}` : undefined;
-  const pendingCount = incomingGifts.filter((g) => g.status === "PENDING").length;
+  const now = Math.floor(Date.now() / 1000);
+  const pendingCount = incomingGifts.filter((g) => isClaimable(g, now)).length;
   const creatorHref =
     registeredProfile || platform === OKKOTS_PLATFORM
       ? `/${creatorHandle ?? "alice"}`
@@ -376,7 +380,7 @@ function Dashboard() {
               </p>
             )}
 
-            <IncomingGiftsSection gifts={incomingGifts} part="attention" />
+            <IncomingGiftsSection gifts={incomingGifts} part="attention" now={now} error={incomingError} />
 
             <div className="grid gap-4 lg:grid-cols-2">
               <QuickGiftLinkCard handle={creatorHandle} />
@@ -385,6 +389,8 @@ function Dashboard() {
                 part="recent"
                 mode="overview"
                 onViewAll={() => setActiveTab("gifts")}
+                now={now}
+                error={incomingError}
               />
             </div>
 
@@ -408,7 +414,9 @@ function Dashboard() {
           </>
         )}
 
-        {activeTab === "gifts" && <IncomingGiftsSection gifts={incomingGifts} mode="full" />}
+        {activeTab === "gifts" && (
+          <IncomingGiftsSection gifts={incomingGifts} mode="full" now={now} error={incomingError} />
+        )}
 
         {activeTab === "overlay" && <OverlayWidgetCard handle={creatorHandle} expanded />}
 
