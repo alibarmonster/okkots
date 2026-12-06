@@ -42,6 +42,8 @@ type GiftEntity {
   priceUpdatedAt: BigInt!
   unlockTimestamp: BigInt!
   expiryTimestamp: BigInt!
+  # Unix seconds of the block that emitted GiftCreated (send time, not unlock).
+  createdAt: BigInt!
   unlockType: Int!
   platform: String!
   handle: String!

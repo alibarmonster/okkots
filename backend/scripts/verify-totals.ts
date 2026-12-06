@@ -68,7 +68,7 @@ const MESSAGE_B = "maybe next stream";
 const ZERO_BYTES32 = "0x0000000000000000000000000000000000000000000000000000000000000000" as Hash;
 
 type Row = { group: string; field: string; chain: unknown; idx: unknown };
-type DecodedEvent = { eventName: string | undefined; args: Record<string, unknown> };
+type DecodedEvent = { eventName: string | undefined; args: Record<string, unknown>; blockNumber: bigint; blockTimestamp: bigint };
 
 /** Foundry binaries: prefer $HOME/.foundry/bin, fall back to PATH. */
 function foundryBin(name: string): string {
@@ -247,6 +247,7 @@ async function replayEvents(logs: DecodedEvent[], context: EvmOnEventContext): P
         contractName: "StonkGiftEscrow",
         chainId: CHAIN_ID,
         params: log.args,
+        block: { number: Number(log.blockNumber), timestamp: Number(log.blockTimestamp) },
       },
       context,
     });
@@ -263,9 +264,20 @@ async function decodeEscrowLogs(
   raw.sort((a, b) =>
     a.blockNumber === b.blockNumber ? a.logIndex - b.logIndex : Number(a.blockNumber - b.blockNumber),
   );
+  const timestamps = new Map<bigint, bigint>();
+  for (const log of raw) {
+    if (timestamps.has(log.blockNumber)) continue;
+    const block = await publicClient.getBlock({ blockNumber: log.blockNumber });
+    timestamps.set(log.blockNumber, block.timestamp);
+  }
   return raw.map((log) => {
     const decoded = decodeEventLog({ abi, data: log.data, topics: log.topics });
-    return { eventName: decoded.eventName, args: decoded.args as unknown as Record<string, unknown> };
+    return {
+      eventName: decoded.eventName,
+      args: decoded.args as unknown as Record<string, unknown>,
+      blockNumber: log.blockNumber,
+      blockTimestamp: timestamps.get(log.blockNumber) as bigint,
+    };
   });
 }
 

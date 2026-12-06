@@ -8,7 +8,10 @@
 // (Task 38), so consumers format raw amounts at the token's own scale,
 // never a fixed 1e18. payToken and payAmount ride verbatim from the
 // event (the zero address and zero for stock-paid gifts), so consumers
-// can tell the two routes apart. String params are stored verbatim,
+// can tell the two routes apart. createdAt is the emitting block's unix
+// seconds (event.block.timestamp is a number, stored as BigInt), set once
+// at creation and carried through claim and refund by the entity spread.
+// String params are stored verbatim,
 // never assumed single-line.
 
 import type { EvmOnEventHandler, Global } from "envio";
@@ -57,6 +60,7 @@ export const onGiftCreated: EvmOnEventHandler<GiftCreatedEvent> = async ({ event
     priceUpdatedAt: p.priceUpdatedAt,
     unlockTimestamp: p.unlockTimestamp,
     expiryTimestamp: p.expiryTimestamp,
+    createdAt: BigInt(event.block.timestamp),
     unlockType: Number(p.unlockType),
     platform: p.platform,
     handle: p.handle,
