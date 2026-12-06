@@ -1,0 +1,242 @@
+"use client";
+
+import { useState, type ComponentType, type ReactNode } from "react";
+import Link from "next/link";
+import {
+  Gift,
+  LayoutDashboard,
+  Menu,
+  MonitorPlay,
+  SlidersHorizontal,
+  Wallet,
+  X,
+} from "lucide-react";
+
+import type { Address } from "../../lib/chain";
+import type { Session } from "../../lib/session";
+
+export type StudioTab = "overview" | "gifts" | "overlay" | "positions" | "profile";
+
+interface NavItem {
+  id: StudioTab;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+}
+
+const NAV_GROUPS: { group: string; items: NavItem[] }[] = [
+  {
+    group: "Creator",
+    items: [
+      { id: "overview", label: "Overview", icon: LayoutDashboard },
+      { id: "gifts", label: "Incoming gifts", icon: Gift },
+      { id: "overlay", label: "Overlay", icon: MonitorPlay },
+    ],
+  },
+  {
+    group: "Escrow",
+    items: [{ id: "positions", label: "Sent & refunds", icon: Wallet }],
+  },
+  {
+    group: "Settings",
+    items: [{ id: "profile", label: "Profile & link", icon: SlidersHorizontal }],
+  },
+];
+
+const TAB_LABELS: Record<StudioTab, string> = {
+  overview: "Overview",
+  gifts: "Incoming gifts",
+  overlay: "Overlay",
+  positions: "Sent & refunds",
+  profile: "Profile & link",
+};
+
+export interface StudioShellProps {
+  activeTab: StudioTab;
+  onTabChange: (tab: StudioTab) => void;
+  handle?: string;
+  creatorHref?: string;
+  pendingCount?: number;
+  session: Session;
+  wallet?: Address;
+  children: ReactNode;
+}
+
+function shortAddress(address: Address): string {
+  return `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
+
+function NavList({
+  activeTab,
+  pendingCount,
+  onSelect,
+}: {
+  activeTab: StudioTab;
+  pendingCount?: number;
+  onSelect: (tab: StudioTab) => void;
+}) {
+  return (
+    <nav aria-label="Studio" className="space-y-5">
+      {NAV_GROUPS.map((group) => (
+        <div key={group.group}>
+          <p className="px-2 font-mono text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
+            {group.group}
+          </p>
+          <ul className="mt-1.5 space-y-0.5">
+            {group.items.map((item) => {
+              const active = activeTab === item.id;
+              const Icon = item.icon;
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => onSelect(item.id)}
+                    className={`flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-left text-sm font-medium transition-colors ${
+                      active
+                        ? "bg-paper-2 text-ink"
+                        : "text-text-secondary hover:bg-paper-2/70 hover:text-ink"
+                    }`}
+                  >
+                    <Icon className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{item.label}</span>
+                    {item.id === "gifts" && pendingCount !== undefined && pendingCount > 0 ? (
+                      <span className="ml-auto rounded-full bg-pink-50 px-2 py-0.5 font-mono text-[11px] font-bold text-pink-700 tabular">
+                        {pendingCount}
+                      </span>
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * Creator studio frame: 240px sticky left sidebar, 48px sticky breadcrumb
+ * bar with session/wallet badges, and single-purpose main column on paper-2.
+ */
+export function StudioShell({
+  activeTab,
+  onTabChange,
+  handle,
+  creatorHref,
+  pendingCount,
+  session,
+  wallet,
+  children,
+}: StudioShellProps) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const displayHandle = handle || "creator";
+  const initial = displayHandle.slice(0, 1).toUpperCase();
+  const profileLink = creatorHref ?? (handle ? `/${handle}` : "/");
+
+  function selectTab(tab: StudioTab) {
+    onTabChange(tab);
+    setMobileOpen(false);
+  }
+
+  return (
+    <div className="min-h-dvh bg-paper-2 md:grid md:grid-cols-[240px_minmax(0,1fr)]">
+      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-paper px-3 py-4 md:flex">
+        <Link href="/" className="px-2 font-mono text-sm font-semibold tracking-[0.14em] text-ink">
+          OKKOTS
+        </Link>
+        <p className="mt-1 px-2 font-mono text-[11px] text-muted-foreground">Creator studio</p>
+
+        <div className="mt-6 flex-1 overflow-y-auto">
+          <NavList activeTab={activeTab} pendingCount={pendingCount} onSelect={selectTab} />
+        </div>
+
+        <div className="border-t border-line pt-3">
+          <Link
+            href={profileLink}
+            className="flex items-center gap-2.5 rounded-md p-2 transition-colors hover:bg-paper-2"
+          >
+            <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-pink font-mono text-xs font-bold text-white">
+              {initial}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium text-ink">@{displayHandle}</span>
+              <span className="block font-mono text-[11px] text-muted-foreground">
+                View creator page
+              </span>
+            </span>
+          </Link>
+        </div>
+      </aside>
+
+      <div className="min-w-0 bg-paper-2">
+        <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line bg-paper/90 px-4 backdrop-blur-md md:px-6">
+          <button
+            type="button"
+            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-ink hover:bg-paper-2 md:hidden"
+            aria-label={mobileOpen ? "Close studio menu" : "Open studio menu"}
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen((open) => !open)}
+          >
+            {mobileOpen ? <X className="size-4" aria-hidden="true" /> : <Menu className="size-4" aria-hidden="true" />}
+          </button>
+
+          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Studio</span>
+            <span className="text-muted-foreground" aria-hidden="true">
+              /
+            </span>
+            <span className="font-medium text-ink">{TAB_LABELS[activeTab]}</span>
+          </nav>
+
+          <div className="ml-auto flex items-center gap-2.5">
+            {wallet && (
+              <span className="hidden rounded-full border border-line bg-paper-2 px-2.5 py-0.5 font-mono text-[11px] text-text-secondary sm:inline-flex">
+                {shortAddress(wallet)}
+              </span>
+            )}
+            {session.mode === "privy" ? (
+              session.user ? (
+                <button
+                  type="button"
+                  onClick={() => void session.logout()}
+                  className="inline-flex h-8 cursor-pointer items-center rounded-md border border-line bg-paper px-3 font-mono text-xs text-ink transition-colors hover:bg-paper-2"
+                >
+                  Sign out
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!session.ready}
+                  onClick={() => void session.login()}
+                  className="inline-flex h-8 cursor-pointer items-center rounded-full bg-ink px-4 font-mono text-xs text-paper transition-colors hover:bg-pink disabled:opacity-50"
+                >
+                  Sign in
+                </button>
+              )
+            ) : null}
+          </div>
+        </header>
+
+        {mobileOpen && (
+          <div className="border-b border-line bg-paper px-4 py-4 md:hidden">
+            <NavList activeTab={activeTab} pendingCount={pendingCount} onSelect={selectTab} />
+            {/* the sidebar's home and creator-page links are hidden below md */}
+            <div className="mt-3 flex gap-2 border-t border-line pt-3 font-mono text-xs">
+              <Link href="/" className="rounded-md px-2 py-1.5 text-ink hover:bg-paper-2">
+                Home
+              </Link>
+              <Link href={profileLink} className="rounded-md px-2 py-1.5 text-ink hover:bg-paper-2">
+                View creator page
+              </Link>
+            </div>
+          </div>
+        )}
+
+        <main id="main" className="mx-auto w-full max-w-[1100px] p-4 md:p-6 lg:p-8">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

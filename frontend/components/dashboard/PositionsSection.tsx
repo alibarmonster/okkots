@@ -50,12 +50,25 @@ export function PositionsSection({
         </button>
       </div>
 
+      {!wallet && (
+        <p className="text-sm text-muted-foreground">
+          Connect an Ethereum wallet to inspect gifts you sent to this handle and reclaim expired
+          escrow positions.
+        </p>
+      )}
+
       {wallet && positions && (
         <div className="flex flex-col gap-3 border-t-2 border-dashed border-line pt-5">
           <h3 className="display text-[22px] text-ink">Your positions in this handle</h3>
-          <div className="overflow-x-auto">
-            <PortfolioTable now={now} positions={positions} onRefund={onRefund} />
-          </div>
+          {positions.length === 0 ? (
+            <p className="text-sm font-medium text-text-secondary">
+              No escrow positions found for this wallet in this handle.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <PortfolioTable now={now} positions={positions} onRefund={onRefund} />
+            </div>
+          )}
         </div>
       )}
     </section>

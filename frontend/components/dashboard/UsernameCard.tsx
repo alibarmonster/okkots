@@ -18,7 +18,7 @@ export interface UsernameCardProps {
   onRegistered: (profile: CreatorProfile) => void;
 }
 
-/** Saweria/SociaBuzz-style okkots username registration & profile card. */
+/** Studio profile settings card for claiming and editing the creator's `/[handle]` gift link. */
 export function UsernameCard({ currentHandle, ownerId, onRegistered }: UsernameCardProps) {
   const initialProfile = currentHandle ? getCreatorProfile(currentHandle) : null;
   const [handleInput, setHandleInput] = useState(initialProfile?.handle ?? currentHandle ?? "");
@@ -78,8 +78,8 @@ export function UsernameCard({ currentHandle, ownerId, onRegistered }: UsernameC
             Your okkots username
           </h2>
           <p className="mt-1.5 max-w-xl text-[14.5px] font-medium text-text-secondary">
-            Register an okkots-only link like <span className="font-mono text-ink">/alice</span>.
-            Viewers can only send tokenized stocks to registered usernames on our platform.
+            Register an okkots link like <span className="font-mono text-ink">/alice</span> so
+            viewers can send tokenized stocks straight to your handle.
           </p>
           </div>
         </div>
@@ -150,7 +150,7 @@ export function UsernameCard({ currentHandle, ownerId, onRegistered }: UsernameC
           </p>
         )}
 
-        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+        <div className="flex flex-wrap items-center gap-2.5 sm:col-span-2">
           <button
             type="submit"
             className="inline-flex h-12 cursor-pointer items-center justify-center rounded-full bg-pink px-6 text-[15px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.97]"

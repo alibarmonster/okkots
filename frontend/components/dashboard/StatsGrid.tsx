@@ -5,6 +5,7 @@ import { CircleDollarSign, Gift, Hourglass, PartyPopper, Send, type LucideIcon }
 import { Eye, IconBadge, TONE, type Tone } from "../brand/brand";
 import type { Portfolio } from "../../lib/escrow";
 import { formatUSD } from "../../lib/format";
+import { SectionHeading } from "./SectionHeading";
 
 /** Skeleton labels in the live grid's order, so loading never shifts layout. */
 export const GRID_KEYS = [
@@ -99,15 +100,12 @@ export function StatsGrid({ state, portfolio, giftsSent }: StatsGridProps) {
 
   if (state === "live" && portfolio) {
     return (
-      <section>
-        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 px-1">
-          <h2 className="display text-[30px] leading-tight break-words text-ink">
-            @{portfolio.handle} on {portfolio.platform}
-          </h2>
-          <span className="rounded-full bg-card px-3 py-1 font-mono text-xs text-text-secondary">
-            deposit cost basis
-          </span>
-        </div>
+      <section aria-labelledby="portfolio-stats">
+        <SectionHeading
+          id="portfolio-stats"
+          title={`@${portfolio.handle} on ${portfolio.platform}`}
+          meta="deposit cost basis"
+        />
 
         <dl className={GRID}>
           <Tile k="portfolio value" big>
@@ -120,23 +118,39 @@ export function StatsGrid({ state, portfolio, giftsSent }: StatsGridProps) {
           </Tile>
 
           <Tile k="pending">
-            <dd className="mt-5 font-mono text-[14px] leading-snug font-medium break-all tabular">
-              {portfolio.pendingAmount.toString()} raw units
+            <dd className="mt-4">
+              <span className="display block text-[28px] leading-none tabular">
+                {formatUSD(usd(portfolio.pendingCostBasis))}
+              </span>
+              <span className="mt-2 block font-mono text-[12px] leading-snug font-medium break-all tabular opacity-85">
+                {portfolio.pendingAmount.toString()} raw units
+              </span>
             </dd>
           </Tile>
 
           <Tile k="claimed">
-            <dd className="mt-5 font-mono text-[14px] leading-snug font-medium break-all tabular">
-              {portfolio.claimedAmount.toString()} raw units
+            <dd className="mt-4">
+              <span className="display block text-[28px] leading-none tabular">
+                {formatUSD(usd(portfolio.claimedCostBasis))}
+              </span>
+              <span className="mt-2 block font-mono text-[12px] leading-snug font-medium break-all tabular opacity-85">
+                {portfolio.claimedAmount.toString()} raw units
+              </span>
             </dd>
           </Tile>
 
           <Tile k="gifts received">
-            <dd className="display mt-4 text-[40px] leading-none tabular">{portfolio.totalGifts}</dd>
+            <dd className="mt-4">
+              <span className="display block text-[40px] leading-none tabular">{portfolio.totalGifts}</span>
+              <span className="mt-2 block text-[12px] font-semibold opacity-85">all-time on-chain</span>
+            </dd>
           </Tile>
 
           <Tile k="gifts sent">
-            <dd className="display mt-4 text-[40px] leading-none tabular">{giftsSent ?? "—"}</dd>
+            <dd className="mt-4">
+              <span className="display block text-[40px] leading-none tabular">{giftsSent ?? "—"}</span>
+              <span className="mt-2 block text-[12px] font-semibold opacity-85">connected wallet</span>
+            </dd>
           </Tile>
         </dl>
       </section>
