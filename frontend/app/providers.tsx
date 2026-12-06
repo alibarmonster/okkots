@@ -5,7 +5,7 @@
 // lib/session.ts are the only places allowed to import @privy-io/react-auth.
 import { PrivyProvider, useLogin, usePrivy } from "@privy-io/react-auth";
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 
 import { signedInRoute } from "../lib/routing/sign-in";
 import { buildPrivySession, SessionContext } from "../lib/session";
@@ -17,6 +17,11 @@ const privyAppId = process.env.NEXT_PUBLIC_PRIVY_APP_ID ?? "";
 function PrivySession({ children }: { children: ReactNode }) {
   const privy = usePrivy();
   const router = useRouter();
+  // Privy's login() closes over the render it came from and refuses while that
+  // render still saw a user; the session's self-healing login runs after a
+  // logout, so it must call the newest one.
+  const latest = useRef(privy);
+  latest.current = privy;
   // Fires after the modal login and after an X/Twitch OAuth redirect lands
   // back; the rules for where to go live in lib/routing/sign-in.ts.
   useLogin({
@@ -29,7 +34,7 @@ function PrivySession({ children }: { children: ReactNode }) {
       if (to) router.push(to);
     },
   });
-  return <SessionContext.Provider value={buildPrivySession(privy)}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider value={buildPrivySession({ ...privy, login: () => latest.current.login(), isAuthenticated: () => latest.current.authenticated })}>{children}</SessionContext.Provider>;
 }
 
 /**

@@ -100,6 +100,7 @@ describe("dashboard", () => {
     vi.mocked(readPortfolio).mockResolvedValue(portfolio());
     const session = buildPrivySession({
       ready: true,
+      authenticated: true,
       user: { linkedAccounts: [{ type: "twitch_oauth", username: "rani" }] },
       login: () => {},
       logout: async () => {},
