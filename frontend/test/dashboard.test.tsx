@@ -6,6 +6,7 @@
 // no network is touched.
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAddress } from "viem";
 
 const nav = vi.hoisted(() => ({ params: {} as Record<string, string | null> }));
 vi.mock("next/navigation", () => ({
@@ -148,6 +149,21 @@ describe("dashboard", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(
       "execution reverted: NotYetExpired()",
     );
+
+    // the positions read speaks Hasura: where/_eq, String! variables
+    const fetchMock = vi.mocked(globalThis.fetch);
+    const sent = JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body) as {
+      query: string;
+      variables: Record<string, string>;
+    };
+    expect(sent.query).toContain("giftsSent: GiftEntity(where: { sender: { _eq: $sender }, handleHash: { _eq: $handleHash } })");
+    expect(sent.query).toContain("contributions: ContributionEntity(where: { contributor: { _eq: $sender } })");
+    expect(sent.query).toContain("pots: PotEntity(where: { handleHash: { _eq: $handleHash } })");
+    expect(sent.query).toContain("$sender: String!, $handleHash: String!");
+    // the lowercase wallet is sent checksummed, matching Envio's stored casing
+    expect(sent.variables.sender).toBe(getAddress(`0x${"d".repeat(40)}`));
+    expect(sent.variables.sender).not.toBe(`0x${"d".repeat(40)}`);
+    expect(sent.query).not.toMatch(/filter:|\bequal:|Bytes!|ById\(/);
   });
 
   it("registers an okkots-only username in the dashboard so /[handle] works immediately", async () => {
