@@ -172,4 +172,70 @@ describe("dashboard", () => {
     expect(screen.getByRole("button", { name: "Enter an amount" })).toBeDefined();
     expect(screen.getByText("to @kaito")).toBeDefined();
   });
+
+  it("renders studio navigation without guild items and switches tabs cleanly", () => {
+    render(<DashboardPage />);
+
+    const studioNav = screen.getByRole("navigation", { name: "Studio" });
+    expect(studioNav.textContent).not.toMatch(/Guild|Quest|Battle|Jury|Treasury/i);
+
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(breadcrumb.textContent).toContain("Overview");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Overlay$/i }));
+    expect(breadcrumb.textContent).toContain("Overlay");
+    expect(screen.getByText("Add it to OBS")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Profile & link$/i }));
+    expect(breadcrumb.textContent).toContain("Profile & link");
+    expect(screen.getByLabelText("Username")).toBeDefined();
+  });
+
+  it("surfaces pending incoming gifts in Needs your attention and caught-up state otherwise", async () => {
+    process.env.NEXT_PUBLIC_INDEXER_HTTP = "http://127.0.0.1:8080";
+    vi.mocked(readPortfolio).mockResolvedValue(portfolio());
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            data: {
+              GiftEntity: [
+                {
+                  id: `0x${"cd".repeat(32)}`,
+                  status: "PENDING",
+                  sender: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+                  token: `0x${"0c".repeat(20)}`,
+                  rawAmount: "1000000000000000000",
+                  costBasisUSD: "2500000000",
+                  cardTheme: "diamond hands",
+                  message: "keep building",
+                  nftTokenId: null,
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      ),
+    );
+
+    render(<DashboardPage />);
+    const claimLinks = await screen.findAllByRole("link", { name: "Claim" });
+    expect(claimLinks[0].getAttribute("href")).toBe(`/claim/0x${"cd".repeat(32)}`);
+    expect(screen.getAllByText("$25.00").length).toBeGreaterThanOrEqual(1);
+
+    cleanup();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ data: { GiftEntity: [] } }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+    render(<DashboardPage />);
+    expect(await screen.findByText(/You’re all caught up/)).toBeDefined();
+  });
 });
