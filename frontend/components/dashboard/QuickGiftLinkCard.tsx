@@ -5,7 +5,7 @@ import { ArrowUpRight, Link2 } from "lucide-react";
 
 import { IconBadge } from "../brand/brand";
 
-import { FEATURED_STOCKS } from "../../lib/registry";
+import { getFeaturedStocks } from "../../lib/registry";
 
 export interface QuickGiftLinkCardProps {
   handle?: string;
@@ -41,7 +41,7 @@ export function QuickGiftLinkCard({ handle = "alice" }: QuickGiftLinkCardProps) 
             Supported stocks
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {FEATURED_STOCKS.map((stock) => (
+            {getFeaturedStocks().map((stock) => (
               <span
                 key={stock.symbol}
                 className="rounded-full bg-card px-3 py-1.5 font-mono text-xs font-medium text-ink"
