@@ -117,9 +117,11 @@ describe("landing redesign", () => {
 
     render(<CreatorGiftPage handle="alice" />);
     expect(screen.getByRole("heading", { level: 1, name: "Alice" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "AAPLc" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "NVDAc" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Send gift" })).toBeDefined();
+    // the gift widget: a stock picker preset to the first featured stock, and a
+    // send button that waits for an amount
+    expect(screen.getByRole("button", { name: "@alice gets: AAPLc" })).toBeDefined();
+    expect(screen.getByRole("button", { name: /^You pay: / })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Enter an amount" })).toBeDefined();
 
     cleanup();
 
@@ -127,6 +129,6 @@ describe("landing redesign", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "@unregistered is not registered on okkots" }),
     ).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Send gift" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Enter an amount" })).toBeNull();
   });
 });

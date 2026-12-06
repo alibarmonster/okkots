@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Gift, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ShieldCheck } from "lucide-react";
 
-import { Eye, IconBadge } from "./brand/brand";
+import { Eye } from "./brand/brand";
 
-import GiftForm from "./GiftForm";
+import CreatorGiftWidget from "./CreatorGiftWidget";
 import { SiteHeader } from "./landing/site-header";
 import {
   FEATURED_STOCKS,
@@ -96,17 +96,11 @@ export default function CreatorGiftPage({ handle }: CreatorGiftPageProps) {
           </div>
         </section>
 
-        <section className="sr-rise rounded-[40px] bg-card p-6 sm:p-9">
-          <div className="mb-6 flex items-center gap-4">
-            <IconBadge icon={Gift} tone="yellow" size={52} />
-            <h2 className="display text-[30px] leading-tight text-ink">
-              Gift a tokenized stock
-            </h2>
-          </div>
-          <GiftForm
+        <section aria-label="Gift a tokenized stock" className="sr-rise">
+          <CreatorGiftWidget
             platform={OKKOTS_PLATFORM}
             handle={profile.handle}
-            presets={FEATURED_STOCKS}
+            stocks={FEATURED_STOCKS}
             quickAmounts={profile.quickAmounts}
           />
         </section>

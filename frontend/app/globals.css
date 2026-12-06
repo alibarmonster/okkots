@@ -88,9 +88,13 @@ html {
   scrollbar-color: #d9bfa0 transparent;
 }
 
-:focus-visible {
-  outline: 3px solid #e0115f;
-  outline-offset: 2px;
+/* Base layer, so a field that draws its own focus ring (outline-none + a border or
+   focus-within on its wrapper) never also gets this outline drawn inside it. */
+@layer base {
+  :focus-visible {
+    outline: 3px solid #e0115f;
+    outline-offset: 2px;
+  }
 }
 
 .tabular {

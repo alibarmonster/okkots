@@ -168,6 +168,8 @@ describe("dashboard", () => {
     render(<CreatorGiftPage handle="kaito" />);
     expect(screen.getByRole("heading", { level: 1, name: "Kaito" })).toBeDefined();
     expect(screen.getByText("Live coding & tokenized equities.")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Send gift" })).toBeDefined();
+    // the gift widget addresses the new handle and waits for an amount
+    expect(screen.getByRole("button", { name: "Enter an amount" })).toBeDefined();
+    expect(screen.getByText("to @kaito")).toBeDefined();
   });
 });
