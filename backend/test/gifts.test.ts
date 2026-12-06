@@ -39,6 +39,7 @@ const PAY_TOKEN = "0x5000000000000000000000000000000000000005";
 const PAY_AMOUNT = 10_000_000n; // raw 6-decimal USDC
 // Multi-line on purpose: no handler may assume message or handle fits a
 // single line.
+const BLOCK_TIMESTAMP = 1_700_000_123; // envio exposes block.timestamp as a number
 const MESSAGE = "gg on the raid\nhere is something small\nfor the setup fund";
 
 /** In-memory stand-in for the envio handler context. */
@@ -109,6 +110,7 @@ function giftCreatedEvent(overrides: Partial<GiftCreatedEvent["params"]> = {}): 
       payAmount: 0n,
       ...overrides,
     },
+    block: { number: 100, timestamp: BLOCK_TIMESTAMP, hash: "0x00" },
   } as unknown as GiftCreatedEvent;
 }
 
@@ -207,4 +209,25 @@ test("created then refunded: pending and claimed zero, totalGifts kept", async (
   assert.ok(gift, "gift row exists after refund");
   assert.equal(gift.status, "REFUNDED");
   assert.equal(f.reputations.size, 0, "refund never bumps gifter reputation");
+});
+
+test("createdAt is the creation block timestamp and survives claim and refund", async () => {
+  for (const settle of ["claim", "refund"] as const) {
+    const f = fakeContext();
+    await seedRegistry(f.context, 18n);
+    await onGiftCreated({ event: giftCreatedEvent(), context: f.context });
+
+    const created = f.gifts.get(GIFT_ID);
+    assert.ok(created, "gift row exists after creation");
+    assert.equal(created.createdAt, BigInt(BLOCK_TIMESTAMP), "createdAt is the block timestamp as bigint");
+    assert.notEqual(created.createdAt, created.expiryTimestamp, "createdAt is not the expiry");
+
+    if (settle === "claim") await onGiftClaimed({ event: giftClaimedEvent(), context: f.context });
+    else await onGiftRefunded({ event: giftRefundedEvent(), context: f.context });
+
+    const settled = f.gifts.get(GIFT_ID);
+    assert.ok(settled, `gift row exists after ${settle}`);
+    assert.equal(settled.status, settle === "claim" ? "CLAIMED" : "REFUNDED");
+    assert.equal(settled.createdAt, BigInt(BLOCK_TIMESTAMP), `${settle} leaves createdAt unchanged`);
+  }
 });

@@ -90,6 +90,7 @@ function giftCreated(giftId: string, sender: string, amount: bigint, basis: bigi
       payToken: TOKEN,
       payAmount: 0n,
     },
+    block: { number: 100, timestamp: 1_700_000_050, hash: "0x00" },
   } as unknown as GiftCreatedEvent;
 }
 
