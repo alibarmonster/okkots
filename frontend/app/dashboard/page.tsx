@@ -4,6 +4,7 @@
 // quick gift link preview, and connected wallet escrow positions.
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { getAddress } from "viem";
 
 import { Eye } from "../../components/brand/brand";
 import { OverlayWidgetCard } from "../../components/dashboard/OverlayWidgetCard";
@@ -20,6 +21,7 @@ import {
   encodeRefundExpiredGift,
   readPortfolio,
 } from "../../lib/escrow";
+import { indexerQuery, toBigInt } from "../../lib/indexer";
 import { OKKOTS_PLATFORM, type CreatorProfile } from "../../lib/registry";
 import { useSession } from "../../lib/session";
 import { handleHash } from "../../lib/voucher";
@@ -53,50 +55,43 @@ function revertReason(e: unknown): string {
   return errorMessage(e);
 }
 
-/** One row of each root the positions query reads; BigInt fields arrive as strings. */
+/** One row of each root the positions query reads; `numeric` fields arrive as strings or numbers. */
 interface PositionsQueryResult {
-  giftsSent: { id: string; status: "PENDING" | "CLAIMED" | "REFUNDED"; token: string; rawAmount: string; costBasisUSD: string; expiryTimestamp: string }[];
-  contributions: { id: string; potId: string; amount: string; costBasisUSD: string; refunded: boolean }[];
-  pots: { id: string; expiry: string; token: string }[];
+  giftsSent: { id: string; status: "PENDING" | "CLAIMED" | "REFUNDED"; token: string; rawAmount: string | number; costBasisUSD: string | number; expiryTimestamp: string | number }[];
+  contributions: { id: string; potId: string; amount: string | number; costBasisUSD: string | number; refunded: boolean }[];
+  pots: { id: string; expiry: string | number; token: string }[];
 }
 
 const POSITIONS_QUERY = `
-  query Dashboard($sender: String!, $handleHash: Bytes!) {
-    giftsSent: GiftEntity(filter: { sender: { equal: $sender }, handleHash: { equal: $handleHash } }) {
+  query Dashboard($sender: String!, $handleHash: String!) {
+    giftsSent: GiftEntity(where: { sender: { _eq: $sender }, handleHash: { _eq: $handleHash } }) {
       id status token rawAmount costBasisUSD expiryTimestamp
     }
-    contributions: ContributionEntity(filter: { contributor: { equal: $sender } }) {
+    contributions: ContributionEntity(where: { contributor: { _eq: $sender } }) {
       id potId amount costBasisUSD refunded
     }
-    pots: PotEntity(filter: { handleHash: { equal: $handleHash } }) {
+    pots: PotEntity(where: { handleHash: { _eq: $handleHash } }) {
       id expiry token
     }
   }
 `;
 
 async function fetchPositions(sender: Address, hash: `0x${string}`): Promise<{ positions: Position[]; giftsSent: number }> {
-  const endpoint = process.env.NEXT_PUBLIC_INDEXER_HTTP;
-  if (!endpoint) throw new Error("indexer not configured: set NEXT_PUBLIC_INDEXER_HTTP");
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ query: POSITIONS_QUERY, variables: { sender, handleHash: hash } }),
+  const data = await indexerQuery<PositionsQueryResult>(POSITIONS_QUERY, {
+    // Envio stores addresses checksummed; wallets report lowercase
+    sender: getAddress(sender),
+    handleHash: hash,
   });
-  if (!res.ok) throw new Error(`indexer query failed: HTTP ${res.status}`);
-  const body = (await res.json()) as { data?: PositionsQueryResult; errors?: { message: string }[] };
-  if (body.errors?.length) throw new Error(`indexer query failed: ${body.errors[0].message}`);
-  const data = body.data;
-  if (!data) throw new Error("indexer query failed: no data");
   const gifts: Position[] = data.giftsSent
     .filter((g) => g.status !== "REFUNDED")
     .map((g) => ({
       id: g.id,
       kind: "gift" as const,
       token: g.token as Address,
-      rawAmount: BigInt(g.rawAmount),
-      costBasisUSD: BigInt(g.costBasisUSD),
+      rawAmount: toBigInt(g.rawAmount),
+      costBasisUSD: toBigInt(g.costBasisUSD),
       status: g.status === "CLAIMED" ? ("CLAIMED" as const) : ("PENDING" as const),
-      expiry: BigInt(g.expiryTimestamp),
+      expiry: toBigInt(g.expiryTimestamp),
     }));
   const potById = new Map(data.pots.map((p) => [p.id, p]));
   const stakes: Position[] = data.contributions
@@ -108,10 +103,10 @@ async function fetchPositions(sender: Address, hash: `0x${string}`): Promise<{ p
         potId: c.potId,
         kind: "pot" as const,
         token: pot.token as Address,
-        rawAmount: BigInt(c.amount),
-        costBasisUSD: BigInt(c.costBasisUSD),
+        rawAmount: toBigInt(c.amount),
+        costBasisUSD: toBigInt(c.costBasisUSD),
         status: "PENDING" as const,
-        expiry: BigInt(pot.expiry),
+        expiry: toBigInt(pot.expiry),
       };
     });
   return { positions: [...gifts, ...stakes], giftsSent: data.giftsSent.length };

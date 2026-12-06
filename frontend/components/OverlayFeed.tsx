@@ -1,7 +1,7 @@
 "use client";
-// OBS overlay feed per Task 33: one Envio GraphQL subscription over the
-// indexer's WebSocket (NEXT_PUBLIC_INDEXER_WS) carrying every gift for
-// the routed handle. Figures shown: total value, pending vs claimed as
+// OBS overlay feed per Task 33: Hasura GraphQL subscriptions (graphql-
+// transport-ws) over the indexer's WebSocket (NEXT_PUBLIC_INDEXER_WS)
+// carrying every gift and the gifter leaderboard for the routed handle. Figures shown: total value, pending vs claimed as
 // separate figures, the top gifter and the last five gifts. The socket
 // reconnects with capped doubling backoff, and the states OBS must never
 // see blank (connecting, reconnecting, missing indexer, subscription
@@ -11,26 +11,27 @@
 import { useEffect, useRef, useState } from "react";
 
 import { formatUSD } from "../lib/format";
+import { parseIndexerJson, toBigInt } from "../lib/indexer";
 
 /** Gift lifecycle words as the indexer's GraphQL enum delivers them. */
 type GiftStatus = "PENDING" | "CLAIMED" | "REFUNDED";
 
-/** One GiftEntity row from the subscription; BigInt fields arrive as JSON strings. */
+/** One GiftEntity row from the subscription; `numeric` fields arrive as strings or numbers. */
 interface OverlayGift {
   id: string;
   status: GiftStatus;
   sender: string;
-  costBasisUSD: string;
+  costBasisUSD: string | number;
   cardTheme: string;
   message: string;
 }
 
-/** One GifterStats leaderboard row (F3); BigInt fields arrive as strings. */
+/** One GifterStats leaderboard row (F3); `numeric` fields arrive as strings or numbers. */
 interface OverlayStats {
   id: string;
   sender: string;
   giftCount: number;
-  costBasisUSDTotal: string;
+  costBasisUSDTotal: string | number;
 }
 
 /** Props: routed identity plus its HandleLib hash used as the filter. */
@@ -47,7 +48,7 @@ type ConnStatus = "connecting" | "live" | "reconnecting" | "error";
 interface GiftAlert {
   id: string;
   sender: string;
-  costBasisUSD: string;
+  costBasisUSD: string | number;
   cardTheme: string;
   message: string;
 }
@@ -60,16 +61,26 @@ const RETRY_BASE_MS = 500;
 /** Backoff ceiling: a down indexer is retried at most every 8 s. */
 const RETRY_MAX_MS = 8000;
 
-/**
- * Subscription over the handle's gifts, in the Envio WebSocket protocol's
- * `start-subscription` payload shape.
- */
-function subscriptionQuery(hash: `0x${string}`): string {
+/** graphql-transport-ws subprotocol Hasura speaks. */
+const WS_PROTOCOL = "graphql-transport-ws";
+
+/** Subscription ids; Hasura allows one root field per subscription. */
+const GIFTS_ID = "gifts";
+const STATS_ID = "stats";
+
+/** Subscription over the handle's gifts. */
+function giftsSubscription(hash: `0x${string}`): string {
   return `subscription {
-  GiftEntity(filter: { handleHash: { equal: "${hash}" } }) {
+  GiftEntity(where: { handleHash: { _eq: "${hash}" } }) {
     id status sender costBasisUSD cardTheme message
   }
-  GifterStats(filter: { handleHash: { equal: "${hash}" } }) {
+}`;
+}
+
+/** Subscription over the handle's gifter leaderboard rows (F3). */
+function statsSubscription(hash: `0x${string}`): string {
+  return `subscription {
+  GifterStats(where: { handleHash: { _eq: "${hash}" } }) {
     id sender giftCount costBasisUSDTotal
   }
 }`;
@@ -84,7 +95,7 @@ function usd(basis: bigint): number {
 function sumBasis(gifts: OverlayGift[], status: GiftStatus): bigint {
   return gifts
     .filter((g) => g.status === status)
-    .reduce((sum, g) => sum + BigInt(g.costBasisUSD), 0n);
+    .reduce((sum, g) => sum + toBigInt(g.costBasisUSD), 0n);
 }
 
 /**
@@ -109,16 +120,21 @@ function short(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
-/** Envio WS frames the feed consumes; `data` shapes are all optional. */
+/**
+ * graphql-transport-ws frames the feed consumes. `next` carries
+ * `{ data }`; `error` carries an array of GraphQL errors.
+ */
 interface SocketMessage {
+  id?: string;
   type?: string;
-  payload?: {
-    data?: {
-      GiftEntity?: OverlayGift[] | OverlayGift;
-      GifterStats?: OverlayStats[] | OverlayStats;
-    };
-    errors?: { message: string }[];
-  };
+  payload?:
+    | {
+        data?: {
+          GiftEntity?: OverlayGift[];
+          GifterStats?: OverlayStats[];
+        };
+      }
+    | { message: string }[];
 }
 
 /**
@@ -135,7 +151,7 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
   const [alerts, setAlerts] = useState<GiftAlert[]>([]);
   const giftsRef = useRef(new Map<string, OverlayGift>());
   const statsRef = useRef(new Map<string, OverlayStats>());
-  // the first frame is the indexer's history replay: those gifts are the
+  // the first gifts frame is the indexer's history replay: those gifts are the
   // existing portfolio, not live moments, so they never alert (F5)
   const historyLoadedRef = useRef(false);
   const alertTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -150,25 +166,36 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
     let socket: WebSocket | undefined;
 
     const connect = () => {
-      socket = new WebSocket(endpoint);
-      socket.onopen = () =>
-        socket!.send(
-          JSON.stringify({ type: "start-subscription", payload: { query: subscriptionQuery(handleHash) } }),
-        );
+      socket = new WebSocket(endpoint, WS_PROTOCOL);
+      socket.onopen = () => socket!.send(JSON.stringify({ type: "connection_init", payload: {} }));
       socket.onmessage = (event) => {
-        const message = JSON.parse(event.data as string) as SocketMessage;
+        const message = parseIndexerJson<SocketMessage>(event.data as string);
+        if (message.type === "connection_ack") {
+          for (const [id, query] of [
+            [GIFTS_ID, giftsSubscription(handleHash)],
+            [STATS_ID, statsSubscription(handleHash)],
+          ]) {
+            socket!.send(JSON.stringify({ id, type: "subscribe", payload: { query } }));
+          }
+          return;
+        }
+        if (message.type === "ping") {
+          socket!.send(JSON.stringify({ type: "pong" }));
+          return;
+        }
         if (message.type === "error") {
-          setError(message.payload?.errors?.[0]?.message ?? "subscription rejected");
+          const errors = Array.isArray(message.payload) ? message.payload : [];
+          setError(errors[0]?.message ?? "subscription rejected");
           setStatus("error");
           return;
         }
-        if (message.type !== "next") return;
-        const row = message.payload?.data?.GiftEntity;
-        const statsRow = message.payload?.data?.GifterStats;
+        if (message.type !== "next" || !message.payload || Array.isArray(message.payload)) return;
+        const row = message.payload.data?.GiftEntity;
+        const statsRow = message.payload.data?.GifterStats;
         if (!row && !statsRow) return;
         if (row) {
           const fresh: GiftAlert[] = [];
-          for (const g of Array.isArray(row) ? row : [row]) {
+          for (const g of row) {
             if (historyLoadedRef.current && !giftsRef.current.has(g.id)) {
               fresh.push({
                 id: g.id,
@@ -193,12 +220,13 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
             }
           }
           setGifts([...giftsRef.current.values()]);
+          // the first gifts frame is the history replay; later ones alert
+          historyLoadedRef.current = true;
         }
         if (statsRow) {
-          for (const s of Array.isArray(statsRow) ? statsRow : [statsRow]) statsRef.current.set(s.id, s);
+          for (const s of statsRow) statsRef.current.set(s.id, s);
           setStats([...statsRef.current.values()]);
         }
-        historyLoadedRef.current = true;
         attempt = 0;
         setStatus("live");
       };
@@ -229,9 +257,9 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
   const leaderboard = stats
     .slice()
     .sort((a, b) =>
-      BigInt(a.costBasisUSDTotal) < BigInt(b.costBasisUSDTotal)
+      toBigInt(a.costBasisUSDTotal) < toBigInt(b.costBasisUSDTotal)
         ? 1
-        : BigInt(a.costBasisUSDTotal) > BigInt(b.costBasisUSDTotal)
+        : toBigInt(a.costBasisUSDTotal) > toBigInt(b.costBasisUSDTotal)
           ? -1
           : 0,
     )
@@ -259,7 +287,7 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
           className="pop-in w-fit max-w-full rounded-[32px] bg-pink px-8 py-5 text-white"
         >
           <p className="display text-4xl break-words">
-            New gift {short(alert.sender)} — {formatUSD(usd(BigInt(alert.costBasisUSD)))}
+            New gift {short(alert.sender)} — {formatUSD(usd(toBigInt(alert.costBasisUSD)))}
           </p>
           <p className="mt-1 text-xl font-semibold break-words text-white">
             {alert.cardTheme} — {alert.message}
@@ -286,7 +314,7 @@ export default function OverlayFeed({ platform, handle, handleHash }: OverlayFee
             <ol aria-label="Top gifters" className="flex flex-col gap-2 text-2xl font-bold">
               {leaderboard.map((entry, i) => (
                 <li key={entry.id} className="w-fit rounded-full bg-card px-6 py-2.5 break-all">
-                  #{i + 1} {short(entry.sender)} — {formatUSD(Number(BigInt(entry.costBasisUSDTotal)) / 1e8)}
+                  #{i + 1} {short(entry.sender)} — {formatUSD(Number(toBigInt(entry.costBasisUSDTotal)) / 1e8)}
                   <small className="ml-2 text-lg font-semibold text-text-secondary">
                     {entry.giftCount} {entry.giftCount === 1 ? "gift" : "gifts"}
                   </small>

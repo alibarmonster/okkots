@@ -7,6 +7,7 @@
 import { encodeFunctionData, parseAbi } from "viem";
 
 import { type Address, type Client, getEscrowAddress, getPublicClient } from "./chain";
+import { indexerQuery, toBigInt } from "./indexer";
 import type { ClaimAuth, MilestoneClaimAuth } from "./voucher";
 
 const escrowAbi = parseAbi([
@@ -409,15 +410,15 @@ interface RawPortfolio {
   platform: string;
   handle: string;
   totalGifts: number;
-  pendingAmount: string;
-  pendingCostBasis: string;
-  claimedAmount: string;
-  claimedCostBasis: string;
+  pendingAmount: string | number;
+  pendingCostBasis: string | number;
+  claimedAmount: string | number;
+  claimedCostBasis: string | number;
 }
 
 const PORTFOLIO_QUERY = `
-  query Portfolio($id: Bytes!) {
-    streamerPortfolioById(id: $id) {
+  query Portfolio($id: String!) {
+    StreamerPortfolio(where: { id: { _eq: $id } }, limit: 1) {
       platform
       handle
       totalGifts
@@ -437,29 +438,19 @@ const PORTFOLIO_QUERY = `
  *         "indexer missing" notice instead of showing zeros.
  */
 export async function readPortfolio(handleHash: `0x${string}`): Promise<Portfolio> {
-  const endpoint = process.env.NEXT_PUBLIC_INDEXER_HTTP;
-  if (!endpoint) throw new Error("indexer not configured: set NEXT_PUBLIC_INDEXER_HTTP");
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ query: PORTFOLIO_QUERY, variables: { id: handleHash } }),
+  const data = await indexerQuery<{ StreamerPortfolio?: RawPortfolio[] }>(PORTFOLIO_QUERY, {
+    id: handleHash,
   });
-  if (!res.ok) throw new Error(`indexer query failed: HTTP ${res.status}`);
-  const body = (await res.json()) as {
-    data?: { streamerPortfolioById: RawPortfolio | null };
-    errors?: { message: string }[];
-  };
-  if (body.errors?.length) throw new Error(`indexer query failed: ${body.errors[0].message}`);
-  const row = body.data?.streamerPortfolioById;
+  const row = data.StreamerPortfolio?.[0];
   if (!row) throw new Error(`no portfolio indexed for handle hash ${handleHash}`);
   return {
     platform: row.platform,
     handle: row.handle,
     totalGifts: row.totalGifts,
-    pendingAmount: BigInt(row.pendingAmount),
-    pendingCostBasis: BigInt(row.pendingCostBasis),
-    claimedAmount: BigInt(row.claimedAmount),
-    claimedCostBasis: BigInt(row.claimedCostBasis),
+    pendingAmount: toBigInt(row.pendingAmount),
+    pendingCostBasis: toBigInt(row.pendingCostBasis),
+    claimedAmount: toBigInt(row.claimedAmount),
+    claimedCostBasis: toBigInt(row.claimedCostBasis),
   };
 }
 
@@ -472,8 +463,8 @@ export interface TopGifterEntry {
 }
 
 const GIFTER_STATS_QUERY = `
-  query GifterStats($hash: Bytes!) {
-    GifterStats(filter: { handleHash: { equal: $hash } }) {
+  query GifterStats($hash: String!, $first: Int!) {
+    GifterStats(where: { handleHash: { _eq: $hash } }, order_by: { costBasisUSDTotal: desc }, limit: $first) {
       id
       sender
       giftCount
@@ -484,36 +475,23 @@ const GIFTER_STATS_QUERY = `
 
 /**
  * Reads a handle's top gifters from the indexer's GifterStats rows (F3).
- * Rows arrive unsorted and are ranked here by total deposit cost basis,
- * descending, so the query needs no ordering syntax beyond the filter
- * shape the overlay subscription already uses.
+ * Hasura ranks and limits by total deposit cost basis, descending; rows are
+ * re-sorted here so the order never depends on the server.
  * @param handleHash Handle identity from `HandleLib.hash(platform, handle)`.
  * @param first Leaderboard size; defaults to five.
  * @throws Error when NEXT_PUBLIC_INDEXER_HTTP is unset or the query fails,
  *         so the calling surface renders its "indexer missing" notice.
  */
 export async function readTopGifters(handleHash: `0x${string}`, first = 5): Promise<TopGifterEntry[]> {
-  const endpoint = process.env.NEXT_PUBLIC_INDEXER_HTTP;
-  if (!endpoint) throw new Error("indexer not configured: set NEXT_PUBLIC_INDEXER_HTTP");
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ query: GIFTER_STATS_QUERY, variables: { hash: handleHash } }),
-  });
-  if (!res.ok) throw new Error(`indexer query failed: HTTP ${res.status}`);
-  const body = (await res.json()) as {
-    data?: {
-      GifterStats?: { id: string; sender: string; giftCount: number; costBasisUSDTotal: string }[];
-    };
-    errors?: { message: string }[];
-  };
-  if (body.errors?.length) throw new Error(`indexer query failed: ${body.errors[0].message}`);
-  return (body.data?.GifterStats ?? [])
+  const data = await indexerQuery<{
+    GifterStats?: { id: string; sender: string; giftCount: number; costBasisUSDTotal: string | number }[];
+  }>(GIFTER_STATS_QUERY, { hash: handleHash, first });
+  return (data.GifterStats ?? [])
     .map((row) => ({
       id: row.id,
       sender: row.sender,
       giftCount: row.giftCount,
-      costBasisUSDTotal: BigInt(row.costBasisUSDTotal),
+      costBasisUSDTotal: toBigInt(row.costBasisUSDTotal),
     }))
     .sort((a, b) => (a.costBasisUSDTotal < b.costBasisUSDTotal ? 1 : a.costBasisUSDTotal > b.costBasisUSDTotal ? -1 : 0))
     .slice(0, first);
@@ -542,8 +520,8 @@ export interface PotMilestoneRow {
 }
 
 const POT_QUERY = `
-  query Pot($id: Bytes!) {
-    potEntityById(id: $id) {
+  query Pot($id: String!) {
+    PotEntity(where: { id: { _eq: $id } }, limit: 1) {
       status
       token
       tokenDecimals
@@ -552,7 +530,7 @@ const POT_QUERY = `
       total
       costBasisUSD
     }
-    potMilestoneEntityById(id: $id) {
+    PotMilestoneEntity(where: { id: { _eq: $id } }, limit: 1) {
       stage
       proposer
       recipient
@@ -575,51 +553,39 @@ const POT_QUERY = `
  *         notice instead of an empty card.
  */
 export async function readPot(potId: `0x${string}`): Promise<{ pot: PotRow; milestone: PotMilestoneRow | null }> {
-  const endpoint = process.env.NEXT_PUBLIC_INDEXER_HTTP;
-  if (!endpoint) throw new Error("indexer not configured: set NEXT_PUBLIC_INDEXER_HTTP");
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ query: POT_QUERY, variables: { id: potId } }),
-  });
-  if (!res.ok) throw new Error(`indexer query failed: HTTP ${res.status}`);
-  const body = (await res.json()) as {
-    data?: {
-      potEntityById?: {
-        status: "PENDING" | "CLAIMED";
-        token: string;
-        tokenDecimals: number;
-        milestoneHash: string;
-        expiry: string;
-        total: string;
-        costBasisUSD: string;
-      } | null;
-      potMilestoneEntityById?: {
-        stage: PotMilestoneRow["stage"];
-        proposer: string;
-        recipient: string;
-        disputer: string | null;
-        challengeDeadline: string;
-        bond: string;
-        proofURI: string;
-      } | null;
-    };
-    errors?: { message: string }[];
-  };
-  if (body.errors?.length) throw new Error(`indexer query failed: ${body.errors[0].message}`);
-  const row = body.data?.potEntityById;
+  const data = await indexerQuery<{
+    PotEntity?: {
+      status: "PENDING" | "CLAIMED";
+      token: string;
+      tokenDecimals: number;
+      milestoneHash: string;
+      expiry: string | number;
+      total: string | number;
+      costBasisUSD: string | number;
+    }[];
+    PotMilestoneEntity?: {
+      stage: PotMilestoneRow["stage"];
+      proposer: string;
+      recipient: string;
+      disputer: string | null;
+      challengeDeadline: string | number;
+      bond: string | number;
+      proofURI: string;
+    }[];
+  }>(POT_QUERY, { id: potId });
+  const row = data.PotEntity?.[0];
   if (!row) throw new Error(`no pot indexed for id ${potId}`);
 
-  const m = body.data?.potMilestoneEntityById;
+  const m = data.PotMilestoneEntity?.[0];
   return {
     pot: {
       status: row.status,
       token: row.token as Address,
       tokenDecimals: row.tokenDecimals,
       milestoneHash: row.milestoneHash as `0x${string}`,
-      expiry: BigInt(row.expiry),
-      total: BigInt(row.total),
-      costBasisUSD: BigInt(row.costBasisUSD),
+      expiry: toBigInt(row.expiry),
+      total: toBigInt(row.total),
+      costBasisUSD: toBigInt(row.costBasisUSD),
     },
     milestone: m
       ? {
@@ -627,8 +593,8 @@ export async function readPot(potId: `0x${string}`): Promise<{ pot: PotRow; mile
           proposer: m.proposer as Address,
           recipient: m.recipient as Address,
           disputer: (m.disputer as Address | null) ?? null,
-          challengeDeadline: BigInt(m.challengeDeadline),
-          bond: BigInt(m.bond),
+          challengeDeadline: toBigInt(m.challengeDeadline),
+          bond: toBigInt(m.bond),
           proofURI: m.proofURI,
         }
       : null,
