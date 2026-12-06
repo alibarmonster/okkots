@@ -23,6 +23,8 @@ export interface Session {
   /** Privy is ready once its client finished booting; dev is always ready. */
   ready: boolean;
   user: SessionUser | null;
+  /** True when Privy holds a session, even one with no usable X/Twitch identity. */
+  authenticated: boolean;
   login(): Promise<void>;
   logout(): Promise<void>;
   getAccessToken(): Promise<string | undefined>;
@@ -37,6 +39,9 @@ export interface DevIdentity {
 /** Raw Privy state the provider bridges from @privy-io/react-auth. */
 export interface PrivyState {
   ready: boolean;
+  authenticated: boolean;
+  /** Reads the newest authenticated flag, past this render's snapshot. */
+  isAuthenticated?: () => boolean;
   user: { linkedAccounts: unknown[] } | null;
   login(): void;
   logout(): Promise<void>;
@@ -49,16 +54,36 @@ export interface PrivyState {
  */
 export const SessionContext = createContext<Session | null>(null);
 
+const LOGOUT_POLL_MS = 50;
+const LOGOUT_SETTLE_MS = 2000;
+
 /**
  * Maps bridged Privy state onto the session API.
  * @param privy Live Privy state from the provider's `usePrivy` bridge.
  */
 export function buildPrivySession(privy: PrivyState): Session {
+  const user = privy.user ? privyIdentity(privy.user.linkedAccounts) : null;
   return {
     mode: "privy",
     ready: privy.ready,
-    user: privy.user ? privyIdentity(privy.user.linkedAccounts) : null,
-    login: async () => privy.login(),
+    user,
+    authenticated: privy.authenticated,
+    login: async () => {
+      // A session made before login was limited to X/Twitch (e.g. email) is
+      // authenticated yet has no identity; Privy's login() refuses while
+      // authenticated, so clear it first, then wait (bounded) for Privy's
+      // state to show the logout. If it never settles, skip login: the next
+      // click works once it has.
+      if (privy.authenticated && !user) {
+        await privy.logout();
+        const deadline = Date.now() + LOGOUT_SETTLE_MS;
+        while (privy.isAuthenticated?.()) {
+          if (Date.now() >= deadline) return;
+          await new Promise((resolve) => setTimeout(resolve, LOGOUT_POLL_MS));
+        }
+      }
+      privy.login();
+    },
     logout: () => privy.logout(),
     getAccessToken: async () => (await privy.getAccessToken()) ?? undefined,
   };
@@ -73,6 +98,7 @@ export function devSession(dev?: DevIdentity): Session {
   return {
     mode: "dev",
     ready: true,
+    authenticated: false,
     user: dev && dev.platform && dev.handle ? { platform: dev.platform, handle: dev.handle } : null,
     login: async () => {},
     logout: async () => {},

@@ -66,6 +66,7 @@ describe("landing redesign", () => {
     const { SiteHeader } = await import("../components/landing/site-header");
     const session = buildPrivySession({
       ready: true,
+      authenticated: false,
       user: null,
       login,
       logout: async () => {},
@@ -87,6 +88,7 @@ describe("landing redesign", () => {
     const { SiteHeader } = await import("../components/landing/site-header");
     const session = buildPrivySession({
       ready: true,
+      authenticated: true,
       user: { linkedAccounts: [{ type: "twitch_oauth", username: "rani" }] },
       login: () => {},
       logout,
