@@ -58,5 +58,17 @@ else
   bad "signer mismatch (chain $SIGNER_ON_CHAIN, sheet $SIGNER)"
 fi
 
+# names registry (only when the sheet has one)
+NAMES=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("names",""))' "$JSON")
+if [ -n "$NAMES" ]; then
+  NAMES_SIZE=$(cast codesize "$NAMES" --rpc-url "$RPC" 2>/dev/null || echo 0)
+  if [ "${NAMES_SIZE:-0}" -gt 0 ]; then ok "names has code ($NAMES, ${NAMES_SIZE} bytes)"; else bad "names has no code ($NAMES)"; fi
+  WANT=$(cast keccak "$(cast abi-encode 'f(string,string)' okkots alice)")
+  GOT=$(call "$NAMES" 'handleHashOf(string)(bytes32)' alice)
+  if [ "$GOT" = "$WANT" ]; then ok "names handleHashOf(alice) matches"; else bad "names handleHashOf(alice) mismatch (chain $GOT, want $WANT)"; fi
+else
+  echo "skip  names (not in sheet)"
+fi
+
 [ "$failures" -eq 0 ] || exit 1
 echo "all checks passed against $RPC"

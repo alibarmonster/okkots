@@ -122,7 +122,15 @@ const contracts = {
 if (raw.quoter !== undefined) {
   contracts.quoter = assertAddress(source, "quoter", raw.quoter);
 }
+if (raw.names !== undefined) {
+  contracts.names = assertAddress(source, "names", raw.names);
+}
 assertAddress(source, "trustedSigner", raw.trustedSigner);
+
+const namesStartBlock =
+  Number.isInteger(Number(raw.namesStartBlock)) && Number(raw.namesStartBlock) >= 0 && raw.namesStartBlock !== null
+    ? Number(raw.namesStartBlock)
+    : startBlock;
 
 const mockSwapRate = contracts.quoter ? undefined : network.defaultMockSwapRate;
 
@@ -149,7 +157,9 @@ const envUpdated = updateEnvFile(
     NEXT_PUBLIC_QUOTER_ADDRESS: contracts.quoter ?? "",
     NEXT_PUBLIC_MOCK_SWAP_RATE: mockSwapRate ?? "",
     CHAIN_ID: String(chainId),
+    NEXT_PUBLIC_NAMES_ADDRESS: contracts.names ?? "",
     ESCROW_ADDRESS: contracts.escrow,
+    NAMES_ADDRESS: contracts.names ?? "",
     START_BLOCK: String(startBlock),
   },
   {
@@ -168,13 +178,19 @@ if (markerIdx === -1) {
   process.exit(1);
 }
 const baseTemplate = template.slice(0, markerIdx).trimEnd();
+const namesEntry = contracts.names
+  ? `
+      - name: OkkotsNames
+        address: "${contracts.names.toLowerCase()}"
+        start_block: ${namesStartBlock}`
+  : "";
 const chainBlock = `
 chains:
   - id: ${chainId}
     start_block: ${startBlock}
     contracts:
       - name: StonkGiftEscrow
-        address: "${contracts.escrow.toLowerCase()}"
+        address: "${contracts.escrow.toLowerCase()}"${namesEntry}
     rpc:
       - url: ${network.publicRpc}
         for: realtime
