@@ -28,6 +28,8 @@ import {
   handleHash,
   milestoneVoucherDigest,
   signVoucher,
+  signWishlistVoucher,
+  WISHLIST_TYPES,
 } from "../lib/voucher";
 
 const readGift = vi.hoisted(() => vi.fn());
@@ -130,6 +132,14 @@ describe("voucher", () => {
     const signature = await signVoucher(auth, domain, PK);
     expect(
       await verifyTypedData({ address: SIGNER, domain, types: CLAIM_TYPES, primaryType: "ClaimAuth", message: auth, signature }),
+    ).toBe(true);
+  });
+
+  it("signWishlistVoucher recovers to the signer", async () => {
+    const auth = { handleHash: HANDLE_HASH, token: RECIPIENT, deadline: DEADLINE };
+    const signature = await signWishlistVoucher(auth, domain, PK);
+    expect(
+      await verifyTypedData({ address: SIGNER, domain, types: WISHLIST_TYPES, primaryType: "WishlistAuth", message: auth, signature }),
     ).toBe(true);
   });
 

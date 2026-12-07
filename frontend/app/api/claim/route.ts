@@ -14,7 +14,9 @@ import {
   UnlockType,
   encodeClaimGift,
   encodeClaimMilestoneGift,
+  encodeClaimPot,
   readGift,
+  readPot,
   withBuilderCode,
   type Gift,
 } from "../../../lib/escrow";
@@ -30,6 +32,7 @@ const VOUCHER_TTL_SECONDS = 3600;
 
 interface ClaimBody {
   giftId?: string;
+  potId?: string;
   platform?: string;
   handle?: string;
   recipient?: string;
@@ -77,9 +80,75 @@ export async function POST(request: Request): Promise<Response> {
     return json(400, { error: "invalid JSON body" });
   }
   const token = bearerToken(request.headers.get("authorization"));
+  if (body.potId !== undefined) return claimPotAsOwner(request, body.potId, Boolean(token));
   if (token) return claimAsOwner(request, body);
   if (privyConfigured()) return json(401, { error: "sign in to claim" });
   return claimDev(body);
+}
+
+/** Pot claim for the verified owner; only pots with no live proposal. */
+async function claimPotAsOwner(request: Request, potId: unknown, hasToken: boolean): Promise<Response> {
+  if (!hasToken) {
+    return privyConfigured()
+      ? json(401, { error: "sign in to claim" })
+      : json(400, { error: "pot claims need a signed-in creator" });
+  }
+  if (typeof potId !== "string" || !BYTES32.test(potId)) {
+    return json(400, { error: "potId must be a 32-byte hex id" });
+  }
+  const account = await verifyAccount(request);
+  if (account instanceof Response) return account;
+
+  let state: Awaited<ReturnType<typeof readPot>>;
+  try {
+    state = await readPot(potId as `0x${string}`);
+  } catch {
+    return json(404, { error: `unknown pot id ${potId}` });
+  }
+  const { pot, milestone } = state;
+  if (pot.status !== "PENDING" || BigInt(Math.floor(Date.now() / 1000)) >= pot.expiry) {
+    return json(409, { error: "this pot is already settled or expired" });
+  }
+  if (milestone && (milestone.stage === "PROPOSED" || milestone.stage === "RESOLVED" || milestone.stage === "REJECTED")) {
+    return json(409, { error: "this pot has a milestone proposal in flight — it settles through finalize and claim" });
+  }
+
+  let owner: Awaited<ReturnType<typeof checkHandleOwner>>;
+  try {
+    owner = await checkHandleOwner(account.wallet, pot.handleHash);
+  } catch {
+    return json(502, { error: CHAIN_READ_FAILED });
+  }
+  if (!owner.ok) return json(403, { error: owner.error });
+
+  const signerPk = process.env.SIGNER_PK as `0x${string}` | undefined;
+  if (!signerPk) return json(503, { error: "claim signer not configured: set SIGNER_PK" });
+
+  const escrow = getEscrowAddress();
+  const auth = {
+    giftId: potId as `0x${string}`,
+    handleHash: pot.handleHash,
+    recipient: account.wallet,
+    milestoneHash: pot.milestoneHash,
+    deadline: BigInt(Math.floor(Date.now() / 1000) + VOUCHER_TTL_SECONDS),
+  };
+  let signature: `0x${string}`;
+  try {
+    signature = await signVoucher(auth, eip712Domain(escrow, getChainId()), signerPk);
+  } catch {
+    return json(500, { error: "voucher signing failed" });
+  }
+
+  const relayer = await requireRelayer();
+  if (relayer instanceof Response) return relayer;
+  try {
+    const data = encodeClaimPot(potId as `0x${string}`, auth, signature);
+    const txHash = await relayer.send(withBuilderCode({ to: escrow, data }));
+    await relayer.waitForSuccess(txHash);
+    return json(200, { txHash, recipient: account.wallet, mode: "privy" });
+  } catch (e) {
+    return json(500, { error: `claim failed: ${relayFailureMessage(e)}` });
+  }
 }
 
 /** Verified-owner path: ownership check, signed voucher, relayed claim. */

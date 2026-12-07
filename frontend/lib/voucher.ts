@@ -51,6 +51,13 @@ export interface MilestoneClaimAuth {
   deadline: bigint;
 }
 
+/** Signed creator wishlist choice, mirroring the escrow's `WishlistAuth`. */
+export interface WishlistAuth {
+  handleHash: `0x${string}`;
+  token: Address;
+  deadline: bigint;
+}
+
 /** Signed donor intent for one gasless USDC swap gift, mirroring `StonkGiftEscrow.SwapGiftAuth`. */
 export interface SwapGiftAuth {
   donor: Address;
@@ -94,6 +101,14 @@ export const MILESTONE_TYPES = {
     { name: "handleHash", type: "bytes32" },
     { name: "recipient", type: "address" },
     { name: "milestoneHash", type: "bytes32" },
+    { name: "deadline", type: "uint256" },
+  ],
+} as const;
+
+export const WISHLIST_TYPES = {
+  WishlistAuth: [
+    { name: "handleHash", type: "bytes32" },
+    { name: "token", type: "address" },
     { name: "deadline", type: "uint256" },
   ],
 } as const;
@@ -231,4 +246,20 @@ export async function signVoucher(
   return "milestoneHash" in auth
     ? signTypedData({ privateKey: signerPk, domain, types: MILESTONE_TYPES, primaryType: "MilestoneClaimAuth", message: auth })
     : signTypedData({ privateKey: signerPk, domain, types: CLAIM_TYPES, primaryType: "ClaimAuth", message: auth });
+}
+
+/**
+ * Signs a wishlist authorization with the trusted signer key.
+ * @param auth Handle hash, chosen stock token (zero clears) and deadline.
+ * @param domain Escrow EIP-712 domain.
+ * @param signerPk `SIGNER_PK` hex private key.
+ * @returns The signature `setStockWishlist` recovers.
+ * @throws Error when the key is invalid.
+ */
+export async function signWishlistVoucher(
+  auth: WishlistAuth,
+  domain: VoucherDomain,
+  signerPk: `0x${string}`,
+): Promise<`0x${string}`> {
+  return signTypedData({ privateKey: signerPk, domain, types: WISHLIST_TYPES, primaryType: "WishlistAuth", message: auth });
 }

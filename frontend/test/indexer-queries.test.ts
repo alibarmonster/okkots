@@ -71,13 +71,15 @@ describe("indexer queries use the Hasura schema", () => {
 
   it("readPot reads PotEntity and PotMilestoneEntity by id", async () => {
     const calls = stubFetch(
-      '{"data":{"PotEntity":[{"status":"PENDING","token":"0xabc","tokenDecimals":6,"milestoneHash":"0x01","expiry":1700000000,"total":2000000,"costBasisUSD":200000000}],"PotMilestoneEntity":[]}}',
+      '{"data":{"PotEntity":[{"status":"PENDING","token":"0xabc","tokenDecimals":6,"handleHash":"0xaa","milestoneHash":"0x01","expiry":1700000000,"total":2000000,"costBasisUSD":200000000}],"PotMilestoneEntity":[]}}',
     );
     const { pot, milestone } = await readPot(HASH);
     expect(calls[0].query).toContain("PotEntity(where: { id: { _eq: $id } }, limit: 1)");
     expect(calls[0].query).toContain("PotMilestoneEntity(where: { id: { _eq: $id } }, limit: 1)");
     expect(calls[0].query).toContain("$id: String!");
     expectHasuraShape(calls[0].query);
+    expect(calls[0].query).toContain("handleHash");
+    expect(pot.handleHash).toBe("0xaa");
     expect(pot.total).toBe(2000000n);
     expect(milestone).toBeNull();
   });

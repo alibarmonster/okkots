@@ -8,7 +8,7 @@ import { encodeFunctionData, parseAbi } from "viem";
 
 import { type Address, type Client, getEscrowAddress, getPublicClient } from "./chain";
 import { indexerQuery, toBigInt } from "./indexer";
-import type { ClaimAuth, MilestoneClaimAuth } from "./voucher";
+import type { ClaimAuth, MilestoneClaimAuth, WishlistAuth } from "./voucher";
 
 const escrowAbi = parseAbi([
   "function gifts(bytes32 giftId) view returns ((address sender, address token, uint256 amount, uint256 costBasisUSD, uint64 priceUpdatedAt, uint64 unlockTimestamp, uint64 expiryTimestamp, uint8 unlockType, uint8 status, bytes32 milestoneHash, bytes32 handleHash, string platform, string handle, string cardTheme, string message))",
@@ -83,6 +83,14 @@ const depositAbi = parseAbi([
 const claimAbi = parseAbi([
   "function claimGift((bytes32,bytes32,address,uint256),bytes)",
   "function claimMilestoneGift((bytes32,bytes32,address,bytes32,uint256),bytes)",
+]);
+
+const potClaimAbi = parseAbi([
+  "function claimPot(bytes32 potId, (bytes32,bytes32,address,bytes32,uint256) auth, bytes signature)",
+]);
+
+const wishlistAbi = parseAbi([
+  "function setStockWishlist((bytes32,address,uint256) auth, bytes signature)",
 ]);
 
 const refundAbi = parseAbi([
@@ -260,6 +268,36 @@ export function encodeClaimMilestoneGift(auth: MilestoneClaimAuth, signature: `0
     abi: claimAbi,
     functionName: "claimMilestoneGift",
     args: [[auth.giftId, auth.handleHash, auth.recipient, auth.milestoneHash, auth.deadline], signature],
+  });
+}
+
+/**
+ * Encodes a `claimPot` call carrying the signed MILESTONE authorization
+ * (the pot id doubles as the auth's giftId).
+ * @param potId Pot being claimed.
+ * @param auth Milestone authorization signed by the trusted signer.
+ * @param signature EIP-712 signature over the auth digest.
+ * @returns Call data for `eth_sendTransaction`.
+ */
+export function encodeClaimPot(potId: `0x${string}`, auth: MilestoneClaimAuth, signature: `0x${string}`): `0x${string}` {
+  return encodeFunctionData({
+    abi: potClaimAbi,
+    functionName: "claimPot",
+    args: [potId, [auth.giftId, auth.handleHash, auth.recipient, auth.milestoneHash, auth.deadline], signature],
+  });
+}
+
+/**
+ * Encodes a `setStockWishlist` call carrying the signer's wishlist voucher.
+ * @param auth Wishlist authorization (zero token clears the choice).
+ * @param signature EIP-712 signature over the auth digest.
+ * @returns Call data for `eth_sendTransaction`.
+ */
+export function encodeSetStockWishlist(auth: WishlistAuth, signature: `0x${string}`): `0x${string}` {
+  return encodeFunctionData({
+    abi: wishlistAbi,
+    functionName: "setStockWishlist",
+    args: [[auth.handleHash, auth.token, auth.deadline], signature],
   });
 }
 
@@ -502,6 +540,7 @@ export interface PotRow {
   status: "PENDING" | "CLAIMED";
   token: Address;
   tokenDecimals: number;
+  handleHash: `0x${string}`;
   milestoneHash: `0x${string}`;
   expiry: bigint;
   total: bigint;
@@ -525,6 +564,7 @@ const POT_QUERY = `
       status
       token
       tokenDecimals
+      handleHash
       milestoneHash
       expiry
       total
@@ -558,6 +598,7 @@ export async function readPot(potId: `0x${string}`): Promise<{ pot: PotRow; mile
       status: "PENDING" | "CLAIMED";
       token: string;
       tokenDecimals: number;
+      handleHash: string;
       milestoneHash: string;
       expiry: string | number;
       total: string | number;
@@ -582,6 +623,7 @@ export async function readPot(potId: `0x${string}`): Promise<{ pot: PotRow; mile
       status: row.status,
       token: row.token as Address,
       tokenDecimals: row.tokenDecimals,
+      handleHash: row.handleHash as `0x${string}`,
       milestoneHash: row.milestoneHash as `0x${string}`,
       expiry: toBigInt(row.expiry),
       total: toBigInt(row.total),
