@@ -1,21 +1,28 @@
-// Claim voucher route per Task A: two identity paths, decided by the
-// request. A Bearer token is verified with @privy-io/server-auth; the
-// linked X/Twitch handle and embedded wallet come from the verified
-// user record, never from the body, their handle hash must equal the
-// stored gift's, and `recipient` must be that verified wallet. Without a
-// token the dev path stands: the body's (platform, handle) must hash to
-// the gift's handleHash. Both paths sign the EIP-712 ClaimAuth /
-// MilestoneClaimAuth with SIGNER_PK and report their mode; a token
-// arriving while Privy is unconfigured gets a 503, not a silent
-// downgrade. `sponsored` reports whether CDP_PAYMASTER_URL is set: an
-// AA-capable wallet then routes the call through the ERC-7677 proxy at
-// /api/paymaster, which injects the policy id server-side. A `submit:
-// true` from the old placeholder relay gets a 503 pointing there.
-// server-auth loads lazily inside the privy branch so the unconfigured
-// dev path never pulls the SDK into the request at all.
-import { type Address, chain, getEscrowAddress } from "../../../lib/chain";
-import { UnlockType, readGift } from "../../../lib/escrow";
-import { eip712Domain, handleHash, privyIdentity, signVoucher } from "../../../lib/voucher";
+// Claim route: two paths, decided by the request. A Bearer token is the
+// real path: the caller's verified Privy account must own the okkots
+// username behind the gift's handleHash (checked against the registry),
+// then a voucher is signed for that owner wallet, never a body-supplied
+// recipient, and the claim is relayed gaslessly. Without a token, a
+// configured Privy gets 401; only an unconfigured deployment keeps the
+// unverified dev path: the body's (platform, handle) must hash to the
+// gift's handleHash and a voucher is returned, never relayed. `sponsored`
+// reports whether CDP_PAYMASTER_URL is set. A `submit: true` from the old
+// placeholder relay gets a 503 pointing at /api/paymaster.
+import { type Address, getChainId, getEscrowAddress } from "../../../lib/chain";
+import {
+  GiftStatus,
+  UnlockType,
+  encodeClaimGift,
+  encodeClaimMilestoneGift,
+  readGift,
+  withBuilderCode,
+  type Gift,
+} from "../../../lib/escrow";
+import { checkHandleOwner } from "../../../lib/server/ownership";
+import { bearerToken, privyConfigured, verifyAccount } from "../../../lib/server/privy-account";
+import { requireRelayer } from "../../../lib/server/relayer";
+import { relayFailureMessage } from "../../../lib/server/revert";
+import { eip712Domain, handleHash, signVoucher } from "../../../lib/voucher";
 
 const ZERO_ADDRESS: Address = `0x${"0".repeat(40)}`;
 /** Voucher validity, matching the contract test suite's one-hour window. */
@@ -38,11 +45,6 @@ interface VoucherResponseBody {
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-}
-
-/** Bearer token from the Authorization header, if any. */
-function bearerToken(header: string | null): string | undefined {
-  return header?.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() || undefined : undefined;
 }
 
 function errorMessage(e: unknown): string {
@@ -69,44 +71,90 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return json(400, { error: "invalid JSON body" });
   }
+  const token = bearerToken(request.headers.get("authorization"));
+  if (token) return claimAsOwner(request, body);
+  if (privyConfigured()) return json(401, { error: "sign in to claim" });
+  return claimDev(body);
+}
+
+/** Verified-owner path: ownership check, signed voucher, relayed claim. */
+async function claimAsOwner(request: Request, body: ClaimBody): Promise<Response> {
+  const { giftId } = body;
+  if (!giftId) return json(400, { error: "giftId is required" });
+  const account = await verifyAccount(request);
+  if (account instanceof Response) return account;
+
+  const gift = await readGift(giftId as `0x${string}`);
+  if (gift.sender.toLowerCase() === ZERO_ADDRESS) {
+    return json(404, { error: `unknown gift id ${giftId}` });
+  }
+  const unclaimable = claimBlock(gift);
+  if (unclaimable) return json(409, { error: unclaimable });
+
+  const owner = await checkHandleOwner(account.wallet, gift.handleHash);
+  if (!owner.ok) return json(403, { error: owner.error });
+
+  const signerPk = process.env.SIGNER_PK as `0x${string}` | undefined;
+  if (!signerPk) return json(503, { error: "claim signer not configured: set SIGNER_PK" });
+
+  const escrow = getEscrowAddress();
+  let voucher: Awaited<ReturnType<typeof sign>>;
+  try {
+    voucher = await sign(giftId as `0x${string}`, gift, account.wallet, escrow, signerPk);
+  } catch {
+    return json(500, { error: "voucher signing failed" });
+  }
+  const { auth, signature } = voucher;
+
+  const relayer = await requireRelayer();
+  if (relayer instanceof Response) return relayer;
+  try {
+    const data = gift.unlockType === UnlockType.MILESTONE
+      ? encodeClaimMilestoneGift(auth as Parameters<typeof encodeClaimMilestoneGift>[0], signature)
+      : encodeClaimGift(auth, signature);
+    const txHash = await relayer.send(withBuilderCode({ to: escrow, data }));
+    await relayer.waitForSuccess(txHash);
+    return json(200, {
+      auth: { ...auth, deadline: auth.deadline.toString() },
+      signature,
+      txHash,
+      recipient: account.wallet,
+      mode: "privy",
+    });
+  } catch (e) {
+    return json(500, { error: `claim failed: ${relayFailureMessage(e)}` });
+  }
+}
+
+/** Why a gift cannot be claimed right now, or undefined when it can. */
+function claimBlock(gift: Gift): string | undefined {
+  if (gift.status !== GiftStatus.PENDING) return "this gift was already claimed or refunded";
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  if (now >= gift.expiryTimestamp) return "the claim window for this gift has closed";
+  if (gift.unlockType === UnlockType.TIME && now < gift.unlockTimestamp) {
+    return `this gift unlocks at ${new Date(Number(gift.unlockTimestamp) * 1000).toISOString()}`;
+  }
+  return undefined;
+}
+
+/** Signs the ClaimAuth (or MilestoneClaimAuth) voucher for `recipient`. */
+async function sign(giftId: `0x${string}`, gift: Gift, recipient: Address, escrow: Address, signerPk: `0x${string}`) {
+  const deadline = BigInt(Math.floor(Date.now() / 1000) + VOUCHER_TTL_SECONDS);
+  const auth = gift.unlockType === UnlockType.MILESTONE
+    ? { giftId, handleHash: gift.handleHash, recipient, milestoneHash: gift.milestoneHash, deadline }
+    : { giftId, handleHash: gift.handleHash, recipient, deadline };
+  const signature = await signVoucher(auth, eip712Domain(escrow, getChainId()), signerPk);
+  return { auth, signature };
+}
+
+/** Unverified dev path, only reachable while Privy is unconfigured. */
+async function claimDev(body: ClaimBody): Promise<Response> {
   const { giftId, platform, handle, recipient } = body;
   if (!giftId || !recipient) {
     return json(400, { error: "giftId and recipient are required" });
   }
-
-  const token = bearerToken(request.headers.get("authorization"));
-  const appId = process.env.NEXT_PUBLIC_PRIVY_APP_ID;
-  const appSecret = process.env.PRIVY_APP_SECRET;
-
-  // Identity resolves before any chain read, so an unconfigured token
-  // request fails fast instead of first tripping over the chain.
-  let mode: "dev" | "privy";
-  let identity: ReturnType<typeof privyIdentity>;
-  if (token) {
-    mode = "privy";
-    if (!appId || !appSecret) {
-      return json(503, {
-        error:
-          "privy not configured: set NEXT_PUBLIC_PRIVY_APP_ID and PRIVY_APP_SECRET — refusing to downgrade a token-authenticated request to a dev session",
-      });
-    }
-    try {
-      const { PrivyClient } = await import("@privy-io/server-auth");
-      const privy = new PrivyClient(appId, appSecret);
-      const claims = await privy.verifyAuthToken(token);
-      const user = await privy.getUserById(claims.userId);
-      identity = privyIdentity(user.linkedAccounts);
-    } catch (e) {
-      return json(401, { error: `invalid privy access token: ${errorMessage(e)}` });
-    }
-    if (!identity) {
-      return json(403, { error: "your privy account has no linked X or Twitch account" });
-    }
-  } else {
-    mode = "dev";
-    if (!platform || !handle) {
-      return json(400, { error: "giftId, platform, handle and recipient are required" });
-    }
+  if (!platform || !handle) {
+    return json(400, { error: "giftId, platform, handle and recipient are required" });
   }
 
   const gift = await readGift(giftId as `0x${string}`);
@@ -114,22 +162,9 @@ export async function POST(request: Request): Promise<Response> {
     return json(404, { error: `unknown gift id ${giftId}` });
   }
 
-  let claimedHash: `0x${string}`;
-  if (token) {
-    claimedHash = handleHash(identity!.platform, identity!.handle);
-    if (claimedHash !== gift.handleHash) {
-      return json(403, {
-        error: `privy session mismatch: (${identity!.platform}, ${identity!.handle}) does not own gift ${giftId}`,
-      });
-    }
-    if (!identity!.wallet || recipient.toLowerCase() !== identity!.wallet.toLowerCase()) {
-      return json(403, { error: "recipient does not match the wallet privy verified for your account" });
-    }
-  } else {
-    claimedHash = handleHash(platform!, handle!);
-    if (claimedHash !== gift.handleHash) {
-      return json(403, { error: `dev session mismatch: (${platform}, ${handle}) does not own gift ${giftId}` });
-    }
+  const claimedHash = handleHash(platform, handle);
+  if (claimedHash !== gift.handleHash) {
+    return json(403, { error: `dev session mismatch: (${platform}, ${handle}) does not own gift ${giftId}` });
   }
 
   const signerPk = process.env.SIGNER_PK as `0x${string}` | undefined;
@@ -137,23 +172,13 @@ export async function POST(request: Request): Promise<Response> {
     return json(503, { error: "claim signer not configured: set SIGNER_PK" });
   }
 
-  const deadline = BigInt(Math.floor(Date.now() / 1000) + VOUCHER_TTL_SECONDS);
-  const auth = gift.unlockType === UnlockType.MILESTONE
-    ? {
-        giftId: giftId as `0x${string}`,
-        handleHash: claimedHash,
-        recipient: recipient as Address,
-        milestoneHash: gift.milestoneHash,
-        deadline,
-      }
-    : { giftId: giftId as `0x${string}`, handleHash: claimedHash, recipient: recipient as Address, deadline };
-
-  let signature: `0x${string}`;
+  let voucher: Awaited<ReturnType<typeof sign>>;
   try {
-    signature = await signVoucher(auth, eip712Domain(getEscrowAddress(), chain.id), signerPk);
+    voucher = await sign(giftId as `0x${string}`, gift, recipient as Address, getEscrowAddress(), signerPk);
   } catch (e) {
     return json(500, { error: `voucher signing failed: ${errorMessage(e)}` });
   }
+  const { auth, signature } = voucher;
 
   const paymasterUrl = process.env.CDP_PAYMASTER_URL;
   if (body.submit) {
@@ -169,6 +194,6 @@ export async function POST(request: Request): Promise<Response> {
     auth: { ...auth, deadline: auth.deadline.toString() },
     signature,
     sponsored: Boolean(paymasterUrl),
-    mode,
+    mode: "dev",
   } satisfies VoucherResponseBody);
 }
