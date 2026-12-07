@@ -7,6 +7,10 @@ vi.mock("../lib/names", async (orig) => {
   const actual = await orig<typeof import("../lib/names")>();
   return { ...actual, readNamesNonce: vi.fn(async () => 7n), lookupCreator: vi.fn() };
 });
+vi.mock("../lib/escrow", async (orig) => {
+  const actual = await orig<typeof import("../lib/escrow")>();
+  return { ...actual, readWishlist: vi.fn(async () => null) };
+});
 vi.mock("../lib/balances", () => ({ readAccountBalances: vi.fn() }));
 
 import { OnboardingCard } from "../components/dashboard/OnboardingCard";
@@ -15,6 +19,7 @@ import { WalletCard } from "../components/dashboard/WalletCard";
 import { WishlistCard } from "../components/dashboard/WishlistCard";
 import { readAccountBalances } from "../lib/balances";
 import { BALANCES_CHANGED_EVENT } from "../lib/faucet";
+import { readWishlist } from "../lib/escrow";
 import { lookupCreator } from "../lib/names";
 import type { Session } from "../lib/session";
 
@@ -51,6 +56,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   vi.mocked(readAccountBalances).mockReset();
+  vi.mocked(lookupCreator).mockReset();
 });
 
 afterEach(() => {
@@ -149,6 +155,59 @@ describe("ProfileCard", () => {
   });
 });
 
+describe("ProfileCard loading", () => {
+  const creator = {
+    username: "kaito",
+    owner: W,
+    displayName: "Kaito",
+    bio: "old",
+    handleHash: `0x${"0".repeat(64)}` as const,
+  };
+
+  it("disables Save while loading and enables it once loaded", async () => {
+    let resolve!: (v: typeof creator) => void;
+    vi.mocked(lookupCreator).mockReturnValue(new Promise((r) => (resolve = r)));
+    render(<ProfileCard session={makeSession()} username="kaito" />);
+    expect((screen.getByRole("button", { name: "Save profile" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => resolve(creator));
+    expect((screen.getByRole("button", { name: "Save profile" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("shows an alert with Retry when the load fails and keeps Save disabled", async () => {
+    vi.mocked(lookupCreator).mockRejectedValueOnce(new Error("rpc down")).mockResolvedValue(creator);
+    const session = makeSession();
+    render(<ProfileCard session={session} username="kaito" />);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Could not load your profile/);
+    expect((screen.getByRole("button", { name: "Save profile" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "Save profile" }) as HTMLButtonElement).disabled).toBe(false),
+    );
+    expect(lookupCreator).toHaveBeenCalledTimes(2);
+    expect((screen.getByLabelText("Display name") as HTMLInputElement).value).toBe("Kaito");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows a busy label while saving", async () => {
+    vi.mocked(lookupCreator).mockResolvedValue(creator);
+    let finish!: (r: Response) => void;
+    fetchMock.mockReturnValue(new Promise((r) => (finish = r)));
+    render(<ProfileCard session={makeSession()} username="kaito" />);
+    await waitFor(() => expect((screen.getByLabelText("Bio") as HTMLInputElement).value).toBe("old"));
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(await screen.findByRole("button", { name: "Saving…" })).toBeTruthy();
+    await act(async () => finish(reply(200, {})));
+    expect(await screen.findByText("Profile saved")).toBeTruthy();
+  });
+
+  it("shows a setting-up notice while the wallet is being created", () => {
+    vi.mocked(lookupCreator).mockResolvedValue(creator);
+    render(<ProfileCard session={makeSession({ user: null })} username="kaito" />);
+    expect(screen.getByText("Setting up your account…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save profile" })).toBeNull();
+  });
+});
+
 describe("WalletCard", () => {
   it("shows balances and grants the faucet", async () => {
     vi.mocked(readAccountBalances).mockResolvedValue({ usdc: 12_500_000n, stock: 0n });
@@ -190,6 +249,15 @@ describe("WalletCard", () => {
     expect(await screen.findByText(/\$51\.00/)).toBeTruthy();
   });
 
+  it("surfaces a throwing faucet call and releases the button", async () => {
+    vi.mocked(readAccountBalances).mockResolvedValue({ usdc: 0n, stock: 0n });
+    const session = makeSession({ getAccessToken: vi.fn(async () => { throw new Error("token boom"); }) });
+    render(<WalletCard session={session} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Get 50 test USDC" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("token boom");
+    expect((screen.getByRole("button", { name: "Get 50 test USDC" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("shows a setting-up notice instead of the faucet while the wallet is being created", () => {
     render(<WalletCard session={makeSession({ user: null })} />);
     expect(screen.getByText("Setting up your account…")).toBeTruthy();
@@ -198,9 +266,14 @@ describe("WalletCard", () => {
 });
 
 describe("WishlistCard", () => {
+  const named = () => makeSession({ user: { wallet: W, username: "kaito" } });
+
   it("saves the wishlist token", async () => {
     fetchMock.mockResolvedValue(reply(200, { txHash: "0x1" }));
-    render(<WishlistCard session={makeSession()} />);
+    render(<WishlistCard session={named()} />);
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "Save wishlist" }) as HTMLButtonElement).disabled).toBe(false),
+    );
     const select = screen.getByLabelText("Stock you'd like") as HTMLSelectElement;
     expect(select.options[0].textContent).toBe("No preference");
     expect(select.options.length).toBeGreaterThan(1);
@@ -212,5 +285,22 @@ describe("WishlistCard", () => {
     expect(url).toBe("/api/wishlist");
     expect(init.headers.authorization).toBe("Bearer tok");
     expect(JSON.parse(init.body)).toEqual({ token });
+  });
+
+  it("preselects the current wishlist and keeps Save disabled until loaded", async () => {
+    const { getFeaturedStocks } = await import("../lib/registry");
+    const current = getFeaturedStocks()[0].address;
+    vi.mocked(readWishlist).mockResolvedValueOnce(current);
+    render(<WishlistCard session={named()} />);
+    const save = screen.getByRole("button", { name: "Save wishlist" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect((screen.getByLabelText("Stock you'd like") as HTMLSelectElement).value).toBe(current);
+  });
+
+  it("shows a setting-up notice while the wallet is being created", () => {
+    render(<WishlistCard session={makeSession({ user: null })} />);
+    expect(screen.getByText("Setting up your account…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save wishlist" })).toBeNull();
   });
 });

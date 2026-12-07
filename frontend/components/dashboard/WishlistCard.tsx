@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Gift } from "lucide-react";
 import { zeroAddress } from "viem";
 
 import { IconBadge } from "../brand/brand";
+import { readWishlist } from "../../lib/escrow";
 import { getFeaturedStocks } from "../../lib/registry";
+import { handleHash } from "../../lib/voucher";
 import type { Session } from "../../lib/session";
 
 /** Lets the creator choose which stock gifts to their username are denominated in. */
@@ -15,10 +17,35 @@ export function WishlistCard({ session }: { session: Session }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const username = session.user?.username;
+
+  // Preselect the current choice; Save stays disabled until it is known so
+  // saving unchanged never clears an existing wishlist.
+  useEffect(() => {
+    if (!username) return;
+    let live = true;
+    setLoaded(false);
+    setLoadError(false);
+    readWishlist(handleHash("okkots", username))
+      .then((current) => {
+        if (!live) return;
+        setToken(current ?? zeroAddress);
+        setLoaded(true);
+      })
+      .catch(() => {
+        if (live) setLoadError(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [username, attempt]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || !loaded) return;
     setBusy(true);
     setError(undefined);
     setSaved(false);
@@ -78,11 +105,19 @@ export function WishlistCard({ session }: { session: Session }) {
           </div>
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || !loaded}
             className="inline-flex h-12 cursor-pointer items-center justify-center rounded-full bg-pink px-6 text-[15px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.97] disabled:opacity-60"
           >
             Save wishlist
           </button>
+          {loadError && (
+            <div role="alert" className="flex w-fit items-center gap-3 rounded-full bg-pink-50 px-3 py-1.5 text-sm font-semibold text-loss">
+              Could not load your wishlist.
+              <button type="button" onClick={() => setAttempt((n) => n + 1)} className="cursor-pointer underline">
+                Retry
+              </button>
+            </div>
+          )}
           {error && (
             <p role="alert" className="w-fit rounded-full bg-pink-50 px-3 py-1.5 text-sm font-semibold text-loss">
               {error}

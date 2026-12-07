@@ -27,25 +27,39 @@ export function ProfileCard({ session, username }: ProfileCardProps) {
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
+  // Save stays disabled until the current profile is loaded, so a blank
+  // form can never overwrite the on-chain display name.
   useEffect(() => {
     let live = true;
+    setLoaded(false);
+    setLoadError(false);
     lookupCreator(username)
       .then((creator) => {
-        if (!live || !creator) return;
+        if (!live) return;
+        if (!creator) {
+          setLoadError(true);
+          return;
+        }
         setDisplayName(creator.displayName);
         setBio(creator.bio);
+        setLoaded(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (live) setLoadError(true);
+      });
     return () => {
       live = false;
     };
-  }, [username]);
+  }, [username, attempt]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const wallet = session.user?.wallet;
-    if (!wallet || busy) return;
+    if (!wallet || busy || !loaded) return;
     setError(undefined);
     setSaved(false);
     const problem = validateProfile({ displayName, bio });
@@ -127,6 +141,14 @@ export function ProfileCard({ session, username }: ProfileCardProps) {
             <input id="profile-bio" type="text" value={bio} onChange={(e) => setBio(e.target.value)} className={INPUT} />
           </div>
 
+          {loadError && (
+            <div role="alert" className="flex w-fit items-center gap-3 rounded-full bg-pink-50 px-3 py-1.5 text-sm font-semibold text-loss sm:col-span-2">
+              Could not load your profile.
+              <button type="button" onClick={() => setAttempt((n) => n + 1)} className="cursor-pointer underline">
+                Retry
+              </button>
+            </div>
+          )}
           {error && (
             <p role="alert" className="w-fit rounded-full bg-pink-50 px-3 py-1.5 text-sm font-semibold text-loss sm:col-span-2">
               {error}
@@ -137,10 +159,10 @@ export function ProfileCard({ session, username }: ProfileCardProps) {
           <div className="flex flex-wrap items-center gap-2.5 sm:col-span-2">
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || !loaded}
               className="inline-flex h-12 cursor-pointer items-center justify-center rounded-full bg-pink px-6 text-[15px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.97] disabled:opacity-60"
             >
-              Save profile
+              {busy ? "Saving…" : "Save profile"}
             </button>
             <button
               type="button"

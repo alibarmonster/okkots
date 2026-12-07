@@ -43,13 +43,18 @@ export function WalletCard({ session }: { session: Session }) {
   async function claim() {
     setBusy(true);
     setNotice(undefined);
-    // A granted result fires BALANCES_CHANGED_EVENT, which refetches above.
-    const result = await requestFaucet(session.getAccessToken);
-    setBusy(false);
-    if (result.status === "granted") setNotice({ kind: "ok", text: "Sent 50 test USDC to your account." });
-    else if (result.status === "already-claimed")
-      setNotice({ kind: "info", text: "Your 50 test USDC was already sent to this account." });
-    else setNotice({ kind: "error", text: result.error });
+    try {
+      // A granted result fires BALANCES_CHANGED_EVENT, which refetches above.
+      const result = await requestFaucet(session.getAccessToken);
+      if (result.status === "granted") setNotice({ kind: "ok", text: "Sent 50 test USDC to your account." });
+      else if (result.status === "already-claimed")
+        setNotice({ kind: "info", text: "Your 50 test USDC was already sent to this account." });
+      else setNotice({ kind: "error", text: result.error });
+    } catch (err) {
+      setNotice({ kind: "error", text: err instanceof Error ? err.message : "faucet failed" });
+    } finally {
+      setBusy(false);
+    }
   }
 
   const short = wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : "";
