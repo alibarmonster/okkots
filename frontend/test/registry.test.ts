@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { DeploymentSheet } from "../lib/chain";
-import { FEATURED_STOCKS, getFeaturedStocks } from "../lib/registry";
+import {
+  FEATURED_STOCKS,
+  RESERVED_USERNAMES,
+  getFeaturedStocks,
+  validateProfile,
+  validateUsername,
+} from "../lib/registry";
 
 const STOCK = "0x132E7Db4957174270A4f6f3201cB5857B085970A" as const;
 
@@ -32,5 +38,48 @@ describe("getFeaturedStocks", () => {
     const b = getFeaturedStocks({ ...sheet, contracts: { stock: STOCK } });
     expect(b).toBe(a);
     expect(getFeaturedStocks()).toBe(getFeaturedStocks());
+  });
+});
+
+describe("validateUsername", () => {
+  const FORMAT = "Usernames are 3–20 characters: lowercase letters, numbers and underscores.";
+
+  it("normalises @, whitespace and case", () => {
+    expect(validateUsername("@Alice ")).toEqual({ handle: "alice" });
+  });
+
+  it("rejects an empty name", () => {
+    expect(validateUsername("  @ ")).toEqual({ error: "Enter a username." });
+  });
+
+  it("rejects bad lengths and characters", () => {
+    expect(validateUsername("ab")).toEqual({ error: FORMAT });
+    expect(validateUsername("a".repeat(21))).toEqual({ error: FORMAT });
+    expect(validateUsername("al-ice")).toEqual({ error: FORMAT });
+    expect(validateUsername("a".repeat(20))).toEqual({ handle: "a".repeat(20) });
+  });
+
+  it.each(RESERVED_USERNAMES)("rejects reserved name %s", (name) => {
+    expect(validateUsername(name)).toEqual({ error: `"${name}" is reserved.` });
+  });
+});
+
+describe("validateProfile", () => {
+  it("limits the display name to 48 bytes", () => {
+    expect(validateProfile({ displayName: "a".repeat(48), bio: "" })).toBeUndefined();
+    expect(validateProfile({ displayName: "a".repeat(49), bio: "" })).toBe(
+      "Display name is too long (48 bytes max).",
+    );
+  });
+
+  it("limits the bio to 160 bytes", () => {
+    expect(validateProfile({ displayName: "", bio: "a".repeat(160) })).toBeUndefined();
+    expect(validateProfile({ displayName: "", bio: "a".repeat(161) })).toBe("Bio is too long (160 bytes max).");
+  });
+
+  it("counts UTF-8 bytes, not characters", () => {
+    expect(validateProfile({ displayName: "é".repeat(25), bio: "" })).toBe(
+      "Display name is too long (48 bytes max).",
+    );
   });
 });

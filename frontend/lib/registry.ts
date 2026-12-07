@@ -57,16 +57,6 @@ const DEFAULT_SEED: CreatorProfile = {
   createdAt: 1732000000000,
 };
 
-const RESERVED_HANDLES = new Set([
-  "dashboard",
-  "gift",
-  "claim",
-  "overlay",
-  "api",
-  "login",
-  "settings",
-]);
-
 let memoryStore = new Map<string, CreatorProfile>([[DEFAULT_SEED.handle, DEFAULT_SEED]]);
 
 function safeLocalStorage(): Storage | null {
@@ -119,19 +109,43 @@ function persistStore(store: Map<string, CreatorProfile>): void {
   }
 }
 
+export const USERNAME_MIN = 3;
+export const USERNAME_MAX = 20;
+export const RESERVED_USERNAMES: readonly string[] = [
+  "dashboard",
+  "claim",
+  "overlay",
+  "receipt",
+  "api",
+  "gift",
+  "admin",
+  "okkots",
+  "_next",
+];
+export const DISPLAY_NAME_MAX_BYTES = 48;
+export const BIO_MAX_BYTES = 160;
+
 /** Validates an okkots platform username, stripping leading @ or / and lowercasing. */
 export function validateUsername(raw: string): { handle?: string; error?: string } {
   const cleaned = raw.trim().replace(/^[@/]+/, "").toLowerCase();
   if (!cleaned) {
     return { error: "Enter a username." };
   }
-  if (!/^[A-Za-z0-9_]{1,25}$/.test(cleaned)) {
-    return { error: "Usernames use letters, numbers and underscores (max 25 chars)." };
+  if (!/^[a-z0-9_]{3,20}$/.test(cleaned)) {
+    return { error: "Usernames are 3–20 characters: lowercase letters, numbers and underscores." };
   }
-  if (RESERVED_HANDLES.has(cleaned)) {
-    return { error: `"${cleaned}" is a reserved platform path.` };
+  if (RESERVED_USERNAMES.includes(cleaned)) {
+    return { error: `"${cleaned}" is reserved.` };
   }
   return { handle: cleaned };
+}
+
+/** Checks profile text against the contract's UTF-8 byte limits. */
+export function validateProfile(p: { displayName: string; bio: string }): string | undefined {
+  const bytes = (s: string) => new TextEncoder().encode(s).length;
+  if (bytes(p.displayName) > DISPLAY_NAME_MAX_BYTES) return "Display name is too long (48 bytes max).";
+  if (bytes(p.bio) > BIO_MAX_BYTES) return "Bio is too long (160 bytes max).";
+  return undefined;
 }
 
 /** Returns the registered okkots profile for `raw`, or null when unregistered. */
