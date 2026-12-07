@@ -1,10 +1,10 @@
-// Shared helpers for the names relay routes: request-field parsing and
+// Shared helpers for the relay routes (names and gifts): request-field parsing and
 // translating a failed relay into a message that is safe to show. Raw
 // error text from the send path is never returned, since it can touch
 // the relayer key.
 import { BaseError, decodeErrorResult, isHex, parseAbi, type Hex } from "viem";
 
-const namesErrorsAbi = parseAbi([
+const relayErrorsAbi = parseAbi([
   "error NameInvalid()",
   "error NameReserved()",
   "error NameTaken()",
@@ -13,6 +13,12 @@ const namesErrorsAbi = parseAbi([
   "error ProfileTooLong()",
   "error SignatureExpired()",
   "error InvalidSignature()",
+  // escrow errors (InvalidSignature above shares the selector)
+  "error GiftNotPending()",
+  "error Expired()",
+  "error RecipientNotAuthorized(address account)",
+  "error TokenNotApproved()",
+  "error PotNotPending()",
 ]);
 
 const REVERT_MESSAGES: Record<string, string> = {
@@ -24,6 +30,11 @@ const REVERT_MESSAGES: Record<string, string> = {
   ProfileTooLong: "profile text is too long",
   SignatureExpired: "the signature expired, try again",
   InvalidSignature: "invalid signature",
+  GiftNotPending: "this gift was already claimed or refunded",
+  Expired: "this gift or signature has expired",
+  RecipientNotAuthorized: "that account is not authorized to receive this gift",
+  TokenNotApproved: "that token is not approved for gifts",
+  PotNotPending: "this pot is already settled",
 };
 
 export const SIGNATURE_EXPIRED_MESSAGE = REVERT_MESSAGES.SignatureExpired;
@@ -61,7 +72,7 @@ export function relayFailureMessage(e: unknown): string {
   const data = revertData(e);
   if (data) {
     try {
-      const { errorName } = decodeErrorResult({ abi: namesErrorsAbi, data });
+      const { errorName } = decodeErrorResult({ abi: relayErrorsAbi, data });
       if (REVERT_MESSAGES[errorName]) return REVERT_MESSAGES[errorName];
     } catch {
       // unknown selector: fall through to the generic message

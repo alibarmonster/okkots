@@ -14,6 +14,7 @@ import {
   type SwapParams,
 } from "../../../lib/escrow";
 import { requireRelayer } from "../../../lib/server/relayer";
+import { relayFailureMessage } from "../../../lib/server/revert";
 import { eip712Domain, handleHash, swapGiftVoucherDigest } from "../../../lib/voucher";
 
 interface RelayDepositBody {
@@ -53,10 +54,6 @@ const ADDR_REGEX = /^0x[0-9a-fA-F]{40}$/;
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-}
-
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 /**
@@ -192,6 +189,6 @@ export async function POST(request: Request): Promise<Response> {
     const txHash = await relayer.send({ to: tx.to, data: tx.data });
     return json(200, { txHash, donor: donorAddress, relayer: relayer.address });
   } catch (e) {
-    return json(500, { error: `gasless gift relay failed: ${errorMessage(e)}` });
+    return json(500, { error: `gasless gift relay failed: ${relayFailureMessage(e)}` });
   }
 }

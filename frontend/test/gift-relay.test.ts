@@ -3,7 +3,7 @@
 // refuses tampered donor intent (403), and relays valid permit + donor
 // voucher payloads to createGiftWithSwapPermit with the Builder Code suffix.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { decodeFunctionData, getFunctionSelector, parseAbi } from "viem";
+import { BaseError, decodeFunctionData, encodeErrorResult, getFunctionSelector, parseAbi } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 const mocks = vi.hoisted(() => ({
@@ -165,6 +165,29 @@ describe("POST /api/gift", () => {
     const wrongSigner = await post(await buildPayload(OTHER_PK));
     expect(wrongSigner.status).toBe(403);
     expect(mocks.sendTransaction).not.toHaveBeenCalled();
+  });
+
+  it("maps a decoded escrow revert to a clear message", async () => {
+    const abi = parseAbi(["error TokenNotApproved()"]);
+    const cause = Object.assign(new BaseError("execution reverted"), {
+      data: encodeErrorResult({ abi, errorName: "TokenNotApproved" }),
+    });
+    mocks.sendTransaction.mockRejectedValue(new BaseError("estimateGas failed", { cause }));
+    const res = await post(await buildPayload());
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "gasless gift relay failed: that token is not approved for gifts",
+    );
+  });
+
+  it("never echoes a raw relay error", async () => {
+    mocks.sendTransaction.mockRejectedValue(new Error(`boom ${RELAYER_PK} http://secret-rpc.example`));
+    const res = await post(await buildPayload());
+    expect(res.status).toBe(500);
+    const text = await res.text();
+    expect(text).not.toContain("ac0974");
+    expect(text).not.toContain("secret-rpc");
+    expect(JSON.parse(text).error).toBe("gasless gift relay failed: the transaction could not be sent");
   });
 
   it("relays a valid permit gift with createGiftWithSwapPermit and Builder Code suffix", async () => {
