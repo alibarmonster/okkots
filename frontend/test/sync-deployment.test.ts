@@ -170,7 +170,7 @@ describe("names registry sync", () => {
     const out = syncFixture({ names, namesStartBlock: 19300000 });
     expect(out.sheet.contracts.names).toBe(names);
     expect(out.env).toContain(`NEXT_PUBLIC_NAMES_ADDRESS=${names}`);
-    expect(out.env).toContain(`NAMES_ADDRESS=${names}`);
+    expect(out.env).toMatch(new RegExp(`^NAMES_ADDRESS=${names}$`, "m"));
     for (const chains of [out.localChains, out.hostedChains]) {
       expect(chains).toContain("- name: OkkotsNames");
       expect(chains).toContain(`address: "${names.toLowerCase()}"`);
@@ -184,6 +184,7 @@ describe("names registry sync", () => {
     expect(out.localChains).not.toContain("OkkotsNames");
     expect(out.sheet.contracts.names).toBeUndefined();
     expect(out.env).toMatch(/^NEXT_PUBLIC_NAMES_ADDRESS=$/m);
+    expect(out.env).toMatch(/^NAMES_ADDRESS=$/m);
   });
 
   it("falls back to startBlock when namesStartBlock is missing", () => {

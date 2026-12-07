@@ -64,7 +64,7 @@ if [ -n "$NAMES" ]; then
   NAMES_SIZE=$(cast codesize "$NAMES" --rpc-url "$RPC" 2>/dev/null || echo 0)
   if [ "${NAMES_SIZE:-0}" -gt 0 ]; then ok "names has code ($NAMES, ${NAMES_SIZE} bytes)"; else bad "names has no code ($NAMES)"; fi
   WANT=$(cast keccak "$(cast abi-encode 'f(string,string)' okkots alice)")
-  GOT=$(call "$NAMES" 'handleHashOf(string)(bytes32)' alice)
+  GOT=$(call "$NAMES" 'handleHashOf(string)(bytes32)' alice || true)
   if [ "$GOT" = "$WANT" ]; then ok "names handleHashOf(alice) matches"; else bad "names handleHashOf(alice) mismatch (chain $GOT, want $WANT)"; fi
 else
   echo "skip  names (not in sheet)"
