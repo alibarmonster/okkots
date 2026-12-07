@@ -1,0 +1,96 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { Gift } from "lucide-react";
+import { zeroAddress } from "viem";
+
+import { IconBadge } from "../brand/brand";
+import { getFeaturedStocks } from "../../lib/registry";
+import type { Session } from "../../lib/session";
+
+/** Lets the creator choose which stock gifts to their username are denominated in. */
+export function WishlistCard({ session }: { session: Session }) {
+  const stocks = getFeaturedStocks();
+  const [token, setToken] = useState<string>(zeroAddress);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [saved, setSaved] = useState(false);
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    setSaved(false);
+    try {
+      const access = await session.getAccessToken();
+      const res = await fetch("/api/wishlist", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${access ?? ""}` },
+        body: JSON.stringify({ token }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.status !== 200) {
+        setError(body.error ?? `could not save: HTTP ${res.status}`);
+        return;
+      }
+      setSaved(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="sr-rise rounded-[36px] bg-card p-6 sm:p-8">
+      <div className="flex gap-4">
+        <IconBadge icon={Gift} tone="lilac" size={52} />
+        <div className="min-w-0">
+          <h2 className="display text-[28px] leading-tight text-ink">Your wishlist</h2>
+          <p className="mt-1.5 max-w-xl text-[14.5px] font-medium text-text-secondary">
+            Choose the stock fans gift you by default.
+          </p>
+        </div>
+      </div>
+
+      {session.authenticated && session.user === null ? (
+        <p className="mt-6 text-[14.5px] font-semibold text-text-secondary">Setting up your account…</p>
+      ) : (
+        <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 flex flex-wrap items-end gap-3">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="wishlist-stock" className="text-[13px] font-bold text-ink">
+              Stock you&apos;d like
+            </label>
+            <select
+              id="wishlist-stock"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              className="h-12 rounded-2xl border-2 border-ink bg-card px-4 text-[15px] font-semibold text-ink focus:border-pink focus:outline-none"
+            >
+              <option value={zeroAddress}>No preference</option>
+              {stocks.map((s) => (
+                <option key={s.address} value={s.address}>
+                  {s.symbol} · {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="submit"
+            disabled={busy}
+            className="inline-flex h-12 cursor-pointer items-center justify-center rounded-full bg-pink px-6 text-[15px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.97] disabled:opacity-60"
+          >
+            Save wishlist
+          </button>
+          {error && (
+            <p role="alert" className="w-fit rounded-full bg-pink-50 px-3 py-1.5 text-sm font-semibold text-loss">
+              {error}
+            </p>
+          )}
+          {saved && <p className="text-sm font-semibold text-gain">Wishlist saved</p>}
+        </form>
+      )}
+    </section>
+  );
+}
