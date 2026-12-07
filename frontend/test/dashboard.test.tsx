@@ -29,7 +29,6 @@ vi.mock("../lib/faucet", async (orig) => {
 
 import DashboardPage from "../app/dashboard/page";
 import { readPortfolio } from "../lib/escrow";
-import { resetRegistryForTests } from "../lib/registry";
 import { buildPrivySession, SessionContext, type Session } from "../lib/session";
 import { handleHash } from "../lib/voucher";
 
@@ -51,7 +50,6 @@ function portfolio() {
 }
 
 beforeEach(() => {
-  resetRegistryForTests();
   savedEnv = {};
   for (const key of ENV_KEYS) {
     savedEnv[key] = process.env[key];
@@ -64,7 +62,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  resetRegistryForTests();
   vi.unstubAllGlobals();
   for (const key of ENV_KEYS) {
     const value = savedEnv[key];

@@ -102,7 +102,7 @@ export function StartGiftForm({ variant = "compact", on = "light", className }: 
       ) : null}
 
       <p className={cn("text-[13px] font-medium", on === "dark" ? "text-on-ink-muted" : "text-text-secondary")}>
-        Enter a creator's okkots username, like /alice.
+        Enter a creator&apos;s okkots username, like /alice.
       </p>
     </form>
   );

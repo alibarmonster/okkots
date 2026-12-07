@@ -88,8 +88,8 @@ const STEPS: ProcessStep[] = [
   {
     n: "03",
     k: "Claim",
-    meta: "one social login",
-    body: "Their social login signs the claim. Shares and a receipt NFT land.",
+    meta: "one email sign-in",
+    body: "They sign in with email to claim. Shares and a receipt NFT land.",
   },
 ];
 
@@ -157,7 +157,7 @@ const FEATURES: DotBurstFeature[] = [
       <FeatureNote
         app="okkots"
         title="@alice claimed 3 gifts"
-        body="Signed with a social login, no ETH held at any point."
+        body="Signed with an email sign-in, no ETH held at any point."
         chip="claimed"
         accent="#15803d"
       >
@@ -234,7 +234,7 @@ const OVERLAY_CARDS: {
     tone: "pop-violet",
     ramp: "classic",
     title: "Twitch",
-    description: "Gifts sent to a Twitch handle, claimed with a Twitch login.",
+    description: "Your gift overlay as a Twitch browser source.",
     watchers: {
       people: [{ name: "kaito" }, { name: "rani" }, { name: "bejo" }],
       total: 482,
@@ -294,7 +294,7 @@ export default function Home() {
                 >
                   <p className="text-[18px] leading-relaxed font-medium text-paper/85">
                     Send a slice of a tokenized stock to a streamer by handle. It waits in escrow,
-                    they claim it with a social login, and chat watches it grow on stream.
+                    they claim it with an email sign-in, and chat watches it grow on stream.
                   </p>
 
                   <StartGiftForm variant="compact" on="dark" className="mt-7" />
@@ -352,7 +352,7 @@ export default function Home() {
               </h2>
               <p className={`${SIDE_P} sr-rise lg:col-span-4`}>
                 No wallet setup for the creator. Pick a ticker, lock it in escrow, and they claim it
-                with a social login.
+                with an email sign-in.
               </p>
             </div>
             <div className="mt-14 md:mt-20">

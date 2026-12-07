@@ -39,7 +39,7 @@ const dmMono = localFont({
 export const metadata: Metadata = {
   title: "okkots — gift a stock, not a tip",
   description:
-    "Send a tokenized stock to a creator by handle. It waits in escrow, they claim it with a social login, and chat watches it grow on stream.",
+    "Send a tokenized stock to a creator by handle. It waits in escrow, they claim it with an email sign-in, and chat watches it grow on stream.",
 };
 
 export default function RootLayout({
