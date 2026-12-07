@@ -59,9 +59,9 @@ describe("typed-data digests", () => {
   });
 
   it("handleHash('okkots','alice') is the pinned value", () => {
-    const h = handleHash("okkots", "alice");
-    expect(h.startsWith("0xfe86")).toBe(true);
-    expect(h.endsWith("249b")).toBe(true);
+    expect(handleHash("okkots", "alice")).toBe(
+      "0xfe86df8d5bdf6d1b5f0fdbda1b316ee0723649ac322c58f0bef91b73b2c9249b",
+    );
   });
 
   it("registerTypedData is JSON-safe and carries EIP712Domain", () => {
