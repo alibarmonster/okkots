@@ -11,6 +11,12 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ potId: "0x0000000000000000000000000000000000000000000000000000000000000b17" }),
 }));
 
+const sessionMock = vi.hoisted(() => ({ useSession: vi.fn() }));
+vi.mock("../lib/session", async (orig) => {
+  const actual = await orig<typeof import("../lib/session")>();
+  return { ...actual, useSession: sessionMock.useSession };
+});
+
 vi.mock("../lib/escrow", async (orig) => {
   const actual = await orig<typeof import("../lib/escrow")>();
   return { ...actual, readPot: vi.fn() };
@@ -30,6 +36,14 @@ type RequestArgs = { method: string; params?: unknown[] };
 let request: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  sessionMock.useSession.mockReturnValue({
+    mode: "dev",
+    ready: true,
+    authenticated: false,
+    user: null,
+    login: vi.fn(),
+    getAccessToken: vi.fn(async () => null),
+  });
   process.env.NEXT_PUBLIC_ESCROW_ADDRESS = ESCROW;
   request = vi.fn(async (args: RequestArgs): Promise<unknown> => {
     if (args.method === "eth_requestAccounts") return [`0x${"b".repeat(40)}`];
@@ -148,5 +162,51 @@ describe("PotClaimPage", () => {
 
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByText(/no pot indexed/)).toBeTruthy();
+  });
+});
+
+describe("PotClaimPage creator claim", () => {
+  const signedIn = () =>
+    sessionMock.useSession.mockReturnValue({
+      mode: "privy",
+      ready: true,
+      authenticated: true,
+      user: { wallet: `0x${"d".repeat(40)}`, username: "alice" },
+      login: vi.fn(),
+      getAccessToken: vi.fn(async () => "tok"),
+    });
+
+  it("offers Claim as creator for a signed-in account on a pot with no proposal", async () => {
+    signedIn();
+    mockPot(potRow(), null);
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ txHash: "0xpotclaim" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PotClaimPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Claim as creator" }));
+    expect(await screen.findByText(/Sent: 0xpotclaim/)).toBeTruthy();
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/claim");
+    expect(JSON.parse(init.body as string)).toEqual({ potId: POT_ID });
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer tok");
+    vi.unstubAllGlobals();
+  });
+
+  it("no creator claim while a proposal is live", async () => {
+    signedIn();
+    mockPot(potRow(), milestoneRow());
+    render(<PotClaimPage />);
+    expect(await screen.findByText("milestone proposed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Claim as creator" })).toBeNull();
+  });
+
+  it("shows the route error for a failed creator claim", async () => {
+    signedIn();
+    mockPot(potRow(), milestoneRow({ stage: "DISPUTED" }));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "not the creator" }), { status: 403 })));
+    render(<PotClaimPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Claim as creator" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("not the creator");
+    vi.unstubAllGlobals();
   });
 });
