@@ -13,6 +13,9 @@ vi.mock("../lib/escrow", () => ({
   readFeedPrice: vi.fn(),
 }));
 vi.mock("../lib/balances", () => ({ readAccountBalances: (...a: unknown[]) => readAccountBalances(...a) }));
+vi.mock("../components/TopGifters", () => ({
+  default: (props: { handleHash: string }) => <div data-testid="top-gifters">{props.handleHash}</div>,
+}));
 vi.mock("../components/CreatorGiftWidget", () => ({
   default: (props: { payer: { kind: string } }) => <div data-testid="widget">{props.payer.kind}</div>,
 }));
@@ -53,12 +56,19 @@ describe("CreatorGiftPage", () => {
     expect(readWishlist).toHaveBeenCalledWith(profile.handleHash);
   });
 
+  it("renders the top-gifters leaderboard for a found creator", async () => {
+    render(<CreatorGiftPage handle="kai" />);
+    await screen.findByRole("heading", { level: 1, name: "Kai" });
+    expect(screen.getByTestId("top-gifters").textContent).toBe(profile.handleHash);
+  });
+
   it("shows not found with a create link for an unknown name", async () => {
     lookupCreator.mockResolvedValue(null);
     render(<CreatorGiftPage handle="ghost" />);
     expect(await screen.findByRole("heading", { level: 1, name: "@ghost is not registered on okkots" })).toBeDefined();
     expect(screen.getByRole("link", { name: "Create @ghost" }).getAttribute("href")).toBe("/dashboard");
     expect(screen.queryByTestId("widget")).toBeNull();
+    expect(screen.queryByTestId("top-gifters")).toBeNull();
   });
 
   it("signed out without a wallet shows the QR and both deep links", async () => {

@@ -7,6 +7,7 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { Eye } from "./brand/brand";
 
 import GiftPaySection from "./GiftPaySection";
+import TopGifters from "./TopGifters";
 import { SiteHeader } from "./landing/site-header";
 import type { Address } from "../lib/chain";
 import { readWishlist } from "../lib/escrow";
@@ -144,6 +145,8 @@ export default function CreatorGiftPage({ handle }: CreatorGiftPageProps) {
         <section aria-label="Gift a tokenized stock" className="sr-rise">
           <GiftPaySection username={profile.username} wishlist={wishlist} />
         </section>
+
+        <TopGifters handleHash={profile.handleHash} />
       </main>
     </>
   );

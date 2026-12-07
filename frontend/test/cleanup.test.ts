@@ -39,6 +39,12 @@ describe("social identity cleanup", () => {
   it("the overlay 404s for non-okkots platforms", async () => {
     await expect(
       OverlayPage({ params: Promise.resolve({ platform: "x", handle: "alice" }) }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ digest: expect.stringMatching(/;404$/) });
+  });
+
+  it("the overlay renders for the okkots platform", async () => {
+    await expect(
+      OverlayPage({ params: Promise.resolve({ platform: "okkots", handle: "alice" }) }),
+    ).resolves.toBeDefined();
   });
 });
