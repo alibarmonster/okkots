@@ -2,7 +2,7 @@
 // custom-metadata flag is set BEFORE minting (so a retry cannot double
 // mint) and cleared if the mint fails. An in-process guard covers
 // concurrent calls that read the flag before either has written it.
-import { encodeFunctionData, parseAbi } from "viem";
+import { encodeFunctionData, parseAbi, type Hex } from "viem";
 
 import { getPayTokenAddress } from "../../../lib/chain";
 import { FAUCET_AMOUNT, FAUCET_FLAG } from "../../../lib/faucet";
@@ -39,16 +39,26 @@ export async function POST(request: Request): Promise<Response> {
       return json(500, { error: "could not record the faucet claim, try again" });
     }
 
+    let txHash: Hex | undefined;
     try {
-      const txHash = await relayer.send({
+      txHash = await relayer.send({
         to: payToken,
         data: encodeFunctionData({ abi: mintAbi, functionName: "mint", args: [wallet, FAUCET_AMOUNT] }),
       });
       await relayer.waitForSuccess(txHash);
       return json(200, { txHash, amount: FAUCET_AMOUNT.toString() });
     } catch (e) {
-      const { [FAUCET_FLAG]: _claimed, ...rest } = customMetadata;
-      await setAccountMetadata(userId, rest).catch(() => undefined);
+      // Clear the flag only when no mint can land: the send never produced a
+      // hash, or the receipt says reverted. Otherwise the mint may still land.
+      const definitelyFailed = txHash === undefined || (e instanceof Error && e.message === "transaction reverted");
+      if (definitelyFailed) {
+        const { [FAUCET_FLAG]: _claimed, ...rest } = customMetadata;
+        await setAccountMetadata(userId, rest).catch(() => {
+          console.error(`faucet: could not clear the ${FAUCET_FLAG} flag for ${userId}; reset it manually`);
+        });
+      } else {
+        console.error(`faucet: mint outcome unknown for ${userId}; ${FAUCET_FLAG} flag kept`);
+      }
       return json(500, { error: `faucet mint failed: ${relayFailureMessage(e)}` });
     }
   } finally {

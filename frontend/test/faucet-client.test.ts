@@ -41,6 +41,16 @@ describe("requestFaucet", () => {
     });
   });
 
+  it("returns an error instead of throwing on a network failure", async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new TypeError("failed to fetch");
+    }) as unknown as typeof fetch;
+    expect(await requestFaucet(async () => "tok", fetchImpl)).toEqual({
+      status: "error",
+      error: "faucet failed: network error",
+    });
+  });
+
   it("asks to sign in without a token and does not call fetch", async () => {
     const fetchImpl = resp(200, {});
     expect(await requestFaucet(async () => undefined, fetchImpl)).toEqual({ status: "error", error: "sign in first" });

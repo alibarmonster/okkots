@@ -118,6 +118,28 @@ describe("POST /api/faucet", () => {
     expect(mocks.setCustomMetadata).toHaveBeenLastCalledWith("did:privy:1", { theme: "dark" });
   });
 
+  it("keeps the flag when the receipt wait fails ambiguously", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.waitForSuccess.mockRejectedValue(new Error("receipt timeout secret-detail"));
+    const res = await POST(req());
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await res.json())).not.toContain("secret-detail");
+    expect(mocks.setCustomMetadata).toHaveBeenCalledTimes(1);
+    expect(mocks.setCustomMetadata).toHaveBeenCalledWith("did:privy:1", { theme: "dark", okkotsFaucet: true });
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("did:privy:1"));
+    log.mockRestore();
+  });
+
+  it("logs the user id when clearing the flag fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.send.mockRejectedValue(new Error("boom"));
+    mocks.setCustomMetadata.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("privy down"));
+    const res = await POST(req());
+    expect(res.status).toBe(500);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("did:privy:1"));
+    log.mockRestore();
+  });
+
   it("500 without minting when the flag cannot be set", async () => {
     mocks.setCustomMetadata.mockRejectedValue(new Error("privy down"));
     const res = await POST(req());

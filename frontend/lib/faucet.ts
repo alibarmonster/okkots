@@ -20,7 +20,12 @@ export async function requestFaucet(
 ): Promise<FaucetResult> {
   const token = await getAccessToken();
   if (!token) return { status: "error", error: "sign in first" };
-  const res = await fetchImpl("/api/faucet", { method: "POST", headers: { authorization: `Bearer ${token}` } });
+  let res: Response;
+  try {
+    res = await fetchImpl("/api/faucet", { method: "POST", headers: { authorization: `Bearer ${token}` } });
+  } catch {
+    return { status: "error", error: "faucet failed: network error" };
+  }
   const body = (await res.json().catch(() => ({}))) as { txHash?: Hex; error?: string };
   if (res.status === 200 && body.txHash) {
     window.dispatchEvent(new Event(BALANCES_CHANGED_EVENT));
