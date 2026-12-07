@@ -170,3 +170,17 @@ type StreamerWishlist {
   handleHash: Bytes!
   token: String!
 }
+
+# One registered okkots username, keyed by the username itself. Seeded by
+# NameRegistered; ProfileUpdated rewrites displayName and bio in place
+# (it carries only the name hash, hence the handleHash index). handleHash
+# equals the escrow's handle hash for platform "okkots".
+type Creator {
+  id: ID!
+  name: String!
+  owner: String!
+  handleHash: Bytes! @index
+  displayName: String!
+  bio: String!
+  createdAt: BigInt!
+}

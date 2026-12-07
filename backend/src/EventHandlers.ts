@@ -15,6 +15,7 @@ import {
   onPotMilestoneRejected,
   onPotMilestoneResolved,
 } from "./handlers/Pots";
+import { onNameRegistered, onProfileUpdated } from "./handlers/Names";
 import { onStockWishlisted } from "./handlers/Wishlists";
 
 indexer.onEvent(
@@ -85,4 +86,14 @@ indexer.onEvent(
 indexer.onEvent(
   { contract: "StonkGiftEscrow", event: "StockWishlisted" },
   onStockWishlisted,
+);
+
+indexer.onEvent(
+  { contract: "OkkotsNames", event: "NameRegistered" },
+  onNameRegistered,
+);
+
+indexer.onEvent(
+  { contract: "OkkotsNames", event: "ProfileUpdated" },
+  onProfileUpdated,
 );
