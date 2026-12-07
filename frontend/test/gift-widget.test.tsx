@@ -108,4 +108,10 @@ describe("GiftWidget", () => {
     });
     expect(screen.getByRole("button", { name: "Message is too long" }).hasAttribute("disabled")).toBe(true);
   });
+
+  it("stockEnabled=false leaves only USDC in the pay menu", () => {
+    setup({ stockEnabled: false });
+    expect(screen.getByRole("button", { name: /^You pay:/ }).hasAttribute("disabled")).toBe(true);
+  });
 });
+

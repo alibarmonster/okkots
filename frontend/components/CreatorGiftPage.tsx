@@ -98,6 +98,7 @@ export default function CreatorGiftPage({ handle }: CreatorGiftPageProps) {
 
         <section aria-label="Gift a tokenized stock" className="sr-rise">
           <CreatorGiftWidget
+            payer={{ kind: "injected" }}
             platform={OKKOTS_PLATFORM}
             handle={profile.handle}
             stocks={getFeaturedStocks()}
