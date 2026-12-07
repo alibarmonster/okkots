@@ -160,6 +160,7 @@ export function StudioShell({
           <NavList activeTab={activeTab} tabs={tabs} pendingCount={pendingCount} onSelect={selectTab} />
         </div>
 
+        {handle && (
         <div className="border-t border-line pt-3">
           <Link
             href={profileLink}
@@ -176,6 +177,7 @@ export function StudioShell({
             </span>
           </Link>
         </div>
+        )}
       </aside>
 
       <div className="min-w-0 bg-paper-2">
@@ -235,9 +237,11 @@ export function StudioShell({
               <Link href="/" className="rounded-md px-2 py-1.5 text-ink hover:bg-paper-2">
                 Home
               </Link>
-              <Link href={profileLink} className="rounded-md px-2 py-1.5 text-ink hover:bg-paper-2">
-                View creator page
-              </Link>
+              {handle && (
+                <Link href={profileLink} className="rounded-md px-2 py-1.5 text-ink hover:bg-paper-2">
+                  View creator page
+                </Link>
+              )}
             </div>
           </div>
         )}

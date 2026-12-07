@@ -271,9 +271,7 @@ describe("WishlistCard", () => {
   it("saves the wishlist token", async () => {
     fetchMock.mockResolvedValue(reply(200, { txHash: "0x1" }));
     render(<WishlistCard session={named()} />);
-    await waitFor(() =>
-      expect((screen.getByRole("button", { name: "Save wishlist" }) as HTMLButtonElement).disabled).toBe(false),
-    );
+    await act(async () => {}); // let the wishlist load settle
     const select = screen.getByLabelText("Stock you'd like") as HTMLSelectElement;
     expect(select.options[0].textContent).toBe("No preference");
     expect(select.options.length).toBeGreaterThan(1);
@@ -294,8 +292,9 @@ describe("WishlistCard", () => {
     render(<WishlistCard session={named()} />);
     const save = screen.getByRole("button", { name: "Save wishlist" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
-    await waitFor(() => expect(save.disabled).toBe(false));
-    expect((screen.getByLabelText("Stock you'd like") as HTMLSelectElement).value).toBe(current);
+    const select = screen.getByLabelText("Stock you'd like") as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe(current));
+    expect(save.disabled).toBe(true); // untouched: nothing to save
   });
 
   it("shows the current choice when the loaded address is cased differently from the option", async () => {
@@ -307,8 +306,31 @@ describe("WishlistCard", () => {
     vi.mocked(readWishlist).mockResolvedValueOnce(flipped as `0x${string}`);
     render(<WishlistCard session={named()} />);
     const save = screen.getByRole("button", { name: "Save wishlist" }) as HTMLButtonElement;
-    await waitFor(() => expect(save.disabled).toBe(false));
-    expect((screen.getByLabelText("Stock you'd like") as HTMLSelectElement).value).toBe(option);
+    await waitFor(() =>
+      expect((screen.getByLabelText("Stock you'd like") as HTMLSelectElement).value).toBe(option),
+    );
+    expect(save.disabled).toBe(true);
+  });
+
+  it("keeps an unlisted stored token selected, never sends it untouched, and saves a new pick", async () => {
+    const { getFeaturedStocks } = await import("../lib/registry");
+    const unlisted = `0x${"12".repeat(20)}` as `0x${string}`;
+    vi.mocked(readWishlist).mockResolvedValueOnce(unlisted);
+    fetchMock.mockResolvedValue(reply(200, { txHash: "0x1" }));
+    render(<WishlistCard session={named()} />);
+    const select = screen.getByLabelText("Stock you'd like") as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe(unlisted));
+    expect(select.options[select.selectedIndex].textContent).toBe("Current: 0x1212…1212 (no longer offered)");
+    const save = screen.getByRole("button", { name: "Save wishlist" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.submit(save.closest("form")!);
+    expect(fetchMock).not.toHaveBeenCalled();
+    const stock = getFeaturedStocks()[0].address;
+    fireEvent.change(select, { target: { value: stock } });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    expect(await screen.findByText("Wishlist saved")).toBeTruthy();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ token: stock });
   });
 
   it("shows a setting-up notice while the wallet is being created", () => {

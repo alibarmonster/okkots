@@ -387,6 +387,19 @@ describe("dashboard (privy)", () => {
     expect(readPortfolio).not.toHaveBeenCalled();
   });
 
+  it("swaps onboarding for the creator studio once the session has the username", async () => {
+    const { rerender } = renderWith(privySession());
+    expect(screen.getByText("Create your okkots page")).toBeDefined();
+    expect(screen.queryByRole("link", { name: /View creator page/ })).toBeNull();
+    rerender(
+      <SessionContext.Provider value={privySession({ username: "alice" })}>
+        <DashboardPage />
+      </SessionContext.Provider>,
+    );
+    expect(screen.queryByText("Create your okkots page")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Overlay$/ })).toBeDefined();
+  });
+
   it("hides account-wallet refunds with an honest note", async () => {
     stubIndexer({
       giftsSent: [

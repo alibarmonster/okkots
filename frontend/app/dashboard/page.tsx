@@ -419,7 +419,10 @@ function Studio({ session, username }: { session: Session; username?: string }) 
 
         {!creator && activeTab === "overview" && (
           <>
-            <OnboardingCard session={session} onRegistered={() => setActiveTab("overview")} />
+            <OnboardingCard session={session} 
+              // the swap to the creator view comes from the key remount once the session has the username
+              onRegistered={() => {}}
+            />
             <WalletCard session={session} />
             {positionsSection}
           </>
