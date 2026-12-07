@@ -19,13 +19,19 @@ separate packages with explicit interfaces.
 
 Shipped and tested (`forge test` — 104 passing, indexer and web tested):
 
-- Gift deposit of a B20 stock by social handle, cost basis captured from a
+- Gift deposit of a B20 stock by okkots username (on-chain `OkkotsNames` registry, email accounts), cost basis captured from a
   Chainlink feed, unlock by TIME (EIP-712 voucher, gasless claim possible) or
   MILESTONE (trusted signer attests).
 - Shared pots: up to 8 contributors co-fund one milestone gift, amount-weighted
   cost basis, per-contributor self-serve refunds.
 - USDC → stock swap route through Uniswap v3 with balance-delta accounting.
 - Soulbound on-chain SVG receipt NFT minted at claim.
+- Email accounts (Privy, embedded wallet) and an on-chain username registry,
+  `OkkotsNames` (Base Sepolia `0xa0F8Cf19Ee3568FB738C310f699c04226e72b3bb`);
+  registration and claims are gasless through the relayer. A one-time $50
+  test-mockUSDC faucet funds new accounts. Gift pages live at `/<username>`
+  (account pay, or QR / wallet links when signed out); the overlay is
+  `/overlay/okkots/<username>`.
 - Envio indexer (`backend/`) feeding `/gift`, `/claim` and the OBS overlay.
 
 Known gaps this plan closes:
@@ -215,7 +221,7 @@ lifetime total deposit cost basis.
   pot contributions never move `giftCount`.
 - `frontend/lib/escrow.ts`: `readTopGifters(handleHash, first)` ranks rows
   client-side (no ordering syntax beyond the proven filter shape).
-- `frontend/components/TopGifters.tsx` on `/gift/[platform]/[handle]`,
+- `frontend/components/TopGifters.tsx` on `/[username]`,
   honest notices for a missing/failing indexer.
 - Overlay subscribes `GifterStats` in the same socket and renders a top-3
   leaderboard; the legacy single top-gifter line remains the fallback when
