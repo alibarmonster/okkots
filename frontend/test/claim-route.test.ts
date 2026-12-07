@@ -141,7 +141,32 @@ describe("POST /api/claim", () => {
     const res = await post({ giftId: GIFT_ID, platform: "twitch", handle: "alice", recipient: RECIPIENT });
     expect(res.status).toBe(401);
     expect(((await res.json()) as { error: string }).error).toBe("sign in to claim");
-    expect(mocks.send).not.toHaveBeenCalled();
+    expect(readGift).not.toHaveBeenCalled();
+  });
+
+  it("400 for a malformed giftId before any chain read", async () => {
+    signedIn();
+    const res = await post({ giftId: "0x1234" }, "Bearer t");
+    expect(res.status).toBe(400);
+    expect(readGift).not.toHaveBeenCalled();
+  });
+
+  it("502 with a fixed message when a chain read fails", async () => {
+    signedIn();
+    vi.mocked(readGift).mockRejectedValue(new Error("rpc http://secret-rpc.example down"));
+    const res = await post({ giftId: GIFT_ID }, "Bearer t");
+    expect(res.status).toBe(502);
+    const text = await res.text();
+    expect(text).not.toContain("secret-rpc");
+    expect(JSON.parse(text).error).toBe("could not read chain state — try again");
+  });
+
+  it("dev signing failure returns a fixed message, never the signer error", async () => {
+    process.env.SIGNER_PK = "0xnot-a-key";
+    vi.mocked(readGift).mockResolvedValue(gift("twitch", "alice"));
+    const res = await post({ giftId: GIFT_ID, platform: "twitch", handle: "alice", recipient: RECIPIENT });
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as { error: string }).error).toBe("voucher signing failed");
   });
 
   it("answers a token with 503 when privy is unconfigured", async () => {

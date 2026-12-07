@@ -47,22 +47,27 @@ function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
+const BYTES32 = /^0x[0-9a-fA-F]{64}$/;
+const CHAIN_READ_FAILED = "could not read chain state — try again";
 
 /**
- * POST /api/claim — signs one claim voucher after verifying the gift
- * exists and the caller owns its handle.
- * @param request Body `{giftId, recipient, platform?, handle?, submit?}`;
- *        in privy mode a `Authorization: Bearer <privy token>` header and
- *        just `{giftId, recipient, submit?}`.
- * @returns 200 `{auth, signature, sponsored, mode}`; 503 for a `submit`
- *          request (the sponsored path is the ERC-7677 proxy at
- *          /api/paymaster). 400 on a missing field, 401 on an invalid
- *          token, 403 on an identity mismatch, 404 on an unknown gift
- *          id, 503 when SIGNER_PK or Privy config is unset, 500 when
- *          signing fails.
+ * POST /api/claim: claims a gift (or, with `potId`, a pot) for its handle's
+ * owner.
+ * @param request JSON body `{giftId}` or `{potId}` plus a
+ *        `Authorization: Bearer <privy token>` header (privy mode). The
+ *        unconfigured-Privy dev path takes `{giftId, platform, handle,
+ *        recipient, submit?}` and no token.
+ * @returns Privy gift claim: 200 `{auth, signature, txHash, recipient,
+ *          mode: "privy"}` after the claim is relayed. Pot claim: 200
+ *          `{txHash, recipient, mode: "privy"}`. Dev path: 200 `{auth,
+ *          signature, sponsored, mode: "dev"}`, or 503 for a `submit`
+ *          request. 400 on a missing or malformed id, 401 on a missing or
+ *          invalid token, 403 when the account does not own the handle,
+ *          404 on an unknown gift or pot, 409 when the gift or pot cannot
+ *          be claimed now (settled, expired, locked, or a pot with a
+ *          milestone proposal in flight), 502 when a chain read fails, 503
+ *          when SIGNER_PK, the relayer or Privy config is unset, 500 when
+ *          signing or relaying fails.
  */
 export async function POST(request: Request): Promise<Response> {
   let body: ClaimBody;
@@ -81,17 +86,28 @@ export async function POST(request: Request): Promise<Response> {
 async function claimAsOwner(request: Request, body: ClaimBody): Promise<Response> {
   const { giftId } = body;
   if (!giftId) return json(400, { error: "giftId is required" });
+  if (!BYTES32.test(giftId)) return json(400, { error: "giftId must be a 32-byte hex id" });
   const account = await verifyAccount(request);
   if (account instanceof Response) return account;
 
-  const gift = await readGift(giftId as `0x${string}`);
+  let gift: Gift;
+  try {
+    gift = await readGift(giftId as `0x${string}`);
+  } catch {
+    return json(502, { error: CHAIN_READ_FAILED });
+  }
   if (gift.sender.toLowerCase() === ZERO_ADDRESS) {
     return json(404, { error: `unknown gift id ${giftId}` });
   }
   const unclaimable = claimBlock(gift);
   if (unclaimable) return json(409, { error: unclaimable });
 
-  const owner = await checkHandleOwner(account.wallet, gift.handleHash);
+  let owner: Awaited<ReturnType<typeof checkHandleOwner>>;
+  try {
+    owner = await checkHandleOwner(account.wallet, gift.handleHash);
+  } catch {
+    return json(502, { error: CHAIN_READ_FAILED });
+  }
   if (!owner.ok) return json(403, { error: owner.error });
 
   const signerPk = process.env.SIGNER_PK as `0x${string}` | undefined;
@@ -156,8 +172,14 @@ async function claimDev(body: ClaimBody): Promise<Response> {
   if (!platform || !handle) {
     return json(400, { error: "giftId, platform, handle and recipient are required" });
   }
+  if (!BYTES32.test(giftId)) return json(400, { error: "giftId must be a 32-byte hex id" });
 
-  const gift = await readGift(giftId as `0x${string}`);
+  let gift: Gift;
+  try {
+    gift = await readGift(giftId as `0x${string}`);
+  } catch {
+    return json(502, { error: CHAIN_READ_FAILED });
+  }
   if (gift.sender.toLowerCase() === ZERO_ADDRESS) {
     return json(404, { error: `unknown gift id ${giftId}` });
   }
@@ -175,8 +197,8 @@ async function claimDev(body: ClaimBody): Promise<Response> {
   let voucher: Awaited<ReturnType<typeof sign>>;
   try {
     voucher = await sign(giftId as `0x${string}`, gift, recipient as Address, getEscrowAddress(), signerPk);
-  } catch (e) {
-    return json(500, { error: `voucher signing failed: ${errorMessage(e)}` });
+  } catch {
+    return json(500, { error: "voucher signing failed" });
   }
   const { auth, signature } = voucher;
 
