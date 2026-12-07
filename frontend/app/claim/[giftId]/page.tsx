@@ -69,9 +69,9 @@ export default function ClaimPage() {
     setNotice(undefined);
     setTxHash(undefined);
     if (session.mode === "privy" && !session.ready) return setNotice("privy session is still loading");
-    if (session.mode === "privy" && !session.user) {
+    if (session.mode === "privy" && !session.authenticated) {
       void session.login();
-      return setNotice("log in with your X or Twitch account to claim as your handle");
+      return setNotice("sign in with your email to claim this gift");
     }
     if (!window.ethereum) return setError("no injected wallet found");
     try {
@@ -135,9 +135,9 @@ export default function ClaimPage() {
       <h1 className="display text-[clamp(3rem,9vw,5.5rem)] leading-[0.88] break-words text-ink">Claim gift</h1>
       <p className="text-[13px] font-semibold break-words">
         {session.mode === "privy" ? (
-          session.user ? (
+          session.authenticated ? (
             <span className="inline-block rounded-2xl bg-gain-50 px-3 py-2 text-gain">
-              privy session — @{session.user.handle} on {session.user.platform}
+              signed in as @{session.user?.username ?? (session.user ? `${session.user.wallet.slice(0, 6)}…${session.user.wallet.slice(-4)}` : "…")}
             </span>
           ) : (
             <span className="inline-block rounded-2xl bg-card px-3 py-2 text-ink">privy session — not logged in</span>
@@ -173,7 +173,7 @@ export default function ClaimPage() {
         disabled={!gift}
         onClick={claim}
       >
-        {session.mode === "privy" && !session.user ? "Log in and claim" : "Claim gift"}
+        {session.mode === "privy" && !session.authenticated ? "Log in and claim" : "Claim gift"}
       </button>
     </main>
     </>

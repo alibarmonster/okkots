@@ -82,27 +82,48 @@ describe("landing redesign", () => {
     expect(login).toHaveBeenCalledTimes(1);
   });
 
-  it("shows signed-in handle and Sign out button calling Privy logout", async () => {
-    const logout = vi.fn(async () => {});
+  const signedIn = async (names: { username?: string }, logout = vi.fn(async () => {})) => {
     const { buildPrivySession, SessionContext } = await import("../lib/session");
     const { SiteHeader } = await import("../components/landing/site-header");
-    const session = buildPrivySession({
-      ready: true,
-      authenticated: true,
-      user: { linkedAccounts: [{ type: "twitch_oauth", username: "rani" }] },
-      login: () => {},
-      logout,
-      getAccessToken: async () => "token",
-    });
+    const session = buildPrivySession(
+      {
+        ready: true,
+        authenticated: true,
+        user: {
+          linkedAccounts: [
+            { type: "email", address: "kai@example.com" },
+            { type: "wallet", walletClientType: "privy", address: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" },
+          ],
+        },
+        login: () => {},
+        logout,
+        getAccessToken: async () => "token",
+      },
+      { ...names, usernameReady: true, refresh: async () => {} },
+    );
     render(
       <SessionContext.Provider value={session}>
         <SiteHeader />
       </SessionContext.Provider>,
     );
+    return logout;
+  };
 
+  it("shows the signed-in username and Sign out button calling Privy logout", async () => {
+    const logout = await signedIn({ username: "rani" });
     expect(screen.getByRole("link", { name: "@rani" }).getAttribute("href")).toBe("/dashboard");
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the dashboard link Account when there is no username yet", async () => {
+    await signedIn({});
+    expect(screen.getByRole("link", { name: "Account" }).getAttribute("href")).toBe("/dashboard");
+  });
+
+  it("has no Dashboard item in the nav", async () => {
+    await signedIn({ username: "rani" });
+    expect(screen.queryByRole("link", { name: "Dashboard" })).toBeNull();
   });
 
   it("routes registered okkots usernames to /[handle] and rejects unregistered ones", () => {

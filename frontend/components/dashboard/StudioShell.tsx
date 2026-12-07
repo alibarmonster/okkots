@@ -196,7 +196,7 @@ export function StudioShell({
               </span>
             )}
             {session.mode === "privy" ? (
-              session.user ? (
+              session.authenticated ? (
                 <button
                   type="button"
                   onClick={() => void session.logout()}

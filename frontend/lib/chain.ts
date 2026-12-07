@@ -2,8 +2,8 @@
 // fallback to frontend/lib/deployment.json (written by `bun run sync:deployment`)
 // when NEXT_PUBLIC_* env vars are unset so Vercel / Next.js deployments work
 // without copying addresses by hand. Explicit NEXT_PUBLIC_* env vars always win.
-import { createPublicClient, http, type Address } from "viem";
-import { base } from "viem/chains";
+import { createPublicClient, http, type Address, type Chain } from "viem";
+import { base, baseSepolia } from "viem/chains";
 
 import deploymentJson from "./deployment.json";
 
@@ -46,6 +46,11 @@ export function getChainId(sheet?: DeploymentSheet): number {
   }
   const dep = resolveDeployment(sheet);
   return dep.deployed ? dep.chainId : chain.id;
+}
+
+/** Chain wallets sign for: Base Sepolia when the app targets 84532, else Base. */
+export function appChain(): Chain {
+  return getChainId() === 84532 ? baseSepolia : base;
 }
 
 function makeClient() {

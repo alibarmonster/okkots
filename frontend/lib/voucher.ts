@@ -161,46 +161,6 @@ export function handleHash(platform: string, handle: string): `0x${string}` {
 }
 
 /**
- * Privy-side identity the claim paths verify against: the linked
- * X/Twitch account plus the embedded wallet. Lives in this pure module
- * because both the client session (lib/session) and the server claim
- * route read it; type-only here is erased on both sides.
- */
-export interface SessionUser {
-  platform: string;
-  handle: string;
-  wallet?: Address;
-}
-
-/**
- * Extracts the first linked X/Twitch account and the embedded wallet from
- * a Privy linked-accounts list. Shared by the client session and the
- * claim route's server-side verification, so both read identity the
- * same way.
- * @param linkedAccounts The user's Privy `linkedAccounts` array.
- * @returns The `{platform, handle, wallet?}` identity, or null when no
- *          X/Twitch account (or one without a username) is linked.
- */
-export function privyIdentity(linkedAccounts: unknown[]): SessionUser | null {
-  const linked = linkedAccounts as Array<Record<string, unknown>>;
-  const social = linked.find(
-    (a) => a.type === "twitter_oauth" || a.type === "twitch_oauth",
-  );
-  if (!social || typeof social.username !== "string" || !social.username) return null;
-  const wallet = linked.find(
-    (a) =>
-      a.type === "wallet" &&
-      (a.walletClientType === "privy" || a.walletClientType === "privy-v2") &&
-      typeof a.address === "string",
-  );
-  return {
-    platform: social.type === "twitter_oauth" ? "x" : "twitch",
-    handle: social.username,
-    wallet: wallet?.address as Address | undefined,
-  };
-}
-
-/**
  * Typed-data digest of `auth`, byte-identical to `hashClaimAuth(auth)`.
  * @param auth TIME claim authorization.
  * @param domain Escrow EIP-712 domain.

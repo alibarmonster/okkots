@@ -188,12 +188,12 @@ function Dashboard() {
   const platform = registeredProfile
     ? OKKOTS_PLATFORM
     : session.mode === "privy"
-      ? session.user?.platform
+      ? session.user?.username ? OKKOTS_PLATFORM : undefined
       : (urlPlatform ?? undefined);
   const handle = registeredProfile
     ? registeredProfile.handle
     : session.mode === "privy"
-      ? session.user?.handle
+      ? session.user?.username
       : (urlHandle ?? undefined);
   const hash = platform && handle ? handleHash(platform, handle) : undefined;
   const indexerConfigured = Boolean(process.env.NEXT_PUBLIC_INDEXER_HTTP);
@@ -290,7 +290,7 @@ function Dashboard() {
   }
 
   const creatorHandle = registeredProfile?.handle ?? handle;
-  const ownerId = session.user ? `${session.user.platform}:${session.user.handle}` : undefined;
+  const ownerId = session.user?.wallet;
   const now = Math.floor(Date.now() / 1000);
   const pendingCount = incomingGifts.filter((g) => isClaimable(g, now)).length;
   const creatorHref =
@@ -328,9 +328,9 @@ function Dashboard() {
           </p>
           <p className="w-fit max-w-full pt-1 text-[13px] font-semibold break-words">
             {session.mode === "privy" ? (
-              session.user ? (
+              session.authenticated ? (
                 <span className="inline-block rounded-2xl bg-gain-50 px-3 py-2 text-gain">
-                  privy session — @{session.user.handle} on {session.user.platform}
+                  {session.user?.username ? `signed in as @${session.user.username}` : "signed in — no username yet"}
                 </span>
               ) : (
                 <span className="inline-block rounded-2xl bg-yellow px-3 py-2 text-ink">
@@ -346,14 +346,14 @@ function Dashboard() {
           </p>
         </header>
 
-        {session.mode === "privy" && !session.user && (
+        {session.mode === "privy" && !session.authenticated && (
           <button
             type="button"
             className="inline-flex h-12 w-fit cursor-pointer items-center rounded-full bg-pink px-6 text-[15px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.97] disabled:opacity-50"
             disabled={!session.ready}
             onClick={() => void session.login()}
           >
-            Log in with X or Twitch
+            Sign in with email
           </button>
         )}
 

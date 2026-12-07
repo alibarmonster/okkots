@@ -98,21 +98,29 @@ describe("dashboard", () => {
     process.env.NEXT_PUBLIC_INDEXER_HTTP = "http://127.0.0.1:8080";
     nav.params = { platform: "twitch", handle: "someoneelse" };
     vi.mocked(readPortfolio).mockResolvedValue(portfolio());
-    const session = buildPrivySession({
-      ready: true,
-      authenticated: true,
-      user: { linkedAccounts: [{ type: "twitch_oauth", username: "rani" }] },
-      login: () => {},
-      logout: async () => {},
-      getAccessToken: async () => null,
-    });
+    const session = buildPrivySession(
+      {
+        ready: true,
+        authenticated: true,
+        user: {
+          linkedAccounts: [
+            { type: "email", address: "alice@example.com" },
+            { type: "wallet", walletClientType: "privy", address: `0x${"a".repeat(40)}` },
+          ],
+        },
+        login: () => {},
+        logout: async () => {},
+        getAccessToken: async () => null,
+      },
+      { username: "alice", usernameReady: true, refresh: async () => {} },
+    );
     render(
       <SessionContext.Provider value={session}>
         <DashboardPage />
       </SessionContext.Provider>,
     );
     await waitFor(() => expect(readPortfolio).toHaveBeenCalled());
-    expect(vi.mocked(readPortfolio).mock.calls[0][0]).toBe(handleHash("twitch", "rani"));
+    expect(vi.mocked(readPortfolio).mock.calls[0][0]).toBe(handleHash("okkots", "alice"));
   });
 
   it("surfaces the revert reason when a refund fails", async () => {
