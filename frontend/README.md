@@ -47,7 +47,7 @@ in the UI instead of silently pretending.
 | `NEXT_PUBLIC_MOCK_SWAP_RATE` | gift | no effect while the quoter is set; otherwise quoting names both vars instead of guessing a price |
 | `RELAYER_PK` | gift | `POST /api/gift` answers 503 "gasless gift relayer not configured: set RELAYER_PK" |
 | `NEXT_PUBLIC_SITE_URL` | receipt | share intents and `fc:frame` embeds omit the site origin |
-| `NEXT_PUBLIC_PRIVY_APP_ID` | claim, dashboard | session falls back to the labelled dev session — no OAuth |
+| `NEXT_PUBLIC_PRIVY_APP_ID` | claim, dashboard | session falls back to the labelled dev session — no email sign-in |
 | `PRIVY_APP_SECRET` | claim API | `POST /api/claim` answers token-authenticated requests with 503 instead of silently downgrading them |
 | `SIGNER_PK` | claim | `POST /api/claim` returns 503 "claim signer not configured"; no voucher, no claim |
 | `CDP_PAYMASTER_URL` | claim | claims send a plain transaction with the visible "gas not sponsored — no paymaster configured" notice; `/api/paymaster` answers 503 |
@@ -67,8 +67,9 @@ proves a live endpoint without the rest of the stack.
 
 - **Dev session.** Without `NEXT_PUBLIC_PRIVY_APP_ID` Privy is unconfigured
   and the session is a labelled dev stand-in: nobody is signed in and nothing
-  can sign, and the identity the pages use comes from the URL query, so no one
-  mistakes it for a verified login. With Privy configured, users sign in with
+  can sign, and identity is unverified, so no one mistakes it for a login: the dashboard
+  reads it from `?username=`, and the claim page and `POST /api/claim` take it
+  from the gift link's `(platform, handle)`. With Privy configured, users sign in with
   email, `lib/session` exposes the embedded wallet and the registered username,
   and `POST /api/claim` verifies the access token with `@privy-io/server-auth` —
   identity and recipient come from the verified Privy record and the on-chain
