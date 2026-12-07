@@ -115,4 +115,19 @@ describe("POST /api/profile", () => {
     expect(res.status).toBe(400);
     expect(mocks.send).not.toHaveBeenCalled();
   });
+
+  it("500 without leaking raw error text", async () => {
+    mocks.send.mockRejectedValue(new Error("secret 0xdeadbeef rpc detail"));
+    const res = await POST(req(await good()));
+    expect(res.status).toBe(500);
+    const text = JSON.stringify(await res.json());
+    expect(text).toContain("profile update failed");
+    expect(text).not.toContain("deadbeef");
+  });
+
+  it("400 for an expired deadline before any chain call", async () => {
+    const res = await POST(req({ ...(await good()), deadline: "1" }));
+    expect(res.status).toBe(400);
+    expect(mocks.readNameOf).not.toHaveBeenCalled();
+  });
 });

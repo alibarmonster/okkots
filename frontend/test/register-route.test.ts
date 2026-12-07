@@ -1,7 +1,6 @@
 // POST /api/register with Privy, the relayer and chain reads mocked.
-import { decodeFunctionData } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
-import { signTypedData } from "viem/accounts";
+import { BaseError, decodeFunctionData, encodeErrorResult, parseAbi } from "viem";
+import { privateKeyToAccount, signTypedData } from "viem/accounts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -40,6 +39,14 @@ const KEYS = ["NEXT_PUBLIC_PRIVY_APP_ID", "PRIVY_APP_SECRET", "NEXT_PUBLIC_NAMES
 let saved: Record<string, string | undefined>;
 
 const DEADLINE = 4_000_000_000n;
+const errorsAbi = parseAbi(["error SignatureExpired()", "error NameTaken()"]);
+
+function revertError(errorName: "SignatureExpired" | "NameTaken"): Error {
+  const cause = Object.assign(new BaseError("execution reverted"), {
+    data: encodeErrorResult({ abi: errorsAbi, errorName }),
+  });
+  return new BaseError("estimateGas failed", { cause });
+}
 
 async function sign(pk: `0x${string}`, name: string, displayName: string, bio: string) {
   return signTypedData({
@@ -157,5 +164,27 @@ describe("POST /api/register", () => {
     const res = await POST(req(await good()));
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toContain("deadbeef");
+  });
+
+  it("maps a decoded SignatureExpired revert to a clear message", async () => {
+    mocks.send.mockRejectedValue(revertError("SignatureExpired"));
+    const res = await POST(req(await good()));
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as { error: string }).error).toBe(
+      "registration failed: the signature expired, try again",
+    );
+  });
+
+  it("maps a lost registration race (NameTaken revert)", async () => {
+    mocks.send.mockRejectedValue(revertError("NameTaken"));
+    const res = await POST(req(await good()));
+    expect(((await res.json()) as { error: string }).error).toBe("registration failed: that username is taken");
+  });
+
+  it("400 for an expired deadline before any chain call", async () => {
+    const res = await POST(req({ ...(await good()), deadline: "1" }));
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe("the signature expired, try again");
+    expect(mocks.readNameOf).not.toHaveBeenCalled();
   });
 });

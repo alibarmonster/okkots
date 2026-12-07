@@ -3,13 +3,20 @@
 // the body. The caller signs the EIP-712 SetProfile message client-side and
 // the relayer submits setProfileFor, paying gas. The signature is checked
 // here first so a bad one never costs the relayer a transaction.
-import { recoverAddress, type Hex } from "viem";
+import { recoverAddress } from "viem";
 
 import { findNamesAddress, getChainId } from "../../../lib/chain";
 import { encodeSetProfileFor, namesDomain, readNameOf, readNamesNonce, setProfileDigest } from "../../../lib/names";
 import { validateProfile } from "../../../lib/registry";
 import { requireRelayer } from "../../../lib/server/relayer";
 import { verifyAccount } from "../../../lib/server/privy-account";
+import {
+  SIGNATURE_EXPIRED_MESSAGE,
+  isExpired,
+  isSignature,
+  parseDeadline,
+  relayFailureMessage,
+} from "../../../lib/server/revert";
 
 interface ProfileBody {
   displayName?: string;
@@ -62,9 +69,10 @@ export async function POST(request: Request): Promise<Response> {
 
   const deadline = parseDeadline(body.deadline);
   const signature = typeof body.signature === "string" ? body.signature : "";
-  if (deadline === undefined || !/^0x[0-9a-fA-F]{130}$/.test(signature)) {
+  if (deadline === undefined || !isSignature(signature)) {
     return json(400, { error: "deadline and a 65-byte signature are required" });
   }
+  if (isExpired(deadline)) return json(400, { error: SIGNATURE_EXPIRED_MESSAGE });
 
   const names = findNamesAddress();
   if (!names) return json(503, { error: "names registry not configured: set NEXT_PUBLIC_NAMES_ADDRESS" });
@@ -82,7 +90,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     signer = await recoverAddress({
       hash: setProfileDigest({ name, displayName, bio, nonce, deadline }, namesDomain(names, getChainId())),
-      signature: signature as Hex,
+      signature: signature,
     });
   } catch {
     signer = undefined;
@@ -97,11 +105,11 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const txHash = await relayer.send({
       to: names,
-      data: encodeSetProfileFor({ name, displayName, bio, deadline }, signature as Hex),
+      data: encodeSetProfileFor({ name, displayName, bio, deadline }, signature),
     });
     await relayer.waitForSuccess(txHash);
     return json(200, { txHash });
   } catch (e) {
-    return json(500, { error: `profile update failed: ${failureMessage(e)}` });
+    return json(500, { error: `profile update failed: ${relayFailureMessage(e)}` });
   }
 }

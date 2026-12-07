@@ -3,7 +3,7 @@
 // embedded wallet. They also sign the EIP-712 Register message client-side,
 // and the relayer submits registerFor, paying gas. The signature is
 // checked here first so a bad one never costs the relayer a transaction.
-import { recoverAddress, type Hex } from "viem";
+import { recoverAddress } from "viem";
 
 import { findNamesAddress, getChainId } from "../../../lib/chain";
 import {
@@ -17,6 +17,13 @@ import {
 import { validateProfile, validateUsername } from "../../../lib/registry";
 import { requireRelayer } from "../../../lib/server/relayer";
 import { verifyAccount } from "../../../lib/server/privy-account";
+import {
+  SIGNATURE_EXPIRED_MESSAGE,
+  isExpired,
+  isSignature,
+  parseDeadline,
+  relayFailureMessage,
+} from "../../../lib/server/revert";
 
 interface RegisterBody {
   name?: string;
@@ -81,9 +88,10 @@ export async function POST(request: Request): Promise<Response> {
 
   const deadline = parseDeadline(body.deadline);
   const signature = typeof body.signature === "string" ? body.signature : "";
-  if (deadline === undefined || !/^0x[0-9a-fA-F]{130}$/.test(signature)) {
+  if (deadline === undefined || !isSignature(signature)) {
     return json(400, { error: "deadline and a 65-byte signature are required" });
   }
+  if (isExpired(deadline)) return json(400, { error: SIGNATURE_EXPIRED_MESSAGE });
 
   const names = findNamesAddress();
   if (!names) return json(503, { error: "names registry not configured: set NEXT_PUBLIC_NAMES_ADDRESS" });
@@ -110,7 +118,7 @@ export async function POST(request: Request): Promise<Response> {
         { name, owner: account.wallet, displayName, bio, nonce, deadline },
         namesDomain(names, getChainId()),
       ),
-      signature: signature as Hex,
+      signature: signature,
     });
   } catch {
     signer = undefined;
@@ -125,11 +133,11 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const txHash = await relayer.send({
       to: names,
-      data: encodeRegisterFor({ name, owner: account.wallet, displayName, bio, deadline }, signature as Hex),
+      data: encodeRegisterFor({ name, owner: account.wallet, displayName, bio, deadline }, signature),
     });
     await relayer.waitForSuccess(txHash);
     return json(200, { txHash, name });
   } catch (e) {
-    return json(500, { error: `registration failed: ${failureMessage(e)}` });
+    return json(500, { error: `registration failed: ${relayFailureMessage(e)}` });
   }
 }
