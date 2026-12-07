@@ -153,6 +153,14 @@ describe("voucher", () => {
 });
 
 describe("POST /api/claim", () => {
+  // the unverified dev path is refused on Base mainnet (the default chain)
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_CHAIN_ID = "84532";
+  });
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_CHAIN_ID;
+  });
+
   it("rejects an unknown gift id", async () => {
     readGift.mockResolvedValue(zeroGift());
     const res = await POST(new Request("http://localhost/api/claim", {

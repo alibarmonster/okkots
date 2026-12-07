@@ -3,7 +3,8 @@
 // username behind the gift's handleHash (checked against the registry),
 // then a voucher is signed for that owner wallet, never a body-supplied
 // recipient, and the claim is relayed gaslessly. Without a token, a
-// configured Privy gets 401; only an unconfigured deployment keeps the
+// configured Privy gets 401; a half-set Privy config gets 503; only a
+// deployment with both Privy vars unset (and not Base mainnet) keeps the
 // unverified dev path: the body's (platform, handle) must hash to the
 // gift's handleHash and a voucher is returned, never relayed. `sponsored`
 // reports whether CDP_PAYMASTER_URL is set. A `submit: true` from the old
@@ -23,7 +24,7 @@ import {
   type Gift,
 } from "../../../lib/escrow";
 import { checkHandleOwner } from "../../../lib/server/ownership";
-import { bearerToken, privyConfigured, verifyAccount } from "../../../lib/server/privy-account";
+import { bearerToken, privyConfigured, privyPartiallyConfigured, verifyAccount } from "../../../lib/server/privy-account";
 import { requireRelayer } from "../../../lib/server/relayer";
 import { relayFailureMessage } from "../../../lib/server/revert";
 import { eip712Domain, handleHash, signVoucher } from "../../../lib/voucher";
@@ -84,10 +85,14 @@ export async function POST(request: Request): Promise<Response> {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return json(400, { error: "invalid JSON body" });
   }
+  // a half-set Privy config must never fall through to the unverified dev path
+  if (privyPartiallyConfigured()) return json(503, { error: "privy misconfigured" });
   const token = bearerToken(request.headers.get("authorization"));
   if (body.potId !== undefined) return claimPotAsOwner(request, body.potId, Boolean(token));
   if (token) return claimAsOwner(request, body);
   if (privyConfigured()) return json(401, { error: "sign in to claim" });
+  // the dev path hands out trusted-signer vouchers: never on Base mainnet
+  if (getChainId() === 8453) return json(503, { error: "dev claim path is disabled on mainnet" });
   return claimDev(body);
 }
 
@@ -123,7 +128,12 @@ async function claimPotAsOwner(request: Request, potId: unknown, hasToken: boole
   } catch {
     return json(502, { error: CHAIN_READ_FAILED });
   }
-  if (stage !== "NONE" && stage !== "DISPUTED") {
+  // DISPUTED is excluded: a plain claim there would hand the disputer's
+  // bond to the creator; the signer's ruling settles it
+  if (stage === "DISPUTED") {
+    return json(409, { error: "this pot is disputed — awaiting the signer's ruling" });
+  }
+  if (stage !== "NONE") {
     return json(409, { error: "this pot has a milestone proposal in flight — it settles through finalize and claim" });
   }
 

@@ -20,6 +20,11 @@ export function privyConfigured(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_PRIVY_APP_ID && process.env.PRIVY_APP_SECRET);
 }
 
+/** True when exactly one of the Privy app id and secret is set (a broken deploy). */
+export function privyPartiallyConfigured(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_PRIVY_APP_ID) !== Boolean(process.env.PRIVY_APP_SECRET);
+}
+
 /** Bearer token from an Authorization header, if any. */
 export function bearerToken(header: string | null): string | undefined {
   return header?.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() || undefined : undefined;

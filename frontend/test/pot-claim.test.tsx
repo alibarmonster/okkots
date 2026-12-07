@@ -202,11 +202,37 @@ describe("PotClaimPage creator claim", () => {
 
   it("shows the route error for a failed creator claim", async () => {
     signedIn();
-    mockPot(potRow(), milestoneRow({ stage: "DISPUTED" }));
+    mockPot(potRow(), null);
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "not the creator" }), { status: 403 })));
     render(<PotClaimPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Claim as creator" }));
     expect((await screen.findByRole("alert")).textContent).toBe("not the creator");
+    vi.unstubAllGlobals();
+  });
+
+  it("no creator claim on a disputed pot (the signer rules on it)", async () => {
+    signedIn();
+    mockPot(potRow(), milestoneRow({ stage: "DISPUTED", disputer: TOKEN as `0x${string}`, bond: 1_00000000n }));
+    render(<PotClaimPage />);
+    expect(await screen.findByText(/disputed/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Claim as creator" })).toBeNull();
+  });
+
+  it("a double click sends one claim request", async () => {
+    signedIn();
+    mockPot(potRow(), null);
+    let finish!: (r: Response) => void;
+    const fetchMock = vi.fn(() => new Promise<Response>((r) => (finish = r)));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PotClaimPage />);
+    const button = await screen.findByRole("button", { name: "Claim as creator" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    finish(new Response(JSON.stringify({ txHash: "0xpotclaim" }), { status: 200 }));
+    expect(await screen.findByText(/Sent: 0xpotclaim/)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
   });
 });

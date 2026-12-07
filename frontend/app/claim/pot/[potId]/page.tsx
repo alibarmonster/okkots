@@ -75,6 +75,7 @@ export default function PotClaimPage() {
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [busy, setBusy] = useState(false);
   const [txHash, setTxHash] = useState<`0x${string}`>();
 
   useEffect(() => {
@@ -96,17 +97,19 @@ export default function PotClaimPage() {
   );
   const canClaim = Boolean(pot && milestone && milestone.stage === "RESOLVED" && pot.status === "PENDING");
 
-  // the creator's relayed claim: only while no proposal is live or settled
+  // the creator's relayed claim: only while no proposal is live, disputed or settled
   const canCreatorClaim = Boolean(
     session.mode === "privy" &&
       session.authenticated &&
       pot &&
       pot.status === "PENDING" &&
-      (!milestone || milestone.stage === "NONE" || milestone.stage === "DISPUTED"),
+      (!milestone || milestone.stage === "NONE"),
   );
 
   /** Claims the pot through the relayed route as the signed-in creator. */
   async function claimAsCreator() {
+    if (busy) return;
+    setBusy(true);
     setError(undefined);
     setNotice(undefined);
     setTxHash(undefined);
@@ -125,6 +128,8 @@ export default function PotClaimPage() {
       setTxHash(body.txHash);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -205,6 +210,7 @@ export default function PotClaimPage() {
         <button
           type="button"
           className="inline-flex h-14 w-fit cursor-pointer items-center rounded-full bg-pink px-8 text-[17px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={busy}
           onClick={() => void claimAsCreator()}
         >
           Claim as creator

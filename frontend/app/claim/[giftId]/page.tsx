@@ -56,6 +56,7 @@ export default function ClaimPage() {
   const [gift, setGift] = useState<Gift | null>(null);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [busy, setBusy] = useState(false);
   const [txHash, setTxHash] = useState<`0x${string}`>();
 
   useEffect(() => {
@@ -66,6 +67,8 @@ export default function ClaimPage() {
 
   /** Privy mode: the relayed claim for the signed-in username owner. */
   async function claimRelayed() {
+    if (busy) return;
+    setBusy(true);
     try {
       const token = await session.getAccessToken();
       if (!token) return setError("no privy access token — sign in again");
@@ -77,6 +80,8 @@ export default function ClaimPage() {
       setTxHash(body.txHash);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -150,7 +155,7 @@ export default function ClaimPage() {
           )
         ) : (
           <span className="inline-block rounded-2xl bg-card px-3 py-2 text-ink">
-            dev session — no OAuth: anyone with this link claims as the
+            dev session — no email sign-in: anyone with this link claims as the
             handle; set NEXT_PUBLIC_PRIVY_APP_ID for the real flow
           </span>
         )}
@@ -191,7 +196,7 @@ export default function ClaimPage() {
         <button
           type="button"
           className="inline-flex h-14 w-fit cursor-pointer items-center rounded-full bg-pink px-8 text-[17px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={!gift || showNotOwner || (privy && !session.ready)}
+          disabled={!gift || showNotOwner || busy || (privy && !session.ready)}
           onClick={signedOut ? () => void session.login() : claim}
         >
           {signedOut ? "Sign in to claim" : "Claim gift"}

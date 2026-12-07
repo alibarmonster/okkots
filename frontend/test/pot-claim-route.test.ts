@@ -228,12 +228,15 @@ describe("POST /api/claim { potId }", () => {
     expect(mocks.waitForSuccess).toHaveBeenCalledWith(TX_HASH);
   });
 
-  it("relays for a DISPUTED pot", async () => {
+  it("409s a DISPUTED pot without relaying (the bond belongs to the disputer)", async () => {
     signedIn();
     owner();
     mocks.readPot.mockResolvedValue({ pot: pot(), milestone: null });
     mocks.readPotStage.mockResolvedValue("DISPUTED");
-    expect((await post({ potId: POT_ID }, "Bearer t")).status).toBe(200);
+    const res = await post({ potId: POT_ID }, "Bearer t");
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toContain("disputed");
+    expect(mocks.send).not.toHaveBeenCalled();
     mocks.readPotStage.mockResolvedValue("NONE");
     expect((await post({ potId: POT_ID }, "Bearer t")).status).toBe(200);
   });

@@ -201,6 +201,23 @@ describe("ClaimPage signed-in owner", () => {
     expect((init.headers as Record<string, string>).authorization).toBe("Bearer tok");
   });
 
+  it("a double click sends one relayed claim request", async () => {
+    mocks.useSession.mockReturnValue(privySession());
+    let finish!: (r: Response) => void;
+    const fetchMock = vi.fn(() => new Promise<Response>((r) => (finish = r)));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ClaimPage />);
+    await screen.findByText(/on okkots/);
+    const button = screen.getByRole("button", { name: "Claim gift" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    finish(new Response(JSON.stringify({ txHash: "0xrelayed" }), { status: 200 }));
+    expect(await screen.findByText(/Sent: 0xrelayed/)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the server error and tolerates a non-JSON body", async () => {
     mocks.useSession.mockReturnValue(privySession());
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>bad gateway</html>", { status: 502 })));

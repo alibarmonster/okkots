@@ -144,6 +144,34 @@ describe("POST /api/claim", () => {
     expect(readGift).not.toHaveBeenCalled();
   });
 
+  it("503s every claim request when only the public privy id is set", async () => {
+    process.env.NEXT_PUBLIC_PRIVY_APP_ID = "app-id";
+    vi.mocked(readGift).mockResolvedValue(gift("twitch", "alice"));
+    const dev = { giftId: GIFT_ID, platform: "twitch", handle: "alice", recipient: RECIPIENT };
+    for (const [body, auth] of [[dev, undefined], [dev, "Bearer t"], [{ potId: GIFT_ID }, "Bearer t"]] as const) {
+      const res = await post(body, auth);
+      expect(res.status).toBe(503);
+      expect(((await res.json()) as { error: string }).error).toBe("privy misconfigured");
+    }
+    expect(readGift).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("503s when only the privy secret is set", async () => {
+    process.env.PRIVY_APP_SECRET = "app-secret";
+    const res = await post({ giftId: GIFT_ID, platform: "twitch", handle: "alice", recipient: RECIPIENT });
+    expect(res.status).toBe(503);
+    expect(readGift).not.toHaveBeenCalled();
+  });
+
+  it("refuses the dev path on Base mainnet even with privy unset", async () => {
+    process.env.NEXT_PUBLIC_CHAIN_ID = "8453";
+    vi.mocked(readGift).mockResolvedValue(gift("twitch", "alice"));
+    const res = await post({ giftId: GIFT_ID, platform: "twitch", handle: "alice", recipient: RECIPIENT });
+    expect(res.status).toBe(503);
+    expect(readGift).not.toHaveBeenCalled();
+  });
+
   it("400 for a malformed giftId before any chain read", async () => {
     signedIn();
     const res = await post({ giftId: "0x1234" }, "Bearer t");
