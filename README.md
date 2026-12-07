@@ -12,7 +12,7 @@ audience has gifted aggregates into a live portfolio rendered as a stream overla
 | Path | Purpose |
 | --- | --- |
 | `contracts/` | Escrow vault, memorabilia token, Foundry tests |
-| `indexer/` | Event indexer feeding the overlay in real time |
+| `backend/` | Event indexer feeding the overlay in real time |
 | `frontend/` | Viewer app, creator dashboard, OBS browser source |
 
 The Stocks Maxxing feature plan — optimistic milestone resolution, the
@@ -34,8 +34,8 @@ The web app serves the surfaces below; see `frontend/README.md` for routes, scri
 - `/dashboard` — creator studio: register a username, profile, incoming gifts.
 - `/claim/[giftId]` — the creator claims through a signed voucher, relayed gaslessly. Only the
   owner of the gift's username can claim it.
-- `/receipt/[tokenId]` — shareable on-chain SVG receipt with OG preview and
-  Farcaster `fc:frame` embed metadata.
+- `/receipt/[tokenId]` — shareable on-chain SVG receipt with OG preview,
+  Farcaster `fc:frame` embed metadata, and X + Farcaster share links.
 - `/overlay/okkots/[username]` — a transparent OBS browser source with the live portfolio,
   pending and claimed counted separately. Other platforms 404.
 
@@ -60,8 +60,9 @@ the funded test account and the `cast` line that mints test stock to any address
 Wallet setup for the local chain: RPC `http://127.0.0.1:8545`, chain id `84532`. The script prints a
 public anvil private key — test-only, never use it on a real network.
 
-Then open `http://localhost:3005/<username>` to gift, `/claim/<giftId>` to claim, and
-`/overlay/okkots/<username>` as an OBS browser source. Gas sponsorship stays off until
+The local stack has no Privy and no `OkkotsNames` contract, so email sign-in and `/<username>`
+registration only work on Base Sepolia (for example a preview deploy). Locally you can open
+`/claim/<giftId>` and use `/overlay/okkots/<username>` as an OBS browser source. Gas sponsorship stays off until
 `CDP_PAYMASTER_URL` is set (the claim page says so), and the overlay reports a missing indexer instead
 of showing zeros.
 
