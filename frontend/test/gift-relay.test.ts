@@ -9,15 +9,10 @@ import { privateKeyToAccount } from "viem/accounts";
 const mocks = vi.hoisted(() => ({
   sendTransaction: vi.fn(),
   readDepositNonce: vi.fn(),
+  requireRelayer: vi.fn(),
 }));
 
-vi.mock("viem", async (orig) => {
-  const actual = await orig<typeof import("viem")>();
-  return {
-    ...actual,
-    createWalletClient: () => ({ sendTransaction: mocks.sendTransaction }),
-  };
-});
+vi.mock("../lib/server/relayer", () => ({ requireRelayer: mocks.requireRelayer }));
 
 vi.mock("../lib/escrow", async (orig) => {
   const actual = await orig<typeof import("../lib/escrow")>();
@@ -123,6 +118,11 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_CHAIN_ID = "84532";
   mocks.readDepositNonce.mockReset().mockResolvedValue(0n);
   mocks.sendTransaction.mockReset().mockResolvedValue("0xfeedface");
+  mocks.requireRelayer.mockReset().mockResolvedValue({
+    address: privateKeyToAccount(RELAYER_PK).address,
+    send: mocks.sendTransaction,
+    waitForSuccess: vi.fn(),
+  });
 });
 
 afterEach(() => {
@@ -135,7 +135,9 @@ afterEach(() => {
 
 describe("POST /api/gift", () => {
   it("fails closed with 503 when RELAYER_PK is unset", async () => {
-    delete process.env.RELAYER_PK;
+    mocks.requireRelayer.mockResolvedValue(
+      new Response(JSON.stringify({ error: "relayer not configured: set RELAYER_PK" }), { status: 503 }),
+    );
     const res = await post(await buildPayload());
     expect(res.status).toBe(503);
     expect((await res.json()).error).toContain("RELAYER_PK");
