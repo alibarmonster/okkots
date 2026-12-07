@@ -1,5 +1,5 @@
 // checkHandleOwner tests against a fake chain client.
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { Client } from "../lib/chain";
 import { checkHandleOwner } from "../lib/server/ownership";
@@ -14,8 +14,14 @@ function fake(nameOf: string, ownerOf: `0x${string}`): Client {
   } as unknown as Client;
 }
 
+let savedNames: string | undefined;
 beforeEach(() => {
+  savedNames = process.env.NEXT_PUBLIC_NAMES_ADDRESS;
   process.env.NEXT_PUBLIC_NAMES_ADDRESS = `0x${"4".repeat(40)}`;
+});
+afterEach(() => {
+  if (savedNames === undefined) delete process.env.NEXT_PUBLIC_NAMES_ADDRESS;
+  else process.env.NEXT_PUBLIC_NAMES_ADDRESS = savedNames;
 });
 
 describe("checkHandleOwner", () => {

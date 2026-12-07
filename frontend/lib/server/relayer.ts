@@ -45,13 +45,24 @@ export async function requireRelayer(
   const pk = process.env.RELAYER_PK as Hex | undefined;
   if (!pk) return json(503, { error: "relayer not configured: set RELAYER_PK" });
 
-  const account = privateKeyToAccount(pk);
+  // Never echo the raw error below: the key-parsing path can quote RELAYER_PK.
+  let account: ReturnType<typeof privateKeyToAccount>;
+  try {
+    account = privateKeyToAccount(pk);
+  } catch {
+    return json(503, { error: "relayer misconfigured: RELAYER_PK is not a valid private key" });
+  }
   const chainId = getChainId();
   const chain = relayChain(chainId);
   const transport = http(rpcUrl(chainId));
   const publicClient = createPublicClient({ chain, transport });
 
-  const balance = await (readBalance ?? ((a: Address) => publicClient.getBalance({ address: a })))(account.address);
+  let balance: bigint;
+  try {
+    balance = await (readBalance ?? ((a: Address) => publicClient.getBalance({ address: a })))(account.address);
+  } catch {
+    return json(503, { error: "relayer unavailable: could not read its balance" });
+  }
   if (balance < RELAYER_MIN_BALANCE_WEI) {
     return json(503, { error: "the relayer is low on gas — try again later" });
   }
