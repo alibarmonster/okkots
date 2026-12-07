@@ -46,11 +46,6 @@ function failureMessage(e: unknown): string {
   return "the transaction could not be sent";
 }
 
-function parseDeadline(raw: unknown): bigint | undefined {
-  if (typeof raw !== "string" || !/^\d+$/.test(raw)) return undefined;
-  return BigInt(raw);
-}
-
 export async function POST(request: Request): Promise<Response> {
   let body: ProfileBody;
   try {
