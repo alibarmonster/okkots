@@ -1,7 +1,7 @@
 // Shared gas relayer for API routes: one RELAYER_PK wallet that submits
 // transactions on behalf of users. It fails closed when unconfigured or
 // when its ETH balance falls under a floor, so routes never half-send.
-import { createPublicClient, createWalletClient, defineChain, http, type Chain, type Hex } from "viem";
+import { createPublicClient, createWalletClient, defineChain, http, nonceManager, type Chain, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 import { type Address, getChainId } from "../chain";
@@ -48,7 +48,7 @@ export async function requireRelayer(
   // Never echo the raw error below: the key-parsing path can quote RELAYER_PK.
   let account: ReturnType<typeof privateKeyToAccount>;
   try {
-    account = privateKeyToAccount(pk);
+    account = privateKeyToAccount(pk, { nonceManager });
   } catch {
     return json(503, { error: "relayer misconfigured: RELAYER_PK is not a valid private key" });
   }

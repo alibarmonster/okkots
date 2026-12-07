@@ -1,16 +1,21 @@
 // Shared relayer tests: fails closed without RELAYER_PK or below the ETH floor.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ sendTransaction: vi.fn(), receipt: vi.fn() }));
+const mocks = vi.hoisted(() => ({ sendTransaction: vi.fn(), receipt: vi.fn(), walletConfigs: [] as unknown[] }));
 
 vi.mock("viem", async (orig) => {
   const actual = await orig<typeof import("viem")>();
   return {
     ...actual,
-    createWalletClient: () => ({ sendTransaction: mocks.sendTransaction }),
+    createWalletClient: (config: unknown) => {
+      mocks.walletConfigs.push(config);
+      return { sendTransaction: mocks.sendTransaction };
+    },
     createPublicClient: () => ({ waitForTransactionReceipt: mocks.receipt }),
   };
 });
+
+import { nonceManager } from "viem";
 
 import { RELAYER_MIN_BALANCE_WEI, requireRelayer, type Relayer } from "../lib/server/relayer";
 
@@ -52,6 +57,13 @@ describe("requireRelayer", () => {
     const to = `0x${"2".repeat(40)}` as `0x${string}`;
     await expect(relayer.send({ to, data: "0x1234" })).resolves.toBe("0xabc");
     expect(mocks.sendTransaction).toHaveBeenCalledWith(expect.objectContaining({ to, data: "0x1234" }));
+  });
+
+  it("signs from an account with a nonce manager so concurrent sends do not collide", async () => {
+    mocks.walletConfigs.length = 0;
+    await requireRelayer(async () => RELAYER_MIN_BALANCE_WEI);
+    const { account } = mocks.walletConfigs[0] as { account: { nonceManager?: unknown } };
+    expect(account.nonceManager).toBe(nonceManager);
   });
 
   it("503 JSON when the balance read rejects", async () => {
