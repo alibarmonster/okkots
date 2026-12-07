@@ -71,6 +71,24 @@ describe("CreatorGiftPage", () => {
     expect(screen.queryByTestId("top-gifters")).toBeNull();
   });
 
+  it("lowercases the handle on the not-found page", async () => {
+    lookupCreator.mockResolvedValue(null);
+    render(<CreatorGiftPage handle="Ghost" />);
+    expect(await screen.findByRole("heading", { level: 1, name: "@ghost is not registered on okkots" })).toBeDefined();
+    expect(screen.getByRole("link", { name: "Create @ghost" })).toBeDefined();
+  });
+
+  it("explains an invalid or reserved name instead of offering to create it", async () => {
+    lookupCreator.mockResolvedValue(null);
+    for (const handle of ["ab", "okkots"]) {
+      const { unmount } = render(<CreatorGiftPage handle={handle} />);
+      expect(await screen.findByRole("heading", { level: 1, name: "That username can't be registered" })).toBeDefined();
+      expect(screen.getByText(handle === "ab" ? /3–20 characters/ : /is reserved/)).toBeDefined();
+      expect(screen.queryByRole("link", { name: /^Create @/ })).toBeNull();
+      unmount();
+    }
+  });
+
   it("signed out without a wallet shows the QR and both deep links", async () => {
     render(<CreatorGiftPage handle="kai" />);
     await screen.findByRole("heading", { level: 1, name: "Kai" });

@@ -12,6 +12,7 @@ import { SiteHeader } from "./landing/site-header";
 import type { Address } from "../lib/chain";
 import { readWishlist } from "../lib/escrow";
 import { lookupCreator, type CreatorProfile } from "../lib/names";
+import { validateUsername } from "../lib/registry";
 
 export interface CreatorGiftPageProps {
   handle: string;
@@ -75,6 +76,9 @@ export default function CreatorGiftPage({ handle }: CreatorGiftPageProps) {
   }
 
   if (lookup.state === "missing") {
+    // an invalid or reserved name can never be registered: say why instead
+    // of offering a create link that cannot succeed
+    const { handle: valid, error: invalid } = validateUsername(handle);
     return (
       <>
         <SiteHeader />
@@ -84,23 +88,31 @@ export default function CreatorGiftPage({ handle }: CreatorGiftPageProps) {
             <Eye size="0.9em" outlined blinkDelay={90} />
           </span>
           <span className="w-fit -rotate-2 rounded-full bg-yellow px-4 py-1.5 font-mono text-sm font-medium text-ink">
-            /{handle}
+            /{valid ?? handle}
           </span>
           <h1 className="display text-[clamp(2.5rem,6vw,4rem)] leading-[0.95] break-words text-ink">
-            @{handle} is not registered on okkots
+            {valid ? `@${valid} is not registered on okkots` : "That username can't be registered"}
           </h1>
           <p className="text-[17px] leading-relaxed font-medium text-text-secondary">
-            Usernames only work when registered on our platform. Register{" "}
-            <span className="font-mono text-ink">/{handle}</span> in the creator dashboard to start
-            receiving tokenized stocks.
+            {valid ? (
+              <>
+                Usernames only work when registered on our platform. Register{" "}
+                <span className="font-mono text-ink">/{valid}</span> in the creator dashboard to start
+                receiving tokenized stocks.
+              </>
+            ) : (
+              invalid
+            )}
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
-            <Link
-              href="/dashboard"
-              className="inline-flex h-12 items-center rounded-full bg-pink px-6 text-[15px] font-bold text-white transition-colors hover:bg-pink-700"
-            >
-              Create @{handle}
-            </Link>
+            {valid && (
+              <Link
+                href="/dashboard"
+                className="inline-flex h-12 items-center rounded-full bg-pink px-6 text-[15px] font-bold text-white transition-colors hover:bg-pink-700"
+              >
+                Create @{valid}
+              </Link>
+            )}
             <Link
               href="/"
               className="inline-flex h-12 items-center gap-2 rounded-full bg-card px-5 text-[15px] font-bold text-ink transition-colors hover:bg-yellow"
