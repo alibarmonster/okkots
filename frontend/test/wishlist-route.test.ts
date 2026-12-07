@@ -83,6 +83,10 @@ afterEach(() => {
 });
 
 describe("POST /api/wishlist", () => {
+  it("400 for a null body", async () => {
+    expect((await post(null)).status).toBe(400);
+  });
+
   it("403 without a username", async () => {
     mocks.readNameOf.mockResolvedValue("");
     const res = await post({ token: AAPLT });

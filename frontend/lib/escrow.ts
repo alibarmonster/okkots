@@ -93,6 +93,10 @@ const wishlistAbi = parseAbi([
   "function setStockWishlist((bytes32,address,uint256) auth, bytes signature)",
 ]);
 
+const potMilestoneAbi = parseAbi([
+  "function potMilestone(bytes32 potId) view returns ((uint8 stage, address proposer, address recipient, address disputer, uint64 proposedAt, uint256 bond, string proofURI))",
+]);
+
 const refundAbi = parseAbi([
   "function refundExpiredGift(bytes32 giftId)",
   "function refundContribution(bytes32 potId, address contributor)",
@@ -343,6 +347,30 @@ export function encodeClaimResolvedPot(potId: `0x${string}`): `0x${string}` {
   return encodeFunctionData({ abi: potLifecycleAbi, functionName: "claimResolvedPot", args: [potId] });
 }
 
+const MILESTONE_STAGES = ["NONE", "PROPOSED", "DISPUTED", "RESOLVED", "REJECTED"] as const;
+
+/**
+ * Reads a pot's milestone stage straight from the escrow, so a claim gate
+ * never trusts a lagging indexer.
+ * @param potId Pot id emitted by `PotCreated`.
+ * @param client Optional viem client override.
+ * @returns The on-chain stage; NONE when nobody proposed.
+ */
+export async function readPotStage(
+  potId: `0x${string}`,
+  client: Client = getPublicClient(),
+): Promise<PotMilestoneRow["stage"]> {
+  const m = (await client.readContract({
+    address: getEscrowAddress(),
+    abi: potMilestoneAbi,
+    functionName: "potMilestone",
+    args: [potId],
+  })) as unknown as { stage: number };
+  const stage = MILESTONE_STAGES[Number(m.stage)];
+  if (!stage) throw new Error(`unknown milestone stage ${m.stage}`);
+  return stage;
+}
+
 /**
  * Reads one stored gift.
  * @param giftId Gift id emitted by `GiftCreated`.
@@ -535,6 +563,9 @@ export async function readTopGifters(handleHash: `0x${string}`, first = 5): Prom
     .slice(0, first);
 }
 
+/** Thrown by `readPot` when the indexer answers but holds no row for the pot. */
+export class PotNotIndexedError extends Error {}
+
 /** One indexed pot, raw units and 8-decimal cost basis (F1 claim page). */
 export interface PotRow {
   status: "PENDING" | "CLAIMED";
@@ -615,7 +646,7 @@ export async function readPot(potId: `0x${string}`): Promise<{ pot: PotRow; mile
     }[];
   }>(POT_QUERY, { id: potId });
   const row = data.PotEntity?.[0];
-  if (!row) throw new Error(`no pot indexed for id ${potId}`);
+  if (!row) throw new PotNotIndexedError(`no pot indexed for id ${potId}`);
 
   const m = data.PotMilestoneEntity?.[0];
   return {

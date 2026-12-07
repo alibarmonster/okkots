@@ -14,9 +14,11 @@ import {
   UnlockType,
   encodeClaimGift,
   encodeClaimMilestoneGift,
+  PotNotIndexedError,
   encodeClaimPot,
   readGift,
   readPot,
+  readPotStage,
   withBuilderCode,
   type Gift,
 } from "../../../lib/escrow";
@@ -79,6 +81,9 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return json(400, { error: "invalid JSON body" });
   }
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return json(400, { error: "invalid JSON body" });
+  }
   const token = bearerToken(request.headers.get("authorization"));
   if (body.potId !== undefined) return claimPotAsOwner(request, body.potId, Boolean(token));
   if (token) return claimAsOwner(request, body);
@@ -99,17 +104,26 @@ async function claimPotAsOwner(request: Request, potId: unknown, hasToken: boole
   const account = await verifyAccount(request);
   if (account instanceof Response) return account;
 
-  let state: Awaited<ReturnType<typeof readPot>>;
+  const id = potId.toLowerCase() as `0x${string}`;
+  let pot: Awaited<ReturnType<typeof readPot>>["pot"];
   try {
-    state = await readPot(potId as `0x${string}`);
-  } catch {
-    return json(404, { error: `unknown pot id ${potId}` });
+    pot = (await readPot(id)).pot;
+  } catch (e) {
+    if (e instanceof PotNotIndexedError) return json(404, { error: `unknown pot id ${potId}` });
+    return json(502, { error: CHAIN_READ_FAILED });
   }
-  const { pot, milestone } = state;
   if (pot.status !== "PENDING" || BigInt(Math.floor(Date.now() / 1000)) >= pot.expiry) {
     return json(409, { error: "this pot is already settled or expired" });
   }
-  if (milestone && (milestone.stage === "PROPOSED" || milestone.stage === "RESOLVED" || milestone.stage === "REJECTED")) {
+  // claimPot itself never checks the stage, so the gate reads it from chain
+  // (the indexer may lag a fresh proposal) right before anything is signed
+  let stage: Awaited<ReturnType<typeof readPotStage>>;
+  try {
+    stage = await readPotStage(id);
+  } catch {
+    return json(502, { error: CHAIN_READ_FAILED });
+  }
+  if (stage !== "NONE" && stage !== "DISPUTED") {
     return json(409, { error: "this pot has a milestone proposal in flight — it settles through finalize and claim" });
   }
 
@@ -126,7 +140,7 @@ async function claimPotAsOwner(request: Request, potId: unknown, hasToken: boole
 
   const escrow = getEscrowAddress();
   const auth = {
-    giftId: potId as `0x${string}`,
+    giftId: id,
     handleHash: pot.handleHash,
     recipient: account.wallet,
     milestoneHash: pot.milestoneHash,
@@ -142,7 +156,7 @@ async function claimPotAsOwner(request: Request, potId: unknown, hasToken: boole
   const relayer = await requireRelayer();
   if (relayer instanceof Response) return relayer;
   try {
-    const data = encodeClaimPot(potId as `0x${string}`, auth, signature);
+    const data = encodeClaimPot(id, auth, signature);
     const txHash = await relayer.send(withBuilderCode({ to: escrow, data }));
     await relayer.waitForSuccess(txHash);
     return json(200, { txHash, recipient: account.wallet, mode: "privy" });
@@ -153,9 +167,12 @@ async function claimPotAsOwner(request: Request, potId: unknown, hasToken: boole
 
 /** Verified-owner path: ownership check, signed voucher, relayed claim. */
 async function claimAsOwner(request: Request, body: ClaimBody): Promise<Response> {
-  const { giftId } = body;
-  if (!giftId) return json(400, { error: "giftId is required" });
-  if (!BYTES32.test(giftId)) return json(400, { error: "giftId must be a 32-byte hex id" });
+  const { giftId: rawGiftId } = body;
+  if (!rawGiftId) return json(400, { error: "giftId is required" });
+  if (typeof rawGiftId !== "string" || !BYTES32.test(rawGiftId)) {
+    return json(400, { error: "giftId must be a 32-byte hex id" });
+  }
+  const giftId = rawGiftId.toLowerCase();
   const account = await verifyAccount(request);
   if (account instanceof Response) return account;
 

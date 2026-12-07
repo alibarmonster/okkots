@@ -34,6 +34,9 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return json(400, { error: "invalid JSON body" });
   }
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return json(400, { error: "invalid JSON body" });
+  }
   const account = await verifyAccount(request);
   if (account instanceof Response) return account;
 
