@@ -29,23 +29,6 @@ function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-/** Contract revert reasons safe to show; anything else stays generic so relayer errors never leak. */
-const REVERT_MESSAGES: Record<string, string> = {
-  "transaction reverted": "transaction reverted",
-  NotNameOwner: "you do not own a username",
-  SignatureExpired: "the signature expired, try again",
-  InvalidSignature: "invalid signature",
-  ProfileTooLong: "profile text is too long",
-};
-
-function failureMessage(e: unknown): string {
-  const text = e instanceof Error ? e.message : "";
-  for (const [needle, message] of Object.entries(REVERT_MESSAGES)) {
-    if (text.includes(needle)) return message;
-  }
-  return "the transaction could not be sent";
-}
-
 export async function POST(request: Request): Promise<Response> {
   let body: ProfileBody;
   try {
