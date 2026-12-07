@@ -32,7 +32,10 @@ export function WishlistCard({ session }: { session: Session }) {
     readWishlist(handleHash("okkots", username))
       .then((current) => {
         if (!live) return;
-        setToken(current ?? zeroAddress);
+        // readWishlist returns a checksummed address; match the option value
+        // case-insensitively so the current choice shows as selected.
+        const match = stocks.find((st) => st.address.toLowerCase() === current?.toLowerCase());
+        setToken(match?.address ?? zeroAddress);
         setLoaded(true);
       })
       .catch(() => {
@@ -41,7 +44,7 @@ export function WishlistCard({ session }: { session: Session }) {
     return () => {
       live = false;
     };
-  }, [username, attempt]);
+  }, [username, attempt, stocks]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

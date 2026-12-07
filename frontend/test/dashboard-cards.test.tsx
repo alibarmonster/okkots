@@ -298,6 +298,19 @@ describe("WishlistCard", () => {
     expect((screen.getByLabelText("Stock you'd like") as HTMLSelectElement).value).toBe(current);
   });
 
+  it("shows the current choice when the loaded address is cased differently from the option", async () => {
+    const { getFeaturedStocks } = await import("../lib/registry");
+    const option = getFeaturedStocks()[0].address;
+    const recased = `0x${option.slice(2).toUpperCase()}`.replace(/^0X/, "0x");
+    const flipped = recased === option ? `0x${option.slice(2).toLowerCase()}` : recased;
+    expect(flipped).not.toBe(option);
+    vi.mocked(readWishlist).mockResolvedValueOnce(flipped as `0x${string}`);
+    render(<WishlistCard session={named()} />);
+    const save = screen.getByRole("button", { name: "Save wishlist" }) as HTMLButtonElement;
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect((screen.getByLabelText("Stock you'd like") as HTMLSelectElement).value).toBe(option);
+  });
+
   it("shows a setting-up notice while the wallet is being created", () => {
     render(<WishlistCard session={makeSession({ user: null })} />);
     expect(screen.getByText("Setting up your account…")).toBeTruthy();

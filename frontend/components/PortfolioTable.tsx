@@ -32,8 +32,8 @@ export interface PortfolioTableProps {
   /** Wall-clock seconds used to gate the refund action. */
   now: number;
   positions: Position[];
-  /** Called with the row when its refund button is pressed. */
-  onRefund: (position: Position) => void;
+  /** Called with the row when its refund button is pressed; omit to hide refunds. */
+  onRefund?: (position: Position) => void;
 }
 
 /** Raw 8-decimal cost basis → USD number. */
@@ -95,7 +95,7 @@ export default function PortfolioTable({ now, positions, onRefund }: PortfolioTa
             </td>
             <td className="font-mono text-[12.5px]">{new Date(Number(p.expiry) * 1000).toISOString().slice(0, 10)}</td>
             <td>
-              {refundable(p, now) && (
+              {onRefund && refundable(p, now) && (
                 <button type="button" className="cursor-pointer rounded-full bg-orange px-4 py-1.5 text-[13px] font-bold text-ink transition-transform active:scale-[0.97]" onClick={() => onRefund(p)}>
                   Refund
                 </button>

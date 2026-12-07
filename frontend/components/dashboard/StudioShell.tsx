@@ -50,8 +50,12 @@ const TAB_LABELS: Record<StudioTab, string> = {
   profile: "Profile & link",
 };
 
+const ALL_TABS: StudioTab[] = ["overview", "gifts", "overlay", "positions", "profile"];
+
 export interface StudioShellProps {
   activeTab: StudioTab;
+  /** Tabs to offer in the nav; defaults to all five. */
+  tabs?: StudioTab[];
   onTabChange: (tab: StudioTab) => void;
   handle?: string;
   creatorHref?: string;
@@ -67,16 +71,20 @@ function shortAddress(address: Address): string {
 
 function NavList({
   activeTab,
+  tabs,
   pendingCount,
   onSelect,
 }: {
   activeTab: StudioTab;
+  tabs: StudioTab[];
   pendingCount?: number;
   onSelect: (tab: StudioTab) => void;
 }) {
   return (
     <nav aria-label="Studio" className="space-y-5">
-      {NAV_GROUPS.map((group) => (
+      {NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => tabs.includes(item.id)) }))
+        .filter((group) => group.items.length > 0)
+        .map((group) => (
         <div key={group.group}>
           <p className="px-2 font-mono text-[11px] tracking-[0.06em] text-muted-foreground uppercase">
             {group.group}
@@ -121,6 +129,7 @@ function NavList({
  */
 export function StudioShell({
   activeTab,
+  tabs = ALL_TABS,
   onTabChange,
   handle,
   creatorHref,
@@ -148,7 +157,7 @@ export function StudioShell({
         <p className="mt-1 px-2 font-mono text-[11px] text-muted-foreground">Creator studio</p>
 
         <div className="mt-6 flex-1 overflow-y-auto">
-          <NavList activeTab={activeTab} pendingCount={pendingCount} onSelect={selectTab} />
+          <NavList activeTab={activeTab} tabs={tabs} pendingCount={pendingCount} onSelect={selectTab} />
         </div>
 
         <div className="border-t border-line pt-3">
@@ -220,7 +229,7 @@ export function StudioShell({
 
         {mobileOpen && (
           <div className="border-b border-line bg-paper px-4 py-4 md:hidden">
-            <NavList activeTab={activeTab} pendingCount={pendingCount} onSelect={selectTab} />
+            <NavList activeTab={activeTab} tabs={tabs} pendingCount={pendingCount} onSelect={selectTab} />
             {/* the sidebar's home and creator-page links are hidden below md */}
             <div className="mt-3 flex gap-2 border-t border-line pt-3 font-mono text-xs">
               <Link href="/" className="rounded-md px-2 py-1.5 text-ink hover:bg-paper-2">
