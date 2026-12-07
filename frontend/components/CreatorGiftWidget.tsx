@@ -1,8 +1,9 @@
 "use client";
 // Wires the GiftWidget to the chain for a creator page: feed prices and USDC → stock
-// quotes from lib/escrow and lib/swap, and the gift itself as one escrow transaction
-// (createGiftWithSwap for USDC, which converts and locks atomically; depositGift for a
-// stock the viewer already holds), sent through the injected wallet.
+// quotes from lib/escrow and lib/swap. A USDC gift goes gasless from either payer (the
+// signed-in account or an injected wallet): sign a permit + SwapGiftAuth, POST /api/gift,
+// and the relayer converts and locks atomically. A stock the viewer already holds is sent
+// as a depositGift transaction through the injected wallet only.
 import { useCallback, useMemo } from "react";
 
 import { GiftWidget, type GiftRequest, type GiftStock } from "./ui/gift-widget/gift-widget";
@@ -83,6 +84,9 @@ export default function CreatorGiftWidget({ platform, handle, stocks, quickAmoun
           milestoneSpec: req.milestoneSpec,
         };
         let txHash: `0x${string}`;
+        if (payer.kind === "account" && (req.pay !== "usdc" || !payToken || !escrowConfigured)) {
+          throw new Error("Test-USDC gifts aren't wired on this deployment yet, so sending from your account is unavailable.");
+        }
         if (req.pay === "usdc") {
           let from: Address;
           let sign: SignTypedData;
@@ -127,7 +131,7 @@ export default function CreatorGiftWidget({ platform, handle, stocks, quickAmoun
         throw new Error(kind ? SWAP_FAILURE_MESSAGES[kind] : e instanceof Error ? e.message : String(e));
       }
     },
-    [platform, handle, payToken, payer],
+    [platform, handle, payToken, escrowConfigured, payer],
   );
 
   return (

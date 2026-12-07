@@ -60,6 +60,21 @@ afterEach(() => {
 });
 
 describe("CreatorGiftWidget payer", () => {
+  it("account payer on an unwired deployment refuses to send instead of falling into depositGift", async () => {
+    vi.stubEnv("NEXT_PUBLIC_PAY_TOKEN_ADDRESS", "");
+    vi.stubEnv("NEXT_PUBLIC_ESCROW_ADDRESS", "");
+    const connect = vi.fn();
+    vi.stubGlobal("ethereum", { request: connect });
+    const sign = vi.fn();
+    render(<CreatorGiftWidget platform="okkots" handle="alice" stocks={stocks} payer={{ kind: "account", wallet: WALLET, sign }} />);
+    await expect(onGift()({ ...usdcReq(5_000_000n), pay: "stock" } as unknown as GiftRequest)).rejects.toThrow(
+      "aren't wired",
+    );
+    expect(connect).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
+    expect(sendGaslessGift).not.toHaveBeenCalled();
+  });
+
   it("account payer sends from the account wallet and hides the stock pay option", async () => {
     readStockBalance.mockResolvedValue(100_000_000n);
     const sign = vi.fn();

@@ -70,4 +70,12 @@ describe("sendGaslessGift", () => {
     const sign = vi.fn(async () => `0x${"11".repeat(65)}` as `0x${string}`);
     await expect(sendGaslessGift(req, sign, deps(fetchMock as unknown as typeof fetch))).rejects.toThrow("relayer unavailable");
   });
+
+  it("reports the HTTP status when the relay answers with a non-JSON body", async () => {
+    const fetchMock = vi.fn(async () => new Response("<html>Bad Gateway</html>", { status: 502 }));
+    const sign = vi.fn(async () => `0x${"11".repeat(65)}` as `0x${string}`);
+    await expect(sendGaslessGift(req, sign, deps(fetchMock as unknown as typeof fetch))).rejects.toThrow(
+      "gasless gift relay failed: HTTP 502",
+    );
+  });
 });

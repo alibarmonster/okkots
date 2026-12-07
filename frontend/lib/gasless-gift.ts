@@ -103,7 +103,7 @@ export async function sendGaslessGift(
       giftSig,
     }),
   });
-  const body = (await res.json()) as { txHash?: Hex; error?: string };
+  const body = (await res.json().catch(() => ({}))) as { txHash?: Hex; error?: string };
   if (!res.ok || !body.txHash) throw new Error(body.error ?? `gasless gift relay failed: HTTP ${res.status}`);
   return body.txHash;
 }
