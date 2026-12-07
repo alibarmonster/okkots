@@ -292,8 +292,10 @@ alerts.
 - Tests: `StonkGiftNFT.t.sol` — same theme renders byte-identical cards,
   the accent is the hash-selected palette entry, themes vary across
   colors, unicode themes escape safely. `frontend/test/gift-widget.test.tsx` — the default
-  theme is sent as `cardTheme`. The custom-theme requirement and 32-byte cap are
-  enforced by `themeError` but have no dedicated frontend test.
+  theme is sent as `cardTheme`, an empty custom theme reads "Name your theme", and a
+  custom theme over 32 UTF-8 bytes reads "Theme is too long";
+  `frontend/test/gift-theme.test.ts` covers `themeError` (empty, byte cap,
+  multibyte counted in bytes).
   Contracts: 25 tests across the touched suites; frontend: 95 passing.
 
 ### F9. Streamer stock wishlist — **IMPLEMENTED**
@@ -325,8 +327,9 @@ the chosen stock, so the streamer always receives tokenized equity.
 - Tests: `Registry.t.sol` — voucher-set, voucher-clear, expired voucher,
   wrong signer, unapproved token, and a deposit of a different token still
   passing (advisory). `backend/test/wishlists.test.ts` — set, replace,
-  verbatim clear, per-handle isolation. No frontend test currently covers the
-  wishlist preselect. Contracts: 127 passing; frontend: 97
+  verbatim clear, per-handle isolation. `frontend/test/gift-widget.test.tsx` covers the
+  preselect (a listed wishlist stock is chosen, an unlisted one falls back to
+  the first stock). Contracts: 127 passing; frontend: 97
   passing.
 - Still open: a signer-side surface for actually choosing the wishlist
   (backend API or CLI that mints the voucher) — the contract accepts any
