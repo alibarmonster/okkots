@@ -1,6 +1,8 @@
 // POST /api/faucet: one-time 50 mockUSDC grant per account. The Privy
 // custom-metadata flag is set BEFORE minting (so a retry cannot double
-// mint) and cleared if the mint fails. An in-process guard covers
+// mint). The flag is kept when the mint outcome is ambiguous (the send may
+// still land) and cleared only on a definite failure: no hash was produced,
+// or the receipt says reverted. An in-process guard covers
 // concurrent calls that read the flag before either has written it.
 import { encodeFunctionData, parseAbi, type Hex } from "viem";
 
