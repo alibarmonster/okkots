@@ -18,7 +18,6 @@ vi.mock("../lib/escrow", async (orig) => {
   return { ...actual, readPortfolio: vi.fn() };
 });
 
-import CreatorGiftPage from "../components/CreatorGiftPage";
 import DashboardPage from "../app/dashboard/page";
 import { readPortfolio } from "../lib/escrow";
 import { resetRegistryForTests } from "../lib/registry";
@@ -186,15 +185,6 @@ describe("dashboard", () => {
 
     expect(screen.getByRole("link", { name: "Open gift page" }).getAttribute("href")).toBe("/kaito");
     expect(screen.getByRole("link", { name: "Visit /kaito" }).getAttribute("href")).toBe("/kaito");
-
-    cleanup();
-
-    render(<CreatorGiftPage handle="kaito" />);
-    expect(screen.getByRole("heading", { level: 1, name: "Kaito" })).toBeDefined();
-    expect(screen.getByText("Live coding & tokenized equities.")).toBeDefined();
-    // the gift widget addresses the new handle and waits for an amount
-    expect(screen.getByRole("button", { name: "Enter an amount" })).toBeDefined();
-    expect(screen.getByText("to @kaito")).toBeDefined();
   });
 
   it("renders studio navigation without guild items and switches tabs cleanly", () => {

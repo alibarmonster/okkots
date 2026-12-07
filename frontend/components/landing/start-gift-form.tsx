@@ -2,37 +2,13 @@
 
 import { useId, useState, type FormEvent } from "react";
 import { ArrowRight } from "lucide-react";
-import { isRegisteredUsername } from "@/lib/registry";
+import { validateUsername } from "@/lib/registry";
 import { cn } from "@/lib/utils";
 
-export type GiftPlatform = "okkots" | "twitch" | "x";
-
-/** Validates a creator handle and builds the gift route href. */
-export function giftHref(
-  platformOrRaw: GiftPlatform | string,
-  maybeRaw?: string,
-): { href?: string; error?: string } {
-  const isPlatformArg = maybeRaw !== undefined;
-  const platform = isPlatformArg ? (platformOrRaw as GiftPlatform) : "okkots";
-  const raw = isPlatformArg ? maybeRaw : platformOrRaw;
-
-  const handle = raw.trim().replace(/^[@/]+/, "");
-  if (!handle) {
-    return { error: "Enter the creator's handle." };
-  }
-  if (!/^[A-Za-z0-9_]{1,25}$/.test(handle)) {
-    return { error: "Handles use letters, numbers and underscores." };
-  }
-
-  if (platform === "okkots") {
-    const normalized = handle.toLowerCase();
-    if (!isRegisteredUsername(normalized)) {
-      return { error: `@${normalized} is not registered on okkots.` };
-    }
-    return { href: `/${normalized}` };
-  }
-
-  return { href: `/gift/${platform}/${handle}` };
+/** Validates a username and builds its gift route href, without a registry lookup. */
+export function giftHref(raw: string): { href?: string; error?: string } {
+  const { handle, error } = validateUsername(raw);
+  return handle ? { href: `/${handle}` } : { error };
 }
 
 export interface StartGiftFormProps {
@@ -50,7 +26,7 @@ export function StartGiftForm({ variant = "compact", on = "light", className }: 
 
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const res = giftHref("okkots", raw);
+    const res = giftHref(raw);
     if (res.error || !res.href) {
       setError(res.error ?? "Enter the creator's handle.");
       return;
@@ -126,7 +102,7 @@ export function StartGiftForm({ variant = "compact", on = "light", className }: 
       ) : null}
 
       <p className={cn("text-[13px] font-medium", on === "dark" ? "text-on-ink-muted" : "text-text-secondary")}>
-        Only usernames registered on okkots (like /alice) can receive tokenized stock gifts.
+        Enter a creator's okkots username, like /alice.
       </p>
     </form>
   );
