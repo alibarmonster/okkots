@@ -282,15 +282,17 @@ alerts.
   palette entries, no on-chain registry, and the same theme always renders
   the same card. The accent drives the top band, theme label and share
   figure; the escape path is untouched.
-- Frontend (`frontend/lib/gift.ts` keeps the `THEMES` presets and `cardTheme()` validation; the
-  theme-picker UI lived in `GiftForm`, since removed with the X/Twitch gift route): theme picker with meme
+- Frontend (`frontend/components/ui/gift-widget/gift-widget.tsx` with
+  `frontend/components/brand/theme-art.tsx` previews; `THEMES` and `cardTheme()` in
+  `frontend/lib/gift.ts`; `CreatorGiftWidget` sends the choice as `cardTheme`): "Card theme" picker with meme
   presets plus a "custom…" free-text option. Both submit routes validate
   the theme (required when custom, ≤ 32 UTF-8 bytes) before any feed read
   or wallet call; `cardTheme()` keeps the same throw as defense in depth.
 - Tests: `StonkGiftNFT.t.sol` — same theme renders byte-identical cards,
   the accent is the hash-selected palette entry, themes vary across
-  colors, unicode themes escape safely. `gift-form.test.tsx` (removed with `GiftForm`) — the custom
-  theme is required and the 32-byte cap fails without calling the wallet.
+  colors, unicode themes escape safely. `frontend/test/gift-widget.test.tsx` — the default
+  theme is sent as `cardTheme`. The custom-theme requirement and 32-byte cap are
+  enforced in code (`themeError`) but no longer have a dedicated frontend test.
   Contracts: 25 tests across the touched suites; frontend: 95 passing.
 
 ### F9. Streamer stock wishlist — **IMPLEMENTED**
@@ -322,8 +324,10 @@ the chosen stock, so the streamer always receives tokenized equity.
 - Tests: `Registry.t.sol` — voucher-set, voucher-clear, expired voucher,
   wrong signer, unapproved token, and a deposit of a different token still
   passing (advisory). `backend/test/wishlists.test.ts` — set, replace,
-  verbatim clear, per-handle isolation. `gift-form.test.tsx` (removed with `GiftForm`) — preselect,
-  badge, raw-address fallback. Contracts: 127 passing; frontend: 97
+  verbatim clear, per-handle isolation. the wishlist reaches the widget as
+  `defaultStock` (`CreatorGiftPage` → `GiftPaySection` → `CreatorGiftWidget` →
+  gift-widget's preselected stock); no frontend test currently covers the preselect, badge or
+  raw-address fallback. Contracts: 127 passing; frontend: 97
   passing.
 - Still open: a signer-side surface for actually choosing the wishlist
   (backend API or CLI that mints the voucher) — the contract accepts any
