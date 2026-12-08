@@ -1,18 +1,19 @@
 # StonkGift web
 
-Next.js 15 App Router app for the three StonkGift surfaces — the gift page,
-the claim flow, and the OBS overlay source — plus the creator dashboard that
-reads the same portfolio data.
+Next.js 15 App Router app for okkots: the `/[username]` gift page, the claim
+flow, the OBS overlay source and the creator dashboard. Accounts are email
+sign-ins (Privy) with an embedded wallet; usernames are registered on chain in
+`OkkotsNames`, and registration and claims are relayed gaslessly.
 
 ## Surfaces
 
 | Route | Purpose |
 | --- | --- |
-| `/gift/[platform]/[handle]` | Viewer picks a token, amount (≤280-byte message, theme, unlock type), sees the cost basis from the feed price with a staleness badge, and deposits through the injected wallet with the Builder Code suffix on the call data. With `NEXT_PUBLIC_PAY_TOKEN_ADDRESS` set, the pay switch also offers USDC: `createGiftWithSwap` in one transaction, wallet-side `approve` → `exactInputSingle` → `depositGift`, or the gasless EIP-2612 permit + `SwapGiftAuth` route relayed through `POST /api/gift` — quoted up front with a slippage floor and a 30-second staleness gate. |
-| `/claim/[giftId]` | The linked creator requests a signed voucher from `POST /api/claim`, then submits `claimGift` / `claimMilestoneGift` — through EIP-5792 `wallet_sendCalls` + `/api/paymaster` (ERC-7677) when configured and wallet-supported, else as a plain transaction with the visible fallback/no-paymaster notice. |
+| `/[username]` | The creator's gift page (username looked up in `OkkotsNames`; unregistered names get a "not registered" page). A signed-in viewer pays from their okkots account (embedded wallet, balance shown, silent signatures); a signed-out viewer pays by QR code or MetaMask / Coinbase Wallet deep links. Token, amount, message and theme feed a cost basis priced from the feed with a staleness badge; the USDC route is the gasless EIP-2612 permit + `SwapGiftAuth` relay through `POST /api/gift`, quoted up front with a slippage floor. A top-gifters leaderboard sits under the form. |
+| `/claim/[giftId]` | The signed-in owner of the gift's username claims through the relayed, no-wallet `POST /api/claim`: the server checks ownership, signs the voucher to the owner's account wallet and sends `claimGift` / `claimMilestoneGift` gaslessly. The injected-wallet path (voucher, then EIP-5792 `wallet_sendCalls` + `/api/paymaster` or a plain transaction) exists only in dev mode, when both Privy vars are unset and the chain is not Base mainnet. |
 | `/receipt/[tokenId]` | Shareable on-chain receipt card with Open Graph SVG preview, Farcaster `fc:frame` embed metadata, and X + Farcaster share intents. |
-| `/overlay/[platform]/[handle]` | Transparent 1920×1080 OBS browser source: total value, pending vs claimed, top gifter, last five gifts. Subscribes to the indexer's GraphQL WebSocket and reconnects with backoff. |
-| `/dashboard?platform=…&handle=…` | Per-handle portfolio value, pending and claimed amounts, gifts received/sent, and the connected wallet's positions with refund actions that appear only after expiry. |
+| `/overlay/okkots/<username>` | Any other platform 404s. Transparent 1920×1080 OBS browser source: total value, pending vs claimed, top gifter, last five gifts. Subscribes to the indexer's GraphQL WebSocket and reconnects with backoff. |
+| `/dashboard` | Email sign-in, faucet status, username registration (gasless), then per-username portfolio value, pending and claimed amounts, gifts received/sent, and the connected wallet's positions with refund actions that appear only after expiry for injected wallets. Refunds are not available for account (embedded) wallets: the escrow requires the sender to send the refund transaction and account wallets hold no ETH. |
 
 ## Scripts
 
@@ -46,7 +47,7 @@ in the UI instead of silently pretending.
 | `NEXT_PUBLIC_MOCK_SWAP_RATE` | gift | no effect while the quoter is set; otherwise quoting names both vars instead of guessing a price |
 | `RELAYER_PK` | gift | `POST /api/gift` answers 503 "gasless gift relayer not configured: set RELAYER_PK" |
 | `NEXT_PUBLIC_SITE_URL` | receipt | share intents and `fc:frame` embeds omit the site origin |
-| `NEXT_PUBLIC_PRIVY_APP_ID` | claim, dashboard | session falls back to the labelled dev session — no OAuth |
+| `NEXT_PUBLIC_PRIVY_APP_ID` | claim, dashboard | session falls back to the labelled dev session — no email sign-in |
 | `PRIVY_APP_SECRET` | claim API | `POST /api/claim` answers token-authenticated requests with 503 instead of silently downgrading them |
 | `SIGNER_PK` | claim | `POST /api/claim` returns 503 "claim signer not configured"; no voucher, no claim |
 | `CDP_PAYMASTER_URL` | claim | claims send a plain transaction with the visible "gas not sponsored — no paymaster configured" notice; `/api/paymaster` answers 503 |
@@ -64,13 +65,15 @@ proves a live endpoint without the rest of the stack.
 
 ## What is stubbed without credentials
 
-- **Dev session.** Without `NEXT_PUBLIC_PRIVY_APP_ID` identity is the
-  routed `platform` + `handle`, labelled "dev session — no OAuth" so no
-  one mistakes it for a verified login. With Privy configured the claim
-  page logs in through Privy, reads the linked X/Twitch account and the
-  embedded wallet from `lib/session`, and `POST /api/claim` verifies the
-  access token with `@privy-io/server-auth` — identity and recipient come
-  from the verified Privy record, never the request body.
+- **Dev session.** Without `NEXT_PUBLIC_PRIVY_APP_ID` Privy is unconfigured
+  and the session is a labelled dev stand-in: nobody is signed in and nothing
+  can sign, and identity is unverified, so no one mistakes it for a login: the dashboard
+  reads it from `?username=`, and the claim page and `POST /api/claim` take it
+  from the gift link's `(platform, handle)`. With Privy configured, users sign in with
+  email, `lib/session` exposes the embedded wallet and the registered username,
+  and `POST /api/claim` verifies the access token with `@privy-io/server-auth` —
+  identity and recipient come from the verified Privy record and the on-chain
+  `OkkotsNames` owner, never the request body.
 - **No `SIGNER_PK`.** The voucher API refuses to sign, so the claim flow stops
   with a 503 rather than pretending.
 - **No `CDP_PAYMASTER_URL`.** Claims still work as plain transactions from

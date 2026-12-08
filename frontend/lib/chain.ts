@@ -2,8 +2,8 @@
 // fallback to frontend/lib/deployment.json (written by `bun run sync:deployment`)
 // when NEXT_PUBLIC_* env vars are unset so Vercel / Next.js deployments work
 // without copying addresses by hand. Explicit NEXT_PUBLIC_* env vars always win.
-import { createPublicClient, http, type Address } from "viem";
-import { base } from "viem/chains";
+import { createPublicClient, http, type Address, type Chain } from "viem";
+import { base, baseSepolia } from "viem/chains";
 
 import deploymentJson from "./deployment.json";
 
@@ -15,7 +15,7 @@ export interface DeploymentSheet {
   startBlock: number;
   mockSwapRate?: string;
   contracts: Partial<
-    Record<"escrow" | "nft" | "stock" | "feed" | "usdc" | "swapRouter" | "quoter", Address>
+    Record<"escrow" | "nft" | "stock" | "feed" | "usdc" | "swapRouter" | "quoter" | "names", Address>
   >;
 }
 
@@ -48,6 +48,11 @@ export function getChainId(sheet?: DeploymentSheet): number {
   return dep.deployed ? dep.chainId : chain.id;
 }
 
+/** Chain wallets sign for: Base Sepolia when the app targets 84532, else Base. */
+export function appChain(): Chain {
+  return getChainId() === 84532 ? baseSepolia : base;
+}
+
 function makeClient() {
   const rpc = process.env.NEXT_PUBLIC_RPC_URL;
   const url = rpc || (getChainId() === 84532 ? "https://sepolia.base.org" : undefined);
@@ -76,6 +81,27 @@ export function getEscrowAddress(sheet?: DeploymentSheet): Address {
   const address = findEscrowAddress(sheet);
   if (!address) {
     throw new Error("escrow address not configured: set NEXT_PUBLIC_ESCROW_ADDRESS");
+  }
+  return address;
+}
+
+/** Names registry (OkkotsNames) address from NEXT_PUBLIC_NAMES_ADDRESS or the synced deployment sheet. */
+export function findNamesAddress(sheet?: DeploymentSheet): Address | undefined {
+  const envAddress = process.env.NEXT_PUBLIC_NAMES_ADDRESS;
+  if (envAddress) return envAddress as Address;
+  const dep = resolveDeployment(sheet);
+  return dep.deployed ? dep.contracts.names : undefined;
+}
+
+/**
+ * Names registry address from the environment or synced deployment sheet.
+ * @returns The configured `0x` address.
+ * @throws Error when neither NEXT_PUBLIC_NAMES_ADDRESS nor a synced deployment sets it.
+ */
+export function getNamesAddress(sheet?: DeploymentSheet): Address {
+  const address = findNamesAddress(sheet);
+  if (!address) {
+    throw new Error("names registry not configured: set NEXT_PUBLIC_NAMES_ADDRESS");
   }
   return address;
 }

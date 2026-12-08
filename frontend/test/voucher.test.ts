@@ -28,6 +28,8 @@ import {
   handleHash,
   milestoneVoucherDigest,
   signVoucher,
+  signWishlistVoucher,
+  WISHLIST_TYPES,
 } from "../lib/voucher";
 
 const readGift = vi.hoisted(() => vi.fn());
@@ -133,6 +135,14 @@ describe("voucher", () => {
     ).toBe(true);
   });
 
+  it("signWishlistVoucher recovers to the signer", async () => {
+    const auth = { handleHash: HANDLE_HASH, token: RECIPIENT, deadline: DEADLINE };
+    const signature = await signWishlistVoucher(auth, domain, PK);
+    expect(
+      await verifyTypedData({ address: SIGNER, domain, types: WISHLIST_TYPES, primaryType: "WishlistAuth", message: auth, signature }),
+    ).toBe(true);
+  });
+
   it("hashes handles the way HandleLib does: platform and lowered handle", () => {
     const expected = keccak256(encodeAbiParameters(
       [{ type: "string" }, { type: "string" }],
@@ -143,6 +153,14 @@ describe("voucher", () => {
 });
 
 describe("POST /api/claim", () => {
+  // the unverified dev path is refused on Base mainnet (the default chain)
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_CHAIN_ID = "84532";
+  });
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_CHAIN_ID;
+  });
+
   it("rejects an unknown gift id", async () => {
     readGift.mockResolvedValue(zeroGift());
     const res = await POST(new Request("http://localhost/api/claim", {

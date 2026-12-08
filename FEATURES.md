@@ -19,14 +19,20 @@ separate packages with explicit interfaces.
 
 Shipped and tested (`forge test` — 104 passing, indexer and web tested):
 
-- Gift deposit of a B20 stock by social handle, cost basis captured from a
+- Gift deposit of a B20 stock by okkots username (on-chain `OkkotsNames` registry, email accounts), cost basis captured from a
   Chainlink feed, unlock by TIME (EIP-712 voucher, gasless claim possible) or
   MILESTONE (trusted signer attests).
 - Shared pots: up to 8 contributors co-fund one milestone gift, amount-weighted
   cost basis, per-contributor self-serve refunds.
 - USDC → stock swap route through Uniswap v3 with balance-delta accounting.
 - Soulbound on-chain SVG receipt NFT minted at claim.
-- Envio indexer (`backend/`) feeding `/gift`, `/claim` and the OBS overlay.
+- Email accounts (Privy, embedded wallet) and an on-chain username registry,
+  `OkkotsNames` (Base Sepolia `0xa0F8Cf19Ee3568FB738C310f699c04226e72b3bb`);
+  registration and claims are gasless through the relayer. A one-time $50
+  test-mockUSDC faucet funds new accounts. Gift pages live at `/<username>`
+  (account pay, or QR / wallet links when signed out); the overlay is
+  `/overlay/okkots/<username>`.
+- Envio indexer (`backend/`) feeding `/[username]`, `/claim` and the OBS overlay.
 
 Known gaps this plan closes:
 
@@ -215,7 +221,7 @@ lifetime total deposit cost basis.
   pot contributions never move `giftCount`.
 - `frontend/lib/escrow.ts`: `readTopGifters(handleHash, first)` ranks rows
   client-side (no ordering syntax beyond the proven filter shape).
-- `frontend/components/TopGifters.tsx` on `/gift/[platform]/[handle]`,
+- `frontend/components/TopGifters.tsx` on `/[username]`,
   honest notices for a missing/failing indexer.
 - Overlay subscribes `GifterStats` in the same socket and renders a top-3
   leaderboard; the legacy single top-gifter line remains the fallback when
@@ -276,21 +282,26 @@ alerts.
   palette entries, no on-chain registry, and the same theme always renders
   the same card. The accent drives the top band, theme label and share
   figure; the escape path is untouched.
-- Frontend (`frontend/components/GiftForm.tsx`): theme picker with meme
-  presets plus a "custom…" free-text option. Both submit routes validate
-  the theme (required when custom, ≤ 32 UTF-8 bytes) before any feed read
-  or wallet call; `cardTheme()` keeps the same throw as defense in depth.
+- Frontend: `frontend/lib/gift.ts` exports `THEMES` (the presets), `CUSTOM_THEME`
+  and `themeError`. The widget (`frontend/components/ui/gift-widget/gift-widget.tsx`, previews in
+  `frontend/components/brand/theme-art.tsx`) has a "Card theme" picker with the
+  presets plus a "Your meme" custom option. The send button stays disabled
+  ("Name your theme" / "Theme is too long") until `themeError` passes (a custom
+  theme is required and at most 32 UTF-8 bytes). `CreatorGiftWidget` sends the
+  chosen theme as `cardTheme`; it does no theme check of its own.
 - Tests: `StonkGiftNFT.t.sol` — same theme renders byte-identical cards,
   the accent is the hash-selected palette entry, themes vary across
-  colors, unicode themes escape safely. `gift-form.test.tsx` — the custom
-  theme is required and the 32-byte cap fails without calling the wallet.
+  colors, unicode themes escape safely. `frontend/test/gift-widget.test.tsx` — the default
+  theme is sent as `cardTheme`, an empty custom theme reads "Name your theme", and a
+  custom theme over 32 UTF-8 bytes reads "Theme is too long";
+  `frontend/test/gift-theme.test.ts` covers `themeError` (empty, byte cap,
+  multibyte counted in bytes).
   Contracts: 25 tests across the touched suites; frontend: 95 passing.
 
 ### F9. Streamer stock wishlist — **IMPLEMENTED**
 
 **What.** The streamer names the stock they want (`dNVDA`, `SPY.d`, …); the
-gift page preselects it and shows a badge — "this streamer asked for dNVDA".
-Preferential, never enforced: a gifter may still send any approved stock,
+gift page preselects it. Preferential, never enforced: a gifter may still send any approved stock,
 and the USDC swap route (`createGiftWithSwap`) rotates whatever is sent into
 the chosen stock, so the streamer always receives tokenized equity.
 
@@ -307,16 +318,18 @@ the chosen stock, so the streamer always receives tokenized equity.
   by handle hash, stored verbatim (a zero token is a clear, kept so the web
   layer can tell "cleared" from "never asked" if it ever matters). Handler
   `src/handlers/Wishlists.ts`; event added to `config.template.yaml`.
-- Web (`frontend`): the gift page reads `wishlistOf` server-side through
-  `readWishlist` (falls back silently when the escrow is unconfigured),
-  preselects the token in the form, and badges it — preset symbol when
-  known, short address otherwise, with the "any approved token still
-  works" hint.
+- Web (`frontend`): `CreatorGiftPage` (a client component) reads `wishlistOf`
+  through `readWishlist` in an effect (null when unset or on error) and passes it
+  down (`GiftPaySection` → `CreatorGiftWidget` → gift-widget `defaultStock`). The
+  widget preselects it when it is one of the offered stocks, else the first stock.
+  The old `GiftForm` badge ("this streamer asked for …") and the "any approved
+  token still works" hint were not carried over.
 - Tests: `Registry.t.sol` — voucher-set, voucher-clear, expired voucher,
   wrong signer, unapproved token, and a deposit of a different token still
   passing (advisory). `backend/test/wishlists.test.ts` — set, replace,
-  verbatim clear, per-handle isolation. `gift-form.test.tsx` — preselect,
-  badge, raw-address fallback. Contracts: 127 passing; frontend: 97
+  verbatim clear, per-handle isolation. `frontend/test/gift-widget.test.tsx` covers the
+  preselect (a listed wishlist stock is chosen, an unlisted one falls back to
+  the first stock). Contracts: 127 passing; frontend: 97
   passing.
 - Still open: a signer-side surface for actually choosing the wishlist
   (backend API or CLI that mints the voucher) — the contract accepts any
@@ -400,14 +413,14 @@ live zero-ETH user operation on Base Sepolia.
     `frontend/lib/chain.ts`: `SWAP_GIFT_TYPES`, `swapGiftVoucherDigest`,
     `readDepositNonce`, `encodeCreateGiftWithSwapPermit`, `readPermitMeta`,
     and `getChainId`.
-  - `frontend/components/GiftForm.tsx`: `"Gasless (permit)"` route under USDC
-    that signs the EIP-2612 `Permit` and `SwapGiftAuth` typed-data payloads
+  - `frontend/lib/gasless-gift.ts`: the gasless USDC route (used by
+    `CreatorGiftWidget`) that signs the EIP-2612 `Permit` and `SwapGiftAuth` typed-data payloads
     and posts to `/api/gift`.
 - Tests: `contracts/test/SwapGiftPermit.t.sol` (11 cases covering donor
   ownership, donor refund, tampered handle/amount/unlock, wrong signer,
   expired voucher, front-run permit + replay protection, self-serve parity,
   and non-permit pay-token rejection), `frontend/test/gift-relay.test.ts`
-  (4 cases), and `frontend/test/usdc-gift.test.tsx` (gasless route + 503 cases).
+  (4 cases), and `frontend/test/gasless-gift.test.ts` (gasless route cases).
 
 ---
 

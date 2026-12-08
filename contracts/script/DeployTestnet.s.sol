@@ -3,6 +3,7 @@ pragma solidity 0.8.24;
 
 import {Script} from "forge-std/Script.sol";
 
+import {OkkotsNames} from "../src/OkkotsNames.sol";
 import {StonkGiftEscrow} from "../src/StonkGiftEscrow.sol";
 import {StonkGiftNFT} from "../src/StonkGiftNFT.sol";
 import {MockAggregator} from "../src/mocks/MockAggregator.sol";
@@ -49,6 +50,7 @@ contract DeployTestnet is Script {
         MockSwapRouter router = new MockSwapRouter(STOCK_PER_PAY);
         StonkGiftEscrow escrow = new StonkGiftEscrow();
         StonkGiftNFT nft = new StonkGiftNFT(address(escrow));
+        OkkotsNames names = new OkkotsNames();
 
         escrow.setNft(address(nft));
         escrow.setApprovedToken(address(stock), true, address(feed), bytes32(0));
@@ -71,6 +73,8 @@ contract DeployTestnet is Script {
         vm.serializeAddress(obj, "escrow", address(escrow));
         vm.serializeAddress(obj, "nft", address(nft));
         vm.serializeAddress(obj, "trustedSigner", signer);
+        vm.serializeAddress(obj, "names", address(names));
+        vm.serializeUint(obj, "namesStartBlock", block.number);
         vm.serializeUint(obj, "startBlock", block.number);
         string memory json = vm.serializeUint(obj, "chainId", block.chainid);
         vm.writeJson(json, string.concat(dir, "/base-sepolia.json"));

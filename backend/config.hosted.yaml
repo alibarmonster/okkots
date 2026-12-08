@@ -37,6 +37,11 @@ contracts:
       - event: "PotDisputeBondReclaimed(bytes32 indexed potId, address indexed disputer, uint256 bond)"
       # streamer stock wishlist (F9): advisory preselect, signer-vouched
       - event: "StockWishlisted(bytes32 indexed handleHash, address indexed token)"
+  - name: OkkotsNames
+    handler: src/EventHandlers.ts
+    events:
+      - event: "NameRegistered(bytes32 indexed nameHash, string name, address indexed owner, string displayName, string bio)"
+      - event: "ProfileUpdated(bytes32 indexed nameHash, string displayName, string bio)"
 
 chains:
   - id: 84532
@@ -44,6 +49,9 @@ chains:
     contracts:
       - name: StonkGiftEscrow
         address: "0xa5ed6ffb2ae590368d2b0bef6560a83066a3cc0f"
+      - name: OkkotsNames
+        address: "0xa0f8cf19ee3568fb738c310f699c04226e72b3bb"
+        start_block: 68506284
     rpc:
       - url: https://sepolia.base.org
         for: realtime

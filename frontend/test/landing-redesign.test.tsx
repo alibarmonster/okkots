@@ -42,14 +42,6 @@ describe("landing redesign", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Kick" })).toBeDefined();
   });
 
-  it("validates handles and builds gift route URLs in giftHref", () => {
-    expect(giftHref("twitch", "@alice")).toEqual({ href: "/gift/twitch/alice" });
-    expect(giftHref("x", "  ")).toEqual({ error: "Enter the creator's handle." });
-    expect(giftHref("x", "bad handle!")).toEqual({
-      error: "Handles use letters, numbers and underscores.",
-    });
-  });
-
   it("renders TakeoverNav with OKKOTS brand, Open menu button, and Sign in button", async () => {
     const { SiteHeader } = await import("../components/landing/site-header");
     render(<SiteHeader />);
@@ -82,55 +74,89 @@ describe("landing redesign", () => {
     expect(login).toHaveBeenCalledTimes(1);
   });
 
-  it("shows signed-in handle and Sign out button calling Privy logout", async () => {
-    const logout = vi.fn(async () => {});
+  const signedIn = async (names: { username?: string }, logout = vi.fn(async () => {})) => {
     const { buildPrivySession, SessionContext } = await import("../lib/session");
     const { SiteHeader } = await import("../components/landing/site-header");
-    const session = buildPrivySession({
-      ready: true,
-      authenticated: true,
-      user: { linkedAccounts: [{ type: "twitch_oauth", username: "rani" }] },
-      login: () => {},
-      logout,
-      getAccessToken: async () => "token",
-    });
+    const session = buildPrivySession(
+      {
+        ready: true,
+        authenticated: true,
+        user: {
+          linkedAccounts: [
+            { type: "email", address: "kai@example.com" },
+            { type: "wallet", walletClientType: "privy", address: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" },
+          ],
+        },
+        login: () => {},
+        logout,
+        getAccessToken: async () => "token",
+      },
+      { ...names, usernameReady: true, refresh: async () => {} },
+    );
     render(
       <SessionContext.Provider value={session}>
         <SiteHeader />
       </SessionContext.Provider>,
     );
+    return logout;
+  };
 
+  it("shows the signed-in username and Sign out button calling Privy logout", async () => {
+    const logout = await signedIn({ username: "rani" });
     expect(screen.getByRole("link", { name: "@rani" }).getAttribute("href")).toBe("/dashboard");
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
-  it("routes registered okkots usernames to /[handle] and rejects unregistered ones", () => {
-    expect(giftHref("okkots", "@alice")).toEqual({ href: "/alice" });
-    expect(giftHref("okkots", "@unregistered")).toEqual({
-      error: "@unregistered is not registered on okkots.",
-    });
+  it("names the dashboard link Account when there is no username yet", async () => {
+    await signedIn({});
+    expect(screen.getByRole("link", { name: "Account" }).getAttribute("href")).toBe("/dashboard");
   });
 
-  it("renders CreatorGiftPage only for registered okkots usernames", async () => {
+  it("has no Dashboard item in the nav", async () => {
+    await signedIn({ username: "rani" });
+    expect(screen.queryByRole("link", { name: "Dashboard" })).toBeNull();
+  });
+
+  it("routes a username to /[handle] without a registry lookup", () => {
+    expect(giftHref("@Alice")).toEqual({ href: "/alice" });
+    expect(giftHref("ab").error).toBe(
+      "Usernames are 3–20 characters: lowercase letters, numbers and underscores.",
+    );
+  });
+
+  it("renders CreatorGiftPage from the registry lookup", async () => {
+    vi.doMock("../lib/names", () => ({
+      lookupCreator: async (raw: string) =>
+        raw === "alice"
+          ? {
+              username: "alice",
+              owner: "0x00000000000000000000000000000000000000d0",
+              displayName: "Alice",
+              bio: "hi",
+              handleHash: `0x${"ab".repeat(32)}`,
+            }
+          : null,
+    }));
+    vi.doMock("../lib/escrow", async (orig) => ({
+      ...(await orig<typeof import("../lib/escrow")>()),
+      readWishlist: async () => null,
+      readFeedPrice: async () => 0n,
+    }));
     const { default: CreatorGiftPage } = await import("../components/CreatorGiftPage");
-    const { resetRegistryForTests } = await import("../lib/registry");
-    resetRegistryForTests();
 
     render(<CreatorGiftPage handle="alice" />);
-    expect(screen.getByRole("heading", { level: 1, name: "Alice" })).toBeDefined();
-    // the gift widget: a stock picker preset to the first featured stock, and a
-    // send button that waits for an amount
-    expect(screen.getByRole("button", { name: "@alice gets: AAPLc" })).toBeDefined();
-    expect(screen.getByRole("button", { name: /^You pay: / })).toBeDefined();
+    expect(await screen.findByRole("heading", { level: 1, name: "Alice" })).toBeDefined();
     expect(screen.getByRole("button", { name: "Enter an amount" })).toBeDefined();
 
     cleanup();
 
     render(<CreatorGiftPage handle="unregistered" />);
     expect(
-      screen.getByRole("heading", { level: 1, name: "@unregistered is not registered on okkots" }),
+      await screen.findByRole("heading", { level: 1, name: "@unregistered is not registered on okkots" }),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "Enter an amount" })).toBeNull();
+    vi.doUnmock("../lib/names");
+    vi.doUnmock("../lib/escrow");
   });
 });

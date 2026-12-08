@@ -8,7 +8,7 @@ import { encodeFunctionData, parseAbi } from "viem";
 
 import { type Address, type Client, getEscrowAddress, getPublicClient } from "./chain";
 import { indexerQuery, toBigInt } from "./indexer";
-import type { ClaimAuth, MilestoneClaimAuth } from "./voucher";
+import type { ClaimAuth, MilestoneClaimAuth, WishlistAuth } from "./voucher";
 
 const escrowAbi = parseAbi([
   "function gifts(bytes32 giftId) view returns ((address sender, address token, uint256 amount, uint256 costBasisUSD, uint64 priceUpdatedAt, uint64 unlockTimestamp, uint64 expiryTimestamp, uint8 unlockType, uint8 status, bytes32 milestoneHash, bytes32 handleHash, string platform, string handle, string cardTheme, string message))",
@@ -83,6 +83,18 @@ const depositAbi = parseAbi([
 const claimAbi = parseAbi([
   "function claimGift((bytes32,bytes32,address,uint256),bytes)",
   "function claimMilestoneGift((bytes32,bytes32,address,bytes32,uint256),bytes)",
+]);
+
+const potClaimAbi = parseAbi([
+  "function claimPot(bytes32 potId, (bytes32,bytes32,address,bytes32,uint256) auth, bytes signature)",
+]);
+
+const wishlistAbi = parseAbi([
+  "function setStockWishlist((bytes32,address,uint256) auth, bytes signature)",
+]);
+
+const potMilestoneAbi = parseAbi([
+  "function potMilestone(bytes32 potId) view returns ((uint8 stage, address proposer, address recipient, address disputer, uint64 proposedAt, uint256 bond, string proofURI))",
 ]);
 
 const refundAbi = parseAbi([
@@ -264,6 +276,36 @@ export function encodeClaimMilestoneGift(auth: MilestoneClaimAuth, signature: `0
 }
 
 /**
+ * Encodes a `claimPot` call carrying the signed MILESTONE authorization
+ * (the pot id doubles as the auth's giftId).
+ * @param potId Pot being claimed.
+ * @param auth Milestone authorization signed by the trusted signer.
+ * @param signature EIP-712 signature over the auth digest.
+ * @returns Call data for `eth_sendTransaction`.
+ */
+export function encodeClaimPot(potId: `0x${string}`, auth: MilestoneClaimAuth, signature: `0x${string}`): `0x${string}` {
+  return encodeFunctionData({
+    abi: potClaimAbi,
+    functionName: "claimPot",
+    args: [potId, [auth.giftId, auth.handleHash, auth.recipient, auth.milestoneHash, auth.deadline], signature],
+  });
+}
+
+/**
+ * Encodes a `setStockWishlist` call carrying the signer's wishlist voucher.
+ * @param auth Wishlist authorization (zero token clears the choice).
+ * @param signature EIP-712 signature over the auth digest.
+ * @returns Call data for `eth_sendTransaction`.
+ */
+export function encodeSetStockWishlist(auth: WishlistAuth, signature: `0x${string}`): `0x${string}` {
+  return encodeFunctionData({
+    abi: wishlistAbi,
+    functionName: "setStockWishlist",
+    args: [[auth.handleHash, auth.token, auth.deadline], signature],
+  });
+}
+
+/**
  * Encodes a `refundExpiredGift` call returning a PENDING, expired gift's
  * raw units to their sender.
  * @param giftId Id of the gift whose claim window closed.
@@ -303,6 +345,30 @@ export function encodeFinalizePotMilestone(potId: `0x${string}`): `0x${string}` 
  */
 export function encodeClaimResolvedPot(potId: `0x${string}`): `0x${string}` {
   return encodeFunctionData({ abi: potLifecycleAbi, functionName: "claimResolvedPot", args: [potId] });
+}
+
+const MILESTONE_STAGES = ["NONE", "PROPOSED", "DISPUTED", "RESOLVED", "REJECTED"] as const;
+
+/**
+ * Reads a pot's milestone stage straight from the escrow, so a claim gate
+ * never trusts a lagging indexer.
+ * @param potId Pot id emitted by `PotCreated`.
+ * @param client Optional viem client override.
+ * @returns The on-chain stage; NONE when nobody proposed.
+ */
+export async function readPotStage(
+  potId: `0x${string}`,
+  client: Client = getPublicClient(),
+): Promise<PotMilestoneRow["stage"]> {
+  const m = (await client.readContract({
+    address: getEscrowAddress(),
+    abi: potMilestoneAbi,
+    functionName: "potMilestone",
+    args: [potId],
+  })) as unknown as { stage: number };
+  const stage = MILESTONE_STAGES[Number(m.stage)];
+  if (!stage) throw new Error(`unknown milestone stage ${m.stage}`);
+  return stage;
 }
 
 /**
@@ -497,11 +563,15 @@ export async function readTopGifters(handleHash: `0x${string}`, first = 5): Prom
     .slice(0, first);
 }
 
+/** Thrown by `readPot` when the indexer answers but holds no row for the pot. */
+export class PotNotIndexedError extends Error {}
+
 /** One indexed pot, raw units and 8-decimal cost basis (F1 claim page). */
 export interface PotRow {
   status: "PENDING" | "CLAIMED";
   token: Address;
   tokenDecimals: number;
+  handleHash: `0x${string}`;
   milestoneHash: `0x${string}`;
   expiry: bigint;
   total: bigint;
@@ -525,6 +595,7 @@ const POT_QUERY = `
       status
       token
       tokenDecimals
+      handleHash
       milestoneHash
       expiry
       total
@@ -558,6 +629,7 @@ export async function readPot(potId: `0x${string}`): Promise<{ pot: PotRow; mile
       status: "PENDING" | "CLAIMED";
       token: string;
       tokenDecimals: number;
+      handleHash: string;
       milestoneHash: string;
       expiry: string | number;
       total: string | number;
@@ -574,7 +646,7 @@ export async function readPot(potId: `0x${string}`): Promise<{ pot: PotRow; mile
     }[];
   }>(POT_QUERY, { id: potId });
   const row = data.PotEntity?.[0];
-  if (!row) throw new Error(`no pot indexed for id ${potId}`);
+  if (!row) throw new PotNotIndexedError(`no pot indexed for id ${potId}`);
 
   const m = data.PotMilestoneEntity?.[0];
   return {
@@ -582,6 +654,7 @@ export async function readPot(potId: `0x${string}`): Promise<{ pot: PotRow; mile
       status: row.status,
       token: row.token as Address,
       tokenDecimals: row.tokenDecimals,
+      handleHash: row.handleHash as `0x${string}`,
       milestoneHash: row.milestoneHash as `0x${string}`,
       expiry: toBigInt(row.expiry),
       total: toBigInt(row.total),

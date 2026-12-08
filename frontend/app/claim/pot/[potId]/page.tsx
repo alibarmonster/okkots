@@ -21,6 +21,7 @@ import {
   readPot,
 } from "../../../../lib/escrow";
 import { formatUSD } from "../../../../lib/format";
+import { useSession } from "../../../../lib/session";
 
 declare global {
   interface Window {
@@ -68,11 +69,13 @@ function stageBadge(pot: PotRow, m: PotMilestoneRow | null, now: number): { labe
 
 export default function PotClaimPage() {
   const { potId } = useParams<{ potId: string }>();
+  const session = useSession();
   const [pot, setPot] = useState<PotRow | null>(null);
   const [milestone, setMilestone] = useState<PotMilestoneRow | null>(null);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [busy, setBusy] = useState(false);
   const [txHash, setTxHash] = useState<`0x${string}`>();
 
   useEffect(() => {
@@ -93,6 +96,42 @@ export default function PotClaimPage() {
     pot && milestone && milestone.stage === "PROPOSED" && pot.status === "PENDING" && now >= Number(milestone.challengeDeadline),
   );
   const canClaim = Boolean(pot && milestone && milestone.stage === "RESOLVED" && pot.status === "PENDING");
+
+  // the creator's relayed claim: only while no proposal is live, disputed or settled
+  const canCreatorClaim = Boolean(
+    session.mode === "privy" &&
+      session.authenticated &&
+      pot &&
+      pot.status === "PENDING" &&
+      (!milestone || milestone.stage === "NONE"),
+  );
+
+  /** Claims the pot through the relayed route as the signed-in creator. */
+  async function claimAsCreator() {
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    setTxHash(undefined);
+    try {
+      const token = await session.getAccessToken();
+      if (!token) return setError("no privy access token — sign in again");
+      const res = await fetch("/api/claim", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ potId }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { txHash?: `0x${string}`; error?: string };
+      if (!res.ok) return setError(body.error ?? `claim failed: HTTP ${res.status}`);
+      if (!body.txHash) return setError("claim API returned no transaction hash");
+      setNotice("Claimed to your account wallet");
+      setTxHash(body.txHash);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   /** Sends one permissionless lifecycle call through the wallet. */
   async function sendCall(label: string, data: `0x${string}`) {
@@ -165,6 +204,16 @@ export default function PotClaimPage() {
           onClick={() => void sendCall("claim", encodeClaimResolvedPot(potId as `0x${string}`))}
         >
           Claim pot
+        </button>
+      )}
+      {canCreatorClaim && (
+        <button
+          type="button"
+          className="inline-flex h-14 w-fit cursor-pointer items-center rounded-full bg-pink px-8 text-[17px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={busy}
+          onClick={() => void claimAsCreator()}
+        >
+          Claim as creator
         </button>
       )}
     </main>

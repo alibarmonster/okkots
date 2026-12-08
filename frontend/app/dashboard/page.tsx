@@ -2,7 +2,7 @@
 // Creator studio: modelled after jagomoko's StudioShell + StudioOverview,
 // streamlined for tokenized stock gifting without guilds, quests, battles,
 // or treasury mechanics.
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { getAddress } from "viem";
 
@@ -12,11 +12,14 @@ import {
   type IncomingGiftRow,
 } from "../../components/dashboard/IncomingGiftsSection";
 import { OverlayWidgetCard } from "../../components/dashboard/OverlayWidgetCard";
+import { OnboardingCard } from "../../components/dashboard/OnboardingCard";
 import { PositionsSection } from "../../components/dashboard/PositionsSection";
+import { ProfileCard } from "../../components/dashboard/ProfileCard";
 import { QuickGiftLinkCard } from "../../components/dashboard/QuickGiftLinkCard";
 import { StatsGrid, type DashboardDataState } from "../../components/dashboard/StatsGrid";
 import { StudioShell, type StudioTab } from "../../components/dashboard/StudioShell";
-import { UsernameCard } from "../../components/dashboard/UsernameCard";
+import { WalletCard } from "../../components/dashboard/WalletCard";
+import { WishlistCard } from "../../components/dashboard/WishlistCard";
 import { type Position } from "../../components/PortfolioTable";
 import { type Address, getEscrowAddress } from "../../lib/chain";
 import {
@@ -26,8 +29,8 @@ import {
   readPortfolio,
 } from "../../lib/escrow";
 import { indexerQuery, toBigInt } from "../../lib/indexer";
-import { OKKOTS_PLATFORM, type CreatorProfile } from "../../lib/registry";
-import { useSession } from "../../lib/session";
+import { OKKOTS_PLATFORM } from "../../lib/registry";
+import { useSession, type Session } from "../../lib/session";
 import { handleHash } from "../../lib/voucher";
 
 declare global {
@@ -59,10 +62,14 @@ function revertReason(e: unknown): string {
   return errorMessage(e);
 }
 
-/** One row of each root the positions query reads; `numeric` fields arrive as strings or numbers. */
+/** Sent gifts and contributions of one wallet, across every handle. */
 interface PositionsQueryResult {
   giftsSent: { id: string; status: "PENDING" | "CLAIMED" | "REFUNDED"; token: string; rawAmount: string | number; costBasisUSD: string | number; expiryTimestamp: string | number }[];
   contributions: { id: string; potId: string; amount: string | number; costBasisUSD: string | number; refunded: boolean }[];
+}
+
+/** Pots the wallet contributed to; `numeric` fields arrive as strings or numbers. */
+interface PotsQueryResult {
   pots: { id: string; expiry: string | number; token: string }[];
 }
 
@@ -87,14 +94,19 @@ interface IncomingGiftsQueryResult {
 const INCOMING_GIFTS_LIMIT = 100;
 
 const POSITIONS_QUERY = `
-  query Dashboard($sender: String!, $handleHash: String!) {
-    giftsSent: GiftEntity(where: { sender: { _eq: $sender }, handleHash: { _eq: $handleHash } }) {
+  query Positions($sender: String!) {
+    giftsSent: GiftEntity(where: { sender: { _eq: $sender } }) {
       id status token rawAmount costBasisUSD expiryTimestamp
     }
     contributions: ContributionEntity(where: { contributor: { _eq: $sender } }) {
       id potId amount costBasisUSD refunded
     }
-    pots: PotEntity(where: { handleHash: { _eq: $handleHash } }) {
+  }
+`;
+
+const POTS_QUERY = `
+  query PositionPots($ids: [String!]!) {
+    pots: PotEntity(where: { id: { _in: $ids } }) {
       id expiry token
     }
   }
@@ -116,11 +128,14 @@ const INCOMING_GIFTS_QUERY = `
   }
 `;
 
-async function fetchPositions(sender: Address, hash: `0x${string}`): Promise<{ positions: Position[]; giftsSent: number }> {
+/**
+ * Fetches everything `sender` has sent, across all handles.
+ * @param sender Wallet that sent the gifts or contributed to pots.
+ */
+async function fetchPositions(sender: Address): Promise<{ positions: Position[]; giftsSent: number }> {
   const data = await indexerQuery<PositionsQueryResult>(POSITIONS_QUERY, {
     // Envio stores addresses checksummed; wallets report lowercase
     sender: getAddress(sender),
-    handleHash: hash,
   });
   const gifts: Position[] = data.giftsSent
     .filter((g) => g.status !== "REFUNDED")
@@ -133,7 +148,11 @@ async function fetchPositions(sender: Address, hash: `0x${string}`): Promise<{ p
       status: g.status === "CLAIMED" ? ("CLAIMED" as const) : ("PENDING" as const),
       expiry: toBigInt(g.expiryTimestamp),
     }));
-  const potById = new Map(data.pots.map((p) => [p.id, p]));
+  const potIds = [...new Set(data.contributions.map((c) => c.potId))];
+  const pots = potIds.length
+    ? (await indexerQuery<PotsQueryResult>(POTS_QUERY, { ids: potIds })).pots
+    : [];
+  const potById = new Map(pots.map((p) => [p.id, p]));
   const stakes: Position[] = data.contributions
     .filter((c) => !c.refunded && potById.has(c.potId))
     .map((c) => {
@@ -177,32 +196,72 @@ async function fetchIncomingGifts(hash: `0x${string}`): Promise<IncomingGiftRow[
   }));
 }
 
+const PRIMARY_BUTTON =
+  "inline-flex h-12 w-fit cursor-pointer items-center rounded-full bg-pink px-6 text-[15px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.97] disabled:opacity-50";
+
+const VIEWER_TABS: StudioTab[] = ["overview", "positions"];
+
+const TAB_TITLES: Record<StudioTab, string> = {
+  overview: "Overview",
+  gifts: "Incoming gifts",
+  overlay: "Overlay",
+  positions: "Sent & refunds",
+  profile: "Profile & link",
+};
+
+function Notice({ children }: { children: ReactNode }) {
+  return <main className="px-6 pt-28 pb-16 font-semibold text-text-secondary">{children}</main>;
+}
+
+/** Gates on the session, then hands a settled identity to the studio. */
 function Dashboard() {
   const searchParams = useSearchParams();
   const session = useSession();
-  const urlPlatform = searchParams.get("platform");
-  const urlHandle = searchParams.get("handle");
-  const [registeredProfile, setRegisteredProfile] = useState<CreatorProfile | null>(null);
-  const [activeTab, setActiveTab] = useState<StudioTab>("overview");
 
-  const platform = registeredProfile
-    ? OKKOTS_PLATFORM
-    : session.mode === "privy"
-      ? session.user?.platform
-      : (urlPlatform ?? undefined);
-  const handle = registeredProfile
-    ? registeredProfile.handle
-    : session.mode === "privy"
-      ? session.user?.handle
-      : (urlHandle ?? undefined);
-  const hash = platform && handle ? handleHash(platform, handle) : undefined;
+  if (session.mode === "dev") {
+    return <Studio session={session} username={searchParams.get("username") ?? undefined} />;
+  }
+  if (!session.ready) return <Notice>loading</Notice>;
+  if (!session.authenticated) {
+    return (
+      <main className="mx-auto max-w-md px-6 pt-28 pb-16">
+        <section className="rounded-[36px] bg-card p-6 sm:p-8">
+          <h1 className="display text-[28px] leading-tight text-ink">Creator studio</h1>
+          <p className="mt-1.5 mb-6 text-[14.5px] font-medium text-text-secondary">
+            Sign in with your email to open your dashboard.
+          </p>
+          <button type="button" className={PRIMARY_BUTTON} onClick={() => void session.login()}>
+            Sign in with email
+          </button>
+        </section>
+      </main>
+    );
+  }
+  // The username lookup is still pending, or the embedded wallet is still
+  // being created: neither is "no username yet".
+  if (!session.user || !session.usernameReady) return <Notice>Setting up your account…</Notice>;
+  return <Studio key={session.user.username ?? ""} session={session} username={session.user.username} />;
+}
+
+/**
+ * The studio for a settled identity: a creator (username, hash-keyed) or a
+ * username-less viewer who only sees onboarding, wallet and sent gifts.
+ * In dev mode the username comes from `?username=` and everything is read-only.
+ */
+function Studio({ session, username }: { session: Session; username?: string }) {
+  const privy = session.mode === "privy";
+  const creator = Boolean(username) || !privy;
+  const hash = username ? handleHash(OKKOTS_PLATFORM, username) : undefined;
   const indexerConfigured = Boolean(process.env.NEXT_PUBLIC_INDEXER_HTTP);
+  const [activeTab, setActiveTab] = useState<StudioTab>("overview");
 
   const [state, setState] = useState<DashboardDataState>("loading");
   const [portfolio, setPortfolio] = useState<Portfolio>();
   const [incomingGifts, setIncomingGifts] = useState<IncomingGiftRow[]>([]);
   const [incomingError, setIncomingError] = useState<string>();
-  const [wallet, setWallet] = useState<Address>();
+  // privy: the embedded wallet; dev: whatever injected wallet the visitor connects
+  const [injectedWallet, setInjectedWallet] = useState<Address>();
+  const wallet = privy ? session.user?.wallet : injectedWallet;
   const [positions, setPositions] = useState<Position[]>();
   const [giftsSent, setGiftsSent] = useState<number>();
   const [error, setError] = useState<string>();
@@ -250,21 +309,28 @@ function Dashboard() {
   }, [hash, indexerConfigured]);
 
   useEffect(() => {
-    if (!hash || !wallet || !indexerConfigured) return;
-    fetchPositions(wallet, hash)
+    if (!wallet || !indexerConfigured) return;
+    let cancelled = false;
+    fetchPositions(wallet)
       .then(({ positions: rows, giftsSent: count }) => {
+        if (cancelled) return;
         setPositions(rows);
         setGiftsSent(count);
       })
-      .catch((e) => setError(errorMessage(e)));
-  }, [hash, wallet, indexerConfigured]);
+      .catch((e) => {
+        if (!cancelled) setError(errorMessage(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [wallet, indexerConfigured]);
 
   async function connect() {
     setError(undefined);
     if (!window.ethereum) return setError("no injected wallet found");
     try {
       const accounts = (await window.ethereum.request({ method: "eth_requestAccounts" })) as Address[];
-      setWallet(accounts[0]);
+      setInjectedWallet(accounts[0]);
     } catch (e) {
       setError(revertReason(e));
     }
@@ -289,22 +355,29 @@ function Dashboard() {
     }
   }
 
-  const creatorHandle = registeredProfile?.handle ?? handle;
-  const ownerId = session.user ? `${session.user.platform}:${session.user.handle}` : undefined;
   const now = Math.floor(Date.now() / 1000);
   const pendingCount = incomingGifts.filter((g) => isClaimable(g, now)).length;
-  const creatorHref =
-    registeredProfile || platform === OKKOTS_PLATFORM
-      ? `/${creatorHandle ?? "alice"}`
-      : platform && creatorHandle
-        ? `/gift/${platform}/${creatorHandle}`
-        : "/";
+  const creatorHref = username ? `/${username}` : "/";
+
+  // The privy account wallet cannot refund (the escrow wants msg.sender ==
+  // sender and the embedded wallet holds no ETH); dev's injected wallet can.
+  const positionsSection = (
+    <PositionsSection
+      wallet={wallet}
+      positions={positions}
+      now={now}
+      onConnect={privy ? undefined : connect}
+      onRefund={privy ? undefined : refund}
+      canRefund={!privy}
+    />
+  );
 
   return (
     <StudioShell
       activeTab={activeTab}
+      tabs={creator ? undefined : VIEWER_TABS}
       onTabChange={setActiveTab}
-      handle={creatorHandle}
+      handle={username}
       creatorHref={creatorHref}
       pendingCount={pendingCount}
       session={session}
@@ -313,53 +386,27 @@ function Dashboard() {
       <div className="space-y-8">
         <header className="space-y-1.5">
           <h1 className="display text-[clamp(2rem,4vw,2.75rem)] leading-[0.95] break-words text-ink">
-            {activeTab === "overview"
-              ? "Overview"
-              : activeTab === "gifts"
-                ? "Incoming gifts"
-                : activeTab === "overlay"
-                  ? "Overlay"
-                  : activeTab === "positions"
-                    ? "Sent & refunds"
-                    : "Profile & link"}
+            {TAB_TITLES[activeTab]}
           </h1>
           <p className="font-mono text-[12px] font-medium tracking-[0.08em] text-text-secondary uppercase">
-            {creatorHandle ? `@${creatorHandle} · ${platform ?? OKKOTS_PLATFORM}` : "Creator studio"}
+            {username ? `@${username} · ${OKKOTS_PLATFORM}` : "Creator studio"}
           </p>
           <p className="w-fit max-w-full pt-1 text-[13px] font-semibold break-words">
-            {session.mode === "privy" ? (
-              session.user ? (
-                <span className="inline-block rounded-2xl bg-gain-50 px-3 py-2 text-gain">
-                  privy session — @{session.user.handle} on {session.user.platform}
-                </span>
-              ) : (
-                <span className="inline-block rounded-2xl bg-yellow px-3 py-2 text-ink">
-                  privy session — log in to see your dashboard
-                </span>
-              )
+            {privy ? (
+              <span className="inline-block rounded-2xl bg-gain-50 px-3 py-2 text-gain">
+                {username ? `signed in as @${username}` : "signed in — no username yet"}
+              </span>
             ) : (
               <span className="inline-block rounded-2xl bg-yellow px-3 py-2 text-ink">
-                dev session — identity from the URL query (?platform=&amp;handle=), unverified; set
-                NEXT_PUBLIC_PRIVY_APP_ID for the real flow
+                dev session — identity from ?username=, unverified
               </span>
             )}
           </p>
         </header>
 
-        {session.mode === "privy" && !session.user && (
-          <button
-            type="button"
-            className="inline-flex h-12 w-fit cursor-pointer items-center rounded-full bg-pink px-6 text-[15px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.97] disabled:opacity-50"
-            disabled={!session.ready}
-            onClick={() => void session.login()}
-          >
-            Log in with X or Twitch
-          </button>
-        )}
-
-        {!hash && state === "error" && session.mode === "dev" && (
+        {!hash && !privy && (
           <p role="alert" className="w-fit max-w-full rounded-2xl bg-pink-50 px-4 py-2.5 text-sm font-semibold break-words text-loss">
-            missing platform or handle query parameter, e.g. /dashboard?platform=x&amp;handle=streamer
+            missing username query parameter, e.g. /dashboard?username=alice
           </p>
         )}
 
@@ -370,20 +417,25 @@ function Dashboard() {
         )}
         {txHash && <p className="w-fit max-w-full rounded-2xl bg-gain-50 px-4 py-2.5 font-mono text-sm break-all text-gain">Sent: {txHash}</p>}
 
-        {activeTab === "overview" && (
+        {!creator && activeTab === "overview" && (
+          <>
+            <OnboardingCard session={session} 
+              // the swap to the creator view comes from the key remount once the session has the username
+              onRegistered={() => {}}
+            />
+            <WalletCard session={session} />
+            {positionsSection}
+          </>
+        )}
+
+        {creator && activeTab === "overview" && (
           <>
             <StatsGrid state={state} portfolio={portfolio} giftsSent={giftsSent} />
-
-            {!hash && session.mode === "privy" && !error && (
-              <p className="px-2 text-sm font-medium break-words text-text-secondary">
-                waiting for your handle from the privy session…
-              </p>
-            )}
 
             <IncomingGiftsSection gifts={incomingGifts} part="attention" now={now} error={incomingError} />
 
             <div className="grid gap-4 lg:grid-cols-2">
-              <QuickGiftLinkCard handle={creatorHandle} />
+              <QuickGiftLinkCard handle={username} />
               <IncomingGiftsSection
                 gifts={incomingGifts}
                 part="recent"
@@ -394,52 +446,31 @@ function Dashboard() {
               />
             </div>
 
-            <OverlayWidgetCard handle={creatorHandle} />
+            <OverlayWidgetCard handle={username} />
 
-            <PositionsSection
-              wallet={wallet}
-              positions={positions}
-              now={Math.floor(Date.now() / 1000)}
-              onConnect={connect}
-              onRefund={refund}
-            />
+            {privy && <WalletCard session={session} />}
 
-            <UsernameCard
-              currentHandle={
-                registeredProfile?.handle ?? (platform === OKKOTS_PLATFORM ? handle : undefined)
-              }
-              ownerId={ownerId}
-              onRegistered={(profile) => setRegisteredProfile(profile)}
-            />
+            {positionsSection}
           </>
         )}
 
-        {activeTab === "gifts" && (
+        {creator && activeTab === "gifts" && (
           <IncomingGiftsSection gifts={incomingGifts} mode="full" now={now} error={incomingError} />
         )}
 
-        {activeTab === "overlay" && <OverlayWidgetCard handle={creatorHandle} expanded />}
+        {creator && activeTab === "overlay" && <OverlayWidgetCard handle={username} expanded />}
 
-        {activeTab === "positions" && (
-          <PositionsSection
-            wallet={wallet}
-            positions={positions}
-            now={Math.floor(Date.now() / 1000)}
-            onConnect={connect}
-            onRefund={refund}
-          />
-        )}
+        {activeTab === "positions" && positionsSection}
 
-        {activeTab === "profile" && (
+        {creator && activeTab === "profile" && (
           <div className="space-y-6">
-            <UsernameCard
-              currentHandle={
-                registeredProfile?.handle ?? (platform === OKKOTS_PLATFORM ? handle : undefined)
-              }
-              ownerId={ownerId}
-              onRegistered={(profile) => setRegisteredProfile(profile)}
-            />
-            <QuickGiftLinkCard handle={creatorHandle} />
+            {privy && username && (
+              <>
+                <ProfileCard session={session} username={username} />
+                <WishlistCard session={session} />
+              </>
+            )}
+            <QuickGiftLinkCard handle={username} />
           </div>
         )}
       </div>

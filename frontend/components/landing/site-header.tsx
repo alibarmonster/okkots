@@ -10,7 +10,6 @@ const NAV_ITEMS: NavItem[] = [
   { label: "How it works", href: "#how" },
   { label: "Overlay", href: "#overlay" },
   { label: "Guarantees", href: "#guarantees" },
-  { label: "Dashboard", href: "/dashboard" },
 ];
 
 const BAR_ACTION_CLASS =
@@ -19,14 +18,16 @@ const BAR_ACTION_CLASS =
 /** Fixed glass takeover navigation bar wired to Privy session sign-in/out. */
 export function SiteHeader() {
   const session = useSession();
+  const username = session.user?.username;
+  const accountLabel = username ? `@${username}` : "Account";
 
-  const actions = session.user ? (
+  const actions = session.authenticated ? (
     <div className="flex items-center gap-2">
       <Link
         href="/dashboard"
         className="hidden rounded-full bg-yellow px-3 py-2 font-mono text-[12px] font-medium text-ink transition-colors hover:bg-yellow-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink sm:inline-flex"
       >
-        @{session.user.handle}
+        {accountLabel}
       </Link>
       <button type="button" onClick={() => void session.logout()} className={BAR_ACTION_CLASS}>
         Sign out
@@ -63,16 +64,14 @@ export function SiteHeader() {
         ),
         topRight: (
           <>
-            Twitch &amp; X social claim
+            Email sign-in, no wallet needed
             <br />
             OBS browser overlay
           </>
         ),
         bottomLeft: "Gift a stock, not a tip",
-        bottomRight: session.user ? (
-          <span>
-            @{session.user.handle} · {session.user.platform}
-          </span>
+        bottomRight: session.authenticated ? (
+          <span>{username ? `@${username}` : "Signed in"}</span>
         ) : (
           <button
             type="button"

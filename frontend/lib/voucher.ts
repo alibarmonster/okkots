@@ -51,6 +51,13 @@ export interface MilestoneClaimAuth {
   deadline: bigint;
 }
 
+/** Signed creator wishlist choice, mirroring the escrow's `WishlistAuth`. */
+export interface WishlistAuth {
+  handleHash: `0x${string}`;
+  token: Address;
+  deadline: bigint;
+}
+
 /** Signed donor intent for one gasless USDC swap gift, mirroring `StonkGiftEscrow.SwapGiftAuth`. */
 export interface SwapGiftAuth {
   donor: Address;
@@ -94,6 +101,14 @@ export const MILESTONE_TYPES = {
     { name: "handleHash", type: "bytes32" },
     { name: "recipient", type: "address" },
     { name: "milestoneHash", type: "bytes32" },
+    { name: "deadline", type: "uint256" },
+  ],
+} as const;
+
+export const WISHLIST_TYPES = {
+  WishlistAuth: [
+    { name: "handleHash", type: "bytes32" },
+    { name: "token", type: "address" },
     { name: "deadline", type: "uint256" },
   ],
 } as const;
@@ -146,46 +161,6 @@ export function handleHash(platform: string, handle: string): `0x${string}` {
 }
 
 /**
- * Privy-side identity the claim paths verify against: the linked
- * X/Twitch account plus the embedded wallet. Lives in this pure module
- * because both the client session (lib/session) and the server claim
- * route read it; type-only here is erased on both sides.
- */
-export interface SessionUser {
-  platform: string;
-  handle: string;
-  wallet?: Address;
-}
-
-/**
- * Extracts the first linked X/Twitch account and the embedded wallet from
- * a Privy linked-accounts list. Shared by the client session and the
- * claim route's server-side verification, so both read identity the
- * same way.
- * @param linkedAccounts The user's Privy `linkedAccounts` array.
- * @returns The `{platform, handle, wallet?}` identity, or null when no
- *          X/Twitch account (or one without a username) is linked.
- */
-export function privyIdentity(linkedAccounts: unknown[]): SessionUser | null {
-  const linked = linkedAccounts as Array<Record<string, unknown>>;
-  const social = linked.find(
-    (a) => a.type === "twitter_oauth" || a.type === "twitch_oauth",
-  );
-  if (!social || typeof social.username !== "string" || !social.username) return null;
-  const wallet = linked.find(
-    (a) =>
-      a.type === "wallet" &&
-      (a.walletClientType === "privy" || a.walletClientType === "privy-v2") &&
-      typeof a.address === "string",
-  );
-  return {
-    platform: social.type === "twitter_oauth" ? "x" : "twitch",
-    handle: social.username,
-    wallet: wallet?.address as Address | undefined,
-  };
-}
-
-/**
  * Typed-data digest of `auth`, byte-identical to `hashClaimAuth(auth)`.
  * @param auth TIME claim authorization.
  * @param domain Escrow EIP-712 domain.
@@ -231,4 +206,20 @@ export async function signVoucher(
   return "milestoneHash" in auth
     ? signTypedData({ privateKey: signerPk, domain, types: MILESTONE_TYPES, primaryType: "MilestoneClaimAuth", message: auth })
     : signTypedData({ privateKey: signerPk, domain, types: CLAIM_TYPES, primaryType: "ClaimAuth", message: auth });
+}
+
+/**
+ * Signs a wishlist authorization with the trusted signer key.
+ * @param auth Handle hash, chosen stock token (zero clears) and deadline.
+ * @param domain Escrow EIP-712 domain.
+ * @param signerPk `SIGNER_PK` hex private key.
+ * @returns The signature `setStockWishlist` recovers.
+ * @throws Error when the key is invalid.
+ */
+export async function signWishlistVoucher(
+  auth: WishlistAuth,
+  domain: VoucherDomain,
+  signerPk: `0x${string}`,
+): Promise<`0x${string}`> {
+  return signTypedData({ privateKey: signerPk, domain, types: WISHLIST_TYPES, primaryType: "WishlistAuth", message: auth });
 }

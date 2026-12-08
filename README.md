@@ -2,8 +2,8 @@
 
 Infrastructure for gifting tokenized equities to live-stream creators on Base.
 
-A viewer sends a fractional share (`dNVDA`, `dAAPL`, `SPY.d`, `USFR.d`) to a streamer by social
-handle. The gift is held in an escrow vault as a programmable card — message, theme, cost basis and
+A viewer sends a fractional share (`dNVDA`, `dAAPL`, `SPY.d`, `USFR.d`) to a streamer by
+okkots username. The gift is held in an escrow vault as a programmable card — message, theme, cost basis and
 unlock condition — and on claim it releases the shares and mints a collectible receipt. Everything the
 audience has gifted aggregates into a live portfolio rendered as a stream overlay.
 
@@ -12,8 +12,8 @@ audience has gifted aggregates into a live portfolio rendered as a stream overla
 | Path | Purpose |
 | --- | --- |
 | `contracts/` | Escrow vault, memorabilia token, Foundry tests |
-| `indexer/` | Event indexer feeding the overlay in real time |
-| `web/` | Viewer app, creator dashboard, OBS browser source |
+| `backend/` | Event indexer feeding the overlay in real time |
+| `frontend/` | Viewer app, creator dashboard, OBS browser source |
 
 The Stocks Maxxing feature plan — optimistic milestone resolution, the
 meme/community surfaces and their implementation notes — lives in
@@ -21,24 +21,26 @@ meme/community surfaces and their implementation notes — lives in
 
 ## Surfaces
 
-The web app serves three surfaces plus a dashboard; see `web/README.md` for
-routes, scripts, env vars and the exact stubbed-feature notices.
+The web app serves the surfaces below; see `frontend/README.md` for routes, scripts and env vars.
 
-- `/gift/[platform]/[handle]` — a viewer deposits a fractional share for a
-  handle, with the cost basis priced from the feed and a staleness badge, or pays
-  in USDC via direct swap or gasless EIP-2612 permit relay (`POST /api/gift`).
-- `/claim/[giftId]` — the creator claims through a signed voucher, gas
-  sponsored via EIP-5792 `wallet_sendCalls` + `/api/paymaster` (ERC-7677) when
-  configured and wallet-supported, else a plain transaction.
+- Accounts are email sign-ins (Privy) with an embedded wallet; there is no X or Twitch login.
+- Usernames live on chain in `OkkotsNames` (Base Sepolia:
+  `0xa0F8Cf19Ee3568FB738C310f699c04226e72b3bb`). Registration and gift claims are gasless for the
+  user: the relayer submits them (`/api/register`, `/api/claim`).
+- New accounts can get $50 of test mockUSDC once from the faucet (`/api/faucet`).
+- `/[username]` — the creator's gift page. A signed-in viewer pays from their account; a signed-out
+  viewer pays by QR code or wallet deep links. USDC gifts go through the swap route or the gasless
+  EIP-2612 permit relay (`POST /api/gift`).
+- `/dashboard` — creator studio: register a username, profile, incoming gifts.
+- `/claim/[giftId]` — the creator claims through a signed voucher, relayed gaslessly. Only the
+  owner of the gift's username can claim it.
 - `/receipt/[tokenId]` — shareable on-chain SVG receipt with OG preview,
   Farcaster `fc:frame` embed metadata, and X + Farcaster share links.
-- `/overlay/[platform]/[handle]` — a transparent OBS browser source with the
-  live portfolio, pending and claimed counted separately.
+- `/overlay/okkots/[username]` — a transparent OBS browser source with the live portfolio,
+  pending and claimed counted separately. Other platforms 404.
 
-Without credentials the app stays honest: identity is a labelled dev session,
-unsigned claims refuse with a 503, unsponsored claims show the "gas not
-sponsored" notice, and a missing indexer surfaces its own notice instead of
-zeros.
+Without credentials the app stays honest: unsigned claims refuse with a 503 and a missing indexer
+surfaces its own notice instead of zeros.
 
 ## Run it locally
 
@@ -58,8 +60,9 @@ the funded test account and the `cast` line that mints test stock to any address
 Wallet setup for the local chain: RPC `http://127.0.0.1:8545`, chain id `84532`. The script prints a
 public anvil private key — test-only, never use it on a real network.
 
-Then open `http://localhost:3005/gift/twitch/<handle>` to gift, `/claim/<giftId>` to claim, and
-`/overlay/twitch/<handle>` as an OBS browser source. Gas sponsorship stays off until
+The local stack has no Privy and no `OkkotsNames` contract, so email sign-in and `/<username>`
+registration only work on Base Sepolia (for example a preview deploy). Locally you can open
+`/claim/<giftId>` and use `/overlay/okkots/<username>` as an OBS browser source. Gas sponsorship stays off until
 `CDP_PAYMASTER_URL` is set (the claim page says so), and the overlay reports a missing indexer instead
 of showing zeros.
 
@@ -97,8 +100,7 @@ plain stock-paid route keeps quoting the feed.
 
 Contracts, indexer and web implemented. See [`MAINNET.md`](MAINNET.md) and
 `contracts/script/DeployMainnet.s.sol` for Base mainnet (`8453`) tokenized
-stock addresses and guard-model verification. Identity uses Privy when
-configured (else a labelled dev session); live CDP Sepolia sponsorship and
+stock addresses and guard-model verification. Identity is email sign-in through Privy; live CDP Sepolia sponsorship and
 Privy/Envio cloud deployment require production credentials.
 
 ## Conventions

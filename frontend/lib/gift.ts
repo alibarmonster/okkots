@@ -1,5 +1,5 @@
-// Shared gift-building helpers for every gift surface (GiftForm on /gift/…, the
-// GiftWidget on /[handle]): card themes, the claim window, byte caps, the deposit
+// Shared gift-building helpers for every gift surface (the GiftWidget on
+// /[handle]): card themes, the claim window, byte caps, the deposit
 // parameters the escrow takes, and the injected-wallet calls. Pure apart from
 // `connectWallet` and `sendTransaction`, which talk to `window.ethereum`.
 import { keccak256, parseUnits, stringToBytes } from "viem";

@@ -82,6 +82,8 @@ export interface GiftWidgetProps {
   defaultStock?: string | null;
   /** Whether USDC pay is wired; without it only direct stock gifts show. @default true */
   usdcEnabled?: boolean;
+  /** Whether sending a stock the viewer already holds is offered. @default true */
+  stockEnabled?: boolean;
   /** USD shortcut chips for USDC pay. @default [5, 10, 25, 50, 100] */
   quickAmounts?: number[];
   getPrice: (stock: GiftStock) => Promise<GiftPrice>;
@@ -136,6 +138,7 @@ export function GiftWidget({
   stocks,
   defaultStock,
   usdcEnabled = true,
+  stockEnabled = true,
   quickAmounts = [5, 10, 25, 50, 100],
   getPrice,
   getQuote,
@@ -330,7 +333,7 @@ export function GiftWidget({
     ...(canUsdc
       ? [{ value: "usdc", label: "USDC", description: "Converted to the stock for you", icon: <UsdcIcon size={40} />, art: <UsdcIcon size={36} /> }]
       : []),
-    ...(stock
+    ...(stock && stockEnabled
       ? [{ value: "stock", label: stock.symbol, description: `Send ${stock.symbol} you already hold`, icon: <StockIcon stock={stock} size={40} />, art: <StockIcon stock={stock} size={36} /> }]
       : []),
   ];

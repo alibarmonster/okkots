@@ -1,0 +1,110 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Wallet } from "lucide-react";
+import { formatUnits } from "viem";
+
+import { IconBadge } from "../brand/brand";
+import { readAccountBalances, type AccountBalances } from "../../lib/balances";
+import { BALANCES_CHANGED_EVENT, requestFaucet } from "../../lib/faucet";
+import type { Session } from "../../lib/session";
+
+const STOCK_DECIMALS = 18;
+
+type Notice = { kind: "ok" | "info" | "error"; text: string };
+
+function formatStock(raw: bigint): string {
+  const n = Number(formatUnits(raw, STOCK_DECIMALS));
+  return n.toLocaleString("en-US", { maximumFractionDigits: 4 });
+}
+
+/** Test-money wallet: balances plus the one-time test USDC faucet. */
+export function WalletCard({ session }: { session: Session }) {
+  const wallet = session.user?.wallet;
+  const [balances, setBalances] = useState<AccountBalances>();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice>();
+
+  const load = useCallback(async () => {
+    if (!wallet) return;
+    try {
+      setBalances(await readAccountBalances(wallet));
+    } catch {
+      // Keep the last known balances; the next change event retries.
+    }
+  }, [wallet]);
+
+  useEffect(() => {
+    void load();
+    window.addEventListener(BALANCES_CHANGED_EVENT, load);
+    return () => window.removeEventListener(BALANCES_CHANGED_EVENT, load);
+  }, [load]);
+
+  async function claim() {
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      // A granted result fires BALANCES_CHANGED_EVENT, which refetches above.
+      const result = await requestFaucet(session.getAccessToken);
+      if (result.status === "granted") setNotice({ kind: "ok", text: "Sent 50 test USDC to your account." });
+      else if (result.status === "already-claimed")
+        setNotice({ kind: "info", text: "Your 50 test USDC was already sent to this account." });
+      else setNotice({ kind: "error", text: result.error });
+    } catch (err) {
+      setNotice({ kind: "error", text: err instanceof Error ? err.message : "faucet failed" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const short = wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : "";
+
+  return (
+    <section className="sr-rise rounded-[36px] bg-card p-6 sm:p-8">
+      <div className="flex gap-4">
+        <IconBadge icon={Wallet} tone="yellow" size={52} />
+        <div className="min-w-0">
+          <h2 className="display text-[28px] leading-tight text-ink">Your wallet</h2>
+          {wallet && <p className="mt-1.5 font-mono text-[13px] font-medium text-text-secondary">{short}</p>}
+        </div>
+      </div>
+
+      {session.authenticated && session.user === null ? (
+        <p className="mt-6 text-[14.5px] font-semibold text-text-secondary">Setting up your account…</p>
+      ) : (
+        <>
+          <dl className="mt-6 flex flex-wrap gap-3">
+            <div className="rounded-2xl bg-paper-2 px-4 py-3">
+              <dt className="font-mono text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase">mockUSDC</dt>
+              <dd className="text-[20px] font-bold text-ink">
+                {balances ? `$${Number(formatUnits(balances.usdc, 6)).toFixed(2)}` : "…"}
+              </dd>
+            </div>
+            <div className="rounded-2xl bg-paper-2 px-4 py-3">
+              <dt className="font-mono text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase">AAPLt</dt>
+              <dd className="text-[20px] font-bold text-ink">{balances ? formatStock(balances.stock) : "…"}</dd>
+            </div>
+          </dl>
+
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void claim()}
+              disabled={busy}
+              className="inline-flex h-12 cursor-pointer items-center justify-center rounded-full bg-pink px-6 text-[15px] font-bold text-white transition-[background-color,transform] duration-150 hover:bg-pink-700 active:scale-[0.97] disabled:opacity-60"
+            >
+              Get 50 test USDC
+            </button>
+            {notice?.kind === "error" ? (
+              <p role="alert" className="w-fit rounded-full bg-pink-50 px-3 py-1.5 text-sm font-semibold text-loss">
+                {notice.text}
+              </p>
+            ) : (
+              notice && <p className="text-sm font-semibold text-text-secondary">{notice.text}</p>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

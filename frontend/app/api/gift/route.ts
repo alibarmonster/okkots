@@ -3,8 +3,7 @@
 // then submits `createGiftWithSwapPermit` from RELAYER_PK with the
 // optional Builder Code suffix. Funds move atomically from the donor's
 // EIP-2612 permit to Uniswap to the escrow — the relayer never holds USDC.
-import { createWalletClient, defineChain, http, recoverAddress } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { recoverAddress } from "viem";
 
 import { type Address, findEscrowAddress, getChainId } from "../../../lib/chain";
 import {
@@ -14,6 +13,8 @@ import {
   type DepositParams,
   type SwapParams,
 } from "../../../lib/escrow";
+import { requireRelayer } from "../../../lib/server/relayer";
+import { relayFailureMessage } from "../../../lib/server/revert";
 import { eip712Domain, handleHash, swapGiftVoucherDigest } from "../../../lib/voucher";
 
 interface RelayDepositBody {
@@ -53,10 +54,6 @@ const ADDR_REGEX = /^0x[0-9a-fA-F]{40}$/;
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-}
-
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 /**
@@ -135,10 +132,6 @@ export async function POST(request: Request): Promise<Response> {
     return json(400, { error: "malformed integer field in gasless gift payload" });
   }
 
-  const relayerPk = process.env.RELAYER_PK as `0x${string}` | undefined;
-  if (!relayerPk) {
-    return json(503, { error: "gasless gift relayer not configured: set RELAYER_PK" });
-  }
   const escrow = findEscrowAddress();
   if (!escrow) {
     return json(503, { error: "escrow address not configured: set NEXT_PUBLIC_ESCROW_ADDRESS" });
@@ -179,20 +172,10 @@ export async function POST(request: Request): Promise<Response> {
     return json(403, { error: "donor signature does not match gift parameters" });
   }
 
+  const relayer = await requireRelayer();
+  if (relayer instanceof Response) return relayer;
+
   try {
-    const account = privateKeyToAccount(relayerPk);
-    const rpc = process.env.NEXT_PUBLIC_RPC_URL || (chainId === 84532 ? "https://sepolia.base.org" : "https://mainnet.base.org");
-    const relayChain = defineChain({
-      id: chainId,
-      name: `base-${chainId}`,
-      nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
-      rpcUrls: { default: { http: [rpc] } },
-    });
-    const wallet = createWalletClient({
-      account,
-      chain: relayChain,
-      transport: http(rpc),
-    });
     const calldata = encodeCreateGiftWithSwapPermit(
       deposit,
       swap,
@@ -203,14 +186,9 @@ export async function POST(request: Request): Promise<Response> {
       giftSig as `0x${string}`,
     );
     const tx = withBuilderCode({ to: escrow, data: calldata });
-    const txHash = await wallet.sendTransaction({
-      account,
-      chain: relayChain,
-      to: tx.to,
-      data: tx.data,
-    });
-    return json(200, { txHash, donor: donorAddress, relayer: account.address });
+    const txHash = await relayer.send({ to: tx.to, data: tx.data });
+    return json(200, { txHash, donor: donorAddress, relayer: relayer.address });
   } catch (e) {
-    return json(500, { error: `gasless gift relay failed: ${errorMessage(e)}` });
+    return json(500, { error: `gasless gift relay failed: ${relayFailureMessage(e)}` });
   }
 }

@@ -2,7 +2,7 @@
 // step), the button names what the creator receives, the gift carries a slippage
 // floor under the quote, and the widget turns into a step tracker that ends sent.
 // Prices, quotes and the send are stubbed callbacks, so no chain is touched.
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getFeaturedStocks } from "../lib/registry";
@@ -108,4 +108,39 @@ describe("GiftWidget", () => {
     });
     expect(screen.getByRole("button", { name: "Message is too long" }).hasAttribute("disabled")).toBe(true);
   });
+
+  it("preselects the wishlist stock when it is offered, else the first stock", async () => {
+    const listed = setup({ defaultStock: NVDA.address.toUpperCase().replace("0X", "0x") });
+    await waitFor(() => expect(listed.getPrice).toHaveBeenCalledWith(NVDA));
+    expect(listed.getPrice).not.toHaveBeenCalledWith(AAPL);
+    cleanup();
+    const unlisted = setup({ defaultStock: "0x3333333333333333333333333333333333333333" });
+    await waitFor(() => expect(unlisted.getPrice).toHaveBeenCalledWith(AAPL));
+    expect(unlisted.getPrice).not.toHaveBeenCalledWith(NVDA);
+  });
+
+  it("asks for a name when the custom theme is empty, and flags one over 32 bytes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setup();
+    fireEvent.change(screen.getByLabelText("You pay"), { target: { value: "5" } });
+    // Radix opens its menu on keydown (jsdom has no PointerEvent)
+    fireEvent.keyDown(screen.getByRole("button", { name: /Card theme/ }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /Your meme/ }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(screen.getByRole("button", { name: "Name your theme" }).hasAttribute("disabled")).toBe(true);
+    // 11 three-byte characters = 33 bytes but only 11 code units
+    fireEvent.change(screen.getByLabelText("Custom theme"), { target: { value: "€".repeat(11) } });
+    expect(screen.getByRole("button", { name: "Theme is too long" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.change(screen.getByLabelText("Custom theme"), { target: { value: "€".repeat(10) } });
+    expect(screen.queryByRole("button", { name: "Theme is too long" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Name your theme" })).toBeNull();
+  });
+
+  it("stockEnabled=false leaves only USDC in the pay menu", () => {
+    setup({ stockEnabled: false });
+    expect(screen.getByRole("button", { name: /^You pay:/ }).hasAttribute("disabled")).toBe(true);
+  });
 });
+

@@ -11,9 +11,11 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   findEscrowAddress,
+  findNamesAddress,
   getChainId,
   getEscrowAddress,
   getMockSwapRate,
+  getNamesAddress,
   getPayTokenAddress,
   getQuoterAddress,
   getSwapRouterAddress,
@@ -31,6 +33,7 @@ const ENV_KEYS = [
   "NEXT_PUBLIC_SWAP_ROUTER_ADDRESS",
   "NEXT_PUBLIC_QUOTER_ADDRESS",
   "NEXT_PUBLIC_MOCK_SWAP_RATE",
+  "NEXT_PUBLIC_NAMES_ADDRESS",
 ] as const;
 
 let tempDirs: string[] = [];
@@ -120,6 +123,99 @@ describe("scripts/sync-deployment.mjs", () => {
       expect(cfg).toContain("url: https://sepolia.base.org");
     }
     expect(hostedCfg).toContain("Envio Cloud");
+  });
+});
+
+/** Scaffolds a throwaway repo root with a sheet and an .env fixture, runs the sync, returns the outputs. */
+function syncFixture(sheetExtra: Record<string, unknown>) {
+  const root = mkdtempSync(path.join(tmpdir(), "okkots-sync-names-"));
+  tempDirs.push(root);
+  mkdirSync(path.join(root, "deployments"), { recursive: true });
+  mkdirSync(path.join(root, "frontend/lib"), { recursive: true });
+  mkdirSync(path.join(root, "backend"), { recursive: true });
+  cpSync(TEMPLATE_SRC, path.join(root, "backend/config.template.yaml"));
+  writeFileSync(
+    path.join(root, "deployments/base-sepolia.json"),
+    JSON.stringify({
+      chainId: 84532,
+      startBlock: 19283746,
+      escrow: "0x1234567890123456789012345678901234567890",
+      usdc: "0x2345678901234567890123456789012345678901",
+      swapRouter: "0x3456789012345678901234567890123456789012",
+      stock: "0x4567890123456789012345678901234567890123",
+      feed: "0x5678901234567890123456789012345678901234",
+      nft: "0x6789012345678901234567890123456789012345",
+      trustedSigner: "0x7890123456789012345678901234567890123456",
+      ...sheetExtra,
+    }),
+  );
+  writeFileSync(path.join(root, ".env"), "NEXT_PUBLIC_RPC_URL=\n");
+  execFileSync("node", [SYNC_SCRIPT, "--root", root, "base-sepolia"], { encoding: "utf8" });
+  // only the generated chains: block; the template part above it is not this script's output
+  const chains = (file: string) => {
+    const text = readFileSync(path.join(root, file), "utf8");
+    return text.slice(text.indexOf("\nchains:"));
+  };
+  return {
+    sheet: JSON.parse(readFileSync(path.join(root, "frontend/lib/deployment.json"), "utf8")) as DeploymentSheet,
+    env: readFileSync(path.join(root, ".env"), "utf8"),
+    localChains: chains("backend/config.yaml"),
+    hostedChains: chains("backend/config.hosted.yaml"),
+  };
+}
+
+describe("names registry sync", () => {
+  it("carries the names registry into the frontend sheet, .env and both backend configs", () => {
+    const names = "0x8901234567890123456789012345678901234567";
+    const out = syncFixture({ names, namesStartBlock: 19300000 });
+    expect(out.sheet.contracts.names).toBe(names);
+    expect(out.env).toContain(`NEXT_PUBLIC_NAMES_ADDRESS=${names}`);
+    expect(out.env).toMatch(new RegExp(`^NAMES_ADDRESS=${names}$`, "m"));
+    for (const chains of [out.localChains, out.hostedChains]) {
+      expect(chains).toContain("- name: OkkotsNames");
+      expect(chains).toContain(`address: "${names.toLowerCase()}"`);
+      expect(chains).toContain("start_block: 19300000");
+    }
+  });
+
+  it("omits OkkotsNames when the sheet has no names", () => {
+    const out = syncFixture({});
+    expect(out.hostedChains).not.toContain("OkkotsNames");
+    expect(out.localChains).not.toContain("OkkotsNames");
+    expect(out.sheet.contracts.names).toBeUndefined();
+    expect(out.env).toMatch(/^NEXT_PUBLIC_NAMES_ADDRESS=$/m);
+    expect(out.env).toMatch(/^NAMES_ADDRESS=$/m);
+  });
+
+  it("falls back to startBlock when namesStartBlock is missing", () => {
+    const out = syncFixture({ names: "0x8901234567890123456789012345678901234567" });
+    const entry = out.hostedChains.slice(out.hostedChains.indexOf("- name: OkkotsNames"));
+    expect(entry).toContain("start_block: 19283746");
+  });
+});
+
+describe("findNamesAddress", () => {
+  const sheet: DeploymentSheet = {
+    deployed: true,
+    chainId: 84532,
+    startBlock: 1,
+    contracts: { names: `0x${"8".repeat(40)}` },
+  };
+
+  it("prefers NEXT_PUBLIC_NAMES_ADDRESS over the sheet", () => {
+    const override = `0x${"7".repeat(40)}` as const;
+    process.env.NEXT_PUBLIC_NAMES_ADDRESS = override;
+    expect(findNamesAddress(sheet)).toBe(override);
+    expect(getNamesAddress(sheet)).toBe(override);
+    delete process.env.NEXT_PUBLIC_NAMES_ADDRESS;
+    expect(findNamesAddress(sheet)).toBe(sheet.contracts.names);
+  });
+
+  it("is undefined and throws when neither is configured", () => {
+    expect(findNamesAddress()).toBeUndefined();
+    expect(() => getNamesAddress()).toThrow(
+      "names registry not configured: set NEXT_PUBLIC_NAMES_ADDRESS",
+    );
   });
 });
 

@@ -1,13 +1,18 @@
 "use client";
 // Wires the GiftWidget to the chain for a creator page: feed prices and USDC → stock
-// quotes from lib/escrow and lib/swap, and the gift itself as one escrow transaction
-// (createGiftWithSwap for USDC, which converts and locks atomically; depositGift for a
-// stock the viewer already holds), sent through the injected wallet.
+// quotes from lib/escrow and lib/swap. A USDC gift goes gasless from either payer (the
+// signed-in account or an injected wallet): sign a permit + SwapGiftAuth, POST /api/gift,
+// and the relayer converts and locks atomically. A stock the viewer already holds is sent
+// as a depositGift transaction through the injected wallet only.
 import { useCallback, useMemo } from "react";
 
 import { GiftWidget, type GiftRequest, type GiftStock } from "./ui/gift-widget/gift-widget";
+import { assertPayBalance } from "../lib/balances";
+import { sendGaslessGift } from "../lib/gasless-gift";
+import { ensureInjectedChain, injectedSigner } from "../lib/injected";
+import type { SignTypedData } from "../lib/typed-data";
 import { findEscrowAddress, getChainId, getEscrowAddress, getPayTokenAddress, type Address } from "../lib/chain";
-import { encodeCreateGiftWithSwap, encodeDepositGift, readFeedPrice } from "../lib/escrow";
+import { encodeDepositGift, readFeedPrice } from "../lib/escrow";
 import { buildDepositParams, connectWallet, sendTransaction } from "../lib/gift";
 import {
   DEFAULT_POOL_FEE,
@@ -36,7 +41,11 @@ function explorerFor(chainId: number) {
   return undefined;
 }
 
+/** Who pays: the signed-in account's embedded wallet (gasless only) or an injected browser wallet. */
+export type GiftPayer = { kind: "account"; wallet: Address; sign: SignTypedData } | { kind: "injected" };
+
 export interface CreatorGiftWidgetProps {
+  payer: GiftPayer;
   platform: string;
   handle: string;
   stocks: { symbol: string; name: string; address: Address }[];
@@ -45,7 +54,7 @@ export interface CreatorGiftWidgetProps {
 }
 
 /** See the file comment. */
-export default function CreatorGiftWidget({ platform, handle, stocks, quickAmounts, wishlist }: CreatorGiftWidgetProps) {
+export default function CreatorGiftWidget({ platform, handle, stocks, quickAmounts, wishlist, payer }: CreatorGiftWidgetProps) {
   const payToken = getPayTokenAddress();
   const escrowConfigured = Boolean(findEscrowAddress());
   const giftStocks: GiftStock[] = useMemo(
@@ -62,9 +71,7 @@ export default function CreatorGiftWidget({ platform, handle, stocks, quickAmoun
 
   const onGift = useCallback(
     async (req: GiftRequest) => {
-      if (!window.ethereum) throw new Error("No wallet found. Install a browser wallet to send a gift.");
       try {
-        const from = await connectWallet();
         const nowSec = BigInt(Math.floor(Date.now() / 1000));
         const fields = {
           token: req.stock.address,
@@ -76,17 +83,44 @@ export default function CreatorGiftWidget({ platform, handle, stocks, quickAmoun
           unlockAt: req.unlockAt,
           milestoneSpec: req.milestoneSpec,
         };
-        const data =
-          req.pay === "usdc"
-            ? encodeCreateGiftWithSwap(buildDepositParams({ ...fields, amount: 0n }, nowSec), {
+        let txHash: `0x${string}`;
+        if (payer.kind === "account" && (req.pay !== "usdc" || !payToken || !escrowConfigured)) {
+          throw new Error("Test-USDC gifts aren't wired on this deployment yet, so sending from your account is unavailable.");
+        }
+        if (req.pay === "usdc") {
+          let from: Address;
+          let sign: SignTypedData;
+          if (payer.kind === "account") {
+            from = payer.wallet;
+            await assertPayBalance(from, req.amount, "account");
+            sign = payer.sign;
+          } else {
+            if (!window.ethereum) throw new Error("No wallet found. Install a browser wallet to send a gift.");
+            await ensureInjectedChain(window.ethereum, getChainId());
+            from = await connectWallet();
+            await assertPayBalance(from, req.amount, "wallet");
+            sign = injectedSigner(window.ethereum, from);
+          }
+          txHash = await sendGaslessGift(
+            {
+              donor: from,
+              deposit: buildDepositParams({ ...fields, amount: 0n }, nowSec),
+              swap: {
                 tokenIn: payToken!,
                 amountIn: req.amount,
                 minStockOut: req.minStockOut ?? 1n,
                 fee: DEFAULT_POOL_FEE,
                 deadline: nowSec + BigInt(SWAP_DEADLINE_SECONDS),
-              })
-            : encodeDepositGift(buildDepositParams({ ...fields, amount: req.amount }, nowSec));
-        const txHash = await sendTransaction(from, getEscrowAddress(), data);
+              },
+            },
+            sign,
+          );
+        } else {
+          if (!window.ethereum) throw new Error("No wallet found. Install a browser wallet to send a gift.");
+          const from = await connectWallet();
+          const data = encodeDepositGift(buildDepositParams({ ...fields, amount: req.amount }, nowSec));
+          txHash = await sendTransaction(from, getEscrowAddress(), data);
+        }
         const confirmed = waitForTx(txHash).catch((e: unknown) => {
           const kind = classifySwapFailure(e);
           throw new Error(kind ? SWAP_FAILURE_MESSAGES[kind] : e instanceof Error ? e.message : String(e));
@@ -97,7 +131,7 @@ export default function CreatorGiftWidget({ platform, handle, stocks, quickAmoun
         throw new Error(kind ? SWAP_FAILURE_MESSAGES[kind] : e instanceof Error ? e.message : String(e));
       }
     },
-    [platform, handle, payToken],
+    [platform, handle, payToken, escrowConfigured, payer],
   );
 
   return (
@@ -106,6 +140,7 @@ export default function CreatorGiftWidget({ platform, handle, stocks, quickAmoun
       stocks={giftStocks}
       defaultStock={wishlist}
       usdcEnabled={Boolean(payToken) && escrowConfigured}
+      stockEnabled={payer.kind === "injected"}
       quickAmounts={quickAmounts}
       getPrice={getPrice}
       getQuote={payToken ? getQuote : undefined}
