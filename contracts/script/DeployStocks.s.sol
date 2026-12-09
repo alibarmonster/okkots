@@ -2,6 +2,7 @@
 pragma solidity 0.8.24;
 
 import {Script} from "forge-std/Script.sol";
+import {VmSafe} from "forge-std/Vm.sol";
 
 import {StonkGiftEscrow} from "../src/StonkGiftEscrow.sol";
 import {MockAggregator} from "../src/mocks/MockAggregator.sol";
@@ -15,7 +16,9 @@ import {MockPricedSwapRouter} from "../src/mocks/MockPricedSwapRouter.sol";
 ///         the router with every stock, points the escrow at it as router
 ///         and quoter, and re-prices AAPLt. The sheet is rewritten with every
 ///         existing key preserved plus `stocks`, `swapRouter` and `quoter`.
-///         Must be run by the escrow owner. Pinned to chain id 84532.
+///         Refuses to run again once the sheet has `stocks` unless
+///         `FORCE_STOCKS=true`, and writes the sheet only on a real
+///         broadcast. Must be run by the escrow owner. Pinned to chain id 84532.
 contract DeployStocks is Script {
     /// @notice Base Sepolia; the only chain this script may run on.
     uint256 private constant BASE_SEPOLIA_CHAIN_ID = 84532;
@@ -68,6 +71,10 @@ contract DeployStocks is Script {
         string memory path = string.concat(vm.projectRoot(), "/../deployments/", file);
         string memory existing = vm.readFile(path);
 
+        require(
+            !vm.keyExistsJson(existing, ".stocks") || vm.envOr("FORCE_STOCKS", false), "stocks already deployed"
+        );
+
         StonkGiftEscrow escrow = StonkGiftEscrow(vm.parseJsonAddress(existing, ".escrow"));
         Spec[12] memory specs = _specs();
         Listed[] memory listed = new Listed[](13);
@@ -109,7 +116,10 @@ contract DeployStocks is Script {
         }
         vm.serializeUint(obj, "startBlock", vm.parseJsonUint(existing, ".startBlock"));
         string memory json = vm.serializeUint(obj, "chainId", vm.parseJsonUint(existing, ".chainId"));
-        vm.writeJson(json, path);
+        // only a real broadcast records addresses; a dry run or simulation must leave the sheet alone
+        if (vm.isContext(VmSafe.ForgeContext.ScriptBroadcast)) {
+            vm.writeJson(json, path);
+        }
     }
 
     function _stocksJson(Listed[] memory listed) private returns (string memory out) {

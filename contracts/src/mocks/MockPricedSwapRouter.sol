@@ -9,7 +9,9 @@ import {AggregatorV3Interface} from "../interfaces/AggregatorV3Interface.sol";
 import {ISwapRouter} from "../interfaces/ISwapRouter.sol";
 
 /// @title Testnet swap router and quoter that prices every stock from its own feed.
-/// @notice One contract plays both the Uniswap v3 `SwapRouter` call the escrow
+/// @notice Feeds are registered here separately from the escrow's own
+///         `approvedToken` feeds; update both together or swap amounts and
+///         cost basis drift apart. One contract plays both the Uniswap v3 `SwapRouter` call the escrow
 ///         makes (`exactInputSingle`) and the `QuoterV2` call the frontend makes
 ///         (`quoteExactInputSingle`), so the escrow's `setSwapRouter(r, r)` is
 ///         enough. `amountOut = amountIn * 10^stockDecimals * 10^feedDecimals /
