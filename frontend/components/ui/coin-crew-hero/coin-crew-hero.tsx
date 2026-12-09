@@ -8,7 +8,6 @@ import { CoinFace, COIN_MOODS as MOODS, COIN_PALETTE as PALETTE, faceInk, shade,
 
 export type { CoinMood };
 
-
 export interface CoinAgent {
   /** Flat face color; the rim is a darker shade of it. */
   color: string;

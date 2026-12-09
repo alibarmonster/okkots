@@ -97,26 +97,33 @@ describe("StudioShell account dropdown", () => {
     expect(trigger.textContent).not.toContain("$");
   });
 
-  it("Disconnect signs out, then goes home", async () => {
-    const session = makeSession();
+  it("Disconnect waits for logout before going home", async () => {
+    let done!: () => void;
+    const session = makeSession({ logout: vi.fn(() => new Promise<void>((r) => (done = r))) });
     shell(session);
     fireEvent.keyDown(screen.getByRole("button", { name: /Account/ }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: /Disconnect/ }));
     expect(session.logout).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    expect(nav.replace).not.toHaveBeenCalled();
+    done();
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/"));
-    const logoutOrder = vi.mocked(session.logout).mock.invocationCallOrder[0];
-    expect(logoutOrder).toBeLessThan(nav.replace.mock.invocationCallOrder[0]);
   });
 
-  it("keeps a Sign out button while the wallet is still being set up", () => {
-    const session = makeSession({ user: null } as Partial<Session>);
-    render(
-      <StudioShell activeTab="overview" onTabChange={() => {}} session={session}>
-        <p>body</p>
-      </StudioShell>,
-    );
-    expect(screen.queryByRole("button", { name: /Account/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    expect(session.logout).toHaveBeenCalledTimes(1);
+  it("stays put when logout fails", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const session = makeSession({ logout: vi.fn(async () => { throw new Error("nope"); }) });
+    shell(session);
+    fireEvent.keyDown(screen.getByRole("button", { name: /Account/ }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Disconnect/ }));
+    await waitFor(() => expect(err).toHaveBeenCalled());
+    expect(nav.replace).not.toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it("truncates a long @username in the trigger", () => {
+    shell(makeSession({ user: { wallet: W, username: "a".repeat(19) } }), "a");
+    const name = screen.getByText(`@${"a".repeat(19)}`);
+    expect(name.className).toContain("truncate");
   });
 });

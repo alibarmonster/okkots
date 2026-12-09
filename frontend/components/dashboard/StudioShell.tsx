@@ -194,7 +194,12 @@ export function StudioShell({
 
   /** Sign out, then leave the studio. `replace` so Back can't land on the dashboard again. */
   async function disconnect() {
-    await session.logout();
+    try {
+      await session.logout();
+    } catch (err) {
+      console.error("sign out failed", err);
+      return;
+    }
     router.replace("/");
   }
 
@@ -236,7 +241,7 @@ export function StudioShell({
       </aside>
 
       <div className="min-w-0 bg-paper-2">
-        <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line bg-paper/90 px-4 backdrop-blur-md md:px-6">
+        <header className="sticky top-0 z-30 flex h-12 min-w-0 items-center gap-2 sm:gap-3 border-b border-line bg-paper/90 px-4 backdrop-blur-md md:px-6">
           <button
             type="button"
             className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-ink hover:bg-paper-2 md:hidden"
@@ -247,15 +252,15 @@ export function StudioShell({
             {mobileOpen ? <X className="size-4" aria-hidden="true" /> : <Menu className="size-4" aria-hidden="true" />}
           </button>
 
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm">
-            <span className="text-muted-foreground">Studio</span>
-            <span className="text-muted-foreground" aria-hidden="true">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
+            <span className="hidden text-muted-foreground sm:inline">Studio</span>
+            <span className="hidden text-muted-foreground sm:inline" aria-hidden="true">
               /
             </span>
-            <span className="font-medium text-ink">{TAB_LABELS[activeTab]}</span>
+            <span className="truncate font-medium whitespace-nowrap text-ink">{TAB_LABELS[activeTab]}</span>
           </nav>
 
-          <div className="ml-auto flex items-center gap-2.5">
+          <div className="ml-auto flex min-w-0 items-center gap-2.5">
             {wallet && (
               <AccountDropdown
                 address={wallet}
@@ -265,20 +270,12 @@ export function StudioShell({
                 showBalance={!balanceFailed}
                 chain={chain}
                 onDisconnect={session.mode === "privy" ? () => void disconnect() : undefined}
+                className="min-w-0"
               />
             )}
             {session.mode === "privy" ? (
               session.authenticated ? (
-                // With a wallet the dropdown's Disconnect signs out; keep a fallback while it's still being set up.
-                wallet ? null : (
-                  <button
-                    type="button"
-                    onClick={() => void disconnect()}
-                    className="inline-flex h-8 cursor-pointer items-center rounded-md border border-line bg-paper px-3 font-mono text-xs text-ink transition-colors hover:bg-paper-2"
-                  >
-                    Sign out
-                  </button>
-                )
+                null
               ) : (
                 <button
                   type="button"
