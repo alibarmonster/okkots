@@ -247,6 +247,9 @@ const FAILURE_SELECTORS = {
   payToken: "PayTokenNotEnabled(address)",
 } as const;
 
+/** The priced mock router's own slippage revert; the escrow's `SwapOutputTooLow` normally wins first. */
+const ROUTER_SLIPPAGE_SIGNATURE = "TooLittleReceived(uint256,uint256)";
+
 function selectorOf(signature: string) {
   return keccak256(stringToBytes(signature)).slice(0, 10);
 }
@@ -262,7 +265,8 @@ export function classifySwapFailure(e: unknown): SwapFailureKind | undefined {
   const message = e instanceof Error ? e.message : String(e);
   const data = typeof (e as { data?: unknown }).data === "string" ? (e as { data: string }).data : "";
   if ((e as { code?: number }).code === 4001 || /user (denied|rejected)/i.test(message)) return "rejected";
-  if (data.startsWith(selectorOf(FAILURE_SELECTORS.slippage)) || /SwapOutputTooLow|TooLittleReceived/i.test(message)) {
+  if (data.startsWith(selectorOf(FAILURE_SELECTORS.slippage)) ||
+    data.startsWith(selectorOf(ROUTER_SLIPPAGE_SIGNATURE)) || /SwapOutputTooLow|TooLittleReceived/i.test(message)) {
     return "slippage";
   }
   if (data.startsWith(selectorOf(FAILURE_SELECTORS.deadline)) || /SwapDeadlineExpired/i.test(message)) return "deadline";

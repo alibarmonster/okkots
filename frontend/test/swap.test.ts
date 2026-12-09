@@ -147,6 +147,11 @@ describe("classifySwapFailure", () => {
     expect(classifySwapFailure({ message: "execution reverted", data })).toBe("slippage");
   });
 
+  it("reads the priced router's TooLittleReceived selector as slippage", () => {
+    const data = `${selectorOf("TooLittleReceived(uint256,uint256)")}${"0".repeat(128)}`;
+    expect(classifySwapFailure({ message: "execution reverted", data })).toBe("slippage");
+  });
+
   it("reads the deadline and pay-token reverts off their selectors", () => {
     const deadline = `${selectorOf("SwapDeadlineExpired()")}`;
     expect(classifySwapFailure({ message: "revert", data: deadline })).toBe("deadline");
