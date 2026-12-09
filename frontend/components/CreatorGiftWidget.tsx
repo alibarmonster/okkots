@@ -14,6 +14,7 @@ import type { SignTypedData } from "../lib/typed-data";
 import { findEscrowAddress, getChainId, getEscrowAddress, getPayTokenAddress, type Address } from "../lib/chain";
 import { encodeDepositGift, readFeedPrice } from "../lib/escrow";
 import { buildDepositParams, connectWallet, sendTransaction } from "../lib/gift";
+import { stockLogo } from "../lib/registry";
 import {
   DEFAULT_POOL_FEE,
   SWAP_DEADLINE_SECONDS,
@@ -22,18 +23,6 @@ import {
   quoteUsdcToStock,
   waitForTx,
 } from "../lib/swap";
-
-/** Logo files under public/logos, by ticker. */
-const LOGOS: Record<string, string> = {
-  AAPLc: "/logos/apple.svg",
-  AAPLt: "/logos/apple.svg",
-  NVDAc: "/logos/nvidia.svg",
-  MSFTc: "/logos/microsoft.svg",
-  GOOGLc: "/logos/google.svg",
-  COINc: "/logos/coinbase.svg",
-  METAc: "/logos/meta.svg",
-  NFLXc: "/logos/netflix.svg",
-};
 
 function explorerFor(chainId: number) {
   if (chainId === 8453) return "https://basescan.org";
@@ -58,7 +47,7 @@ export default function CreatorGiftWidget({ platform, handle, stocks, quickAmoun
   const payToken = getPayTokenAddress();
   const escrowConfigured = Boolean(findEscrowAddress());
   const giftStocks: GiftStock[] = useMemo(
-    () => stocks.map((s) => ({ ...s, name: s.name.replace(/ · (Tokenized|Test)$/, ""), logo: LOGOS[s.symbol] })),
+    () => stocks.map((s) => ({ ...s, name: s.name.replace(/ · (Tokenized|Test)$/, "").replace(/^Mock /, ""), logo: stockLogo(s.symbol) })),
     [stocks],
   );
 

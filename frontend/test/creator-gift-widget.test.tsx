@@ -130,3 +130,20 @@ describe("CreatorGiftWidget payer", () => {
     expect(sendGaslessGift).not.toHaveBeenCalled();
   });
 });
+
+describe("CreatorGiftWidget stock logos", () => {
+  it("passes each mock stock its brand logo and drops the Mock prefix from the name", () => {
+    const list = [
+      { symbol: "AAPLt", name: "Apple · Test", address: STOCK as `0x${string}` },
+      { symbol: "NVDAt", name: "Mock NVIDIA", address: "0x00000000000000000000000000000000000000a2" as const },
+      { symbol: "CRMt", name: "Mock Salesforce", address: "0x00000000000000000000000000000000000000a3" as const },
+    ];
+    render(<CreatorGiftWidget platform="okkots" handle="alice" stocks={list} payer={{ kind: "injected" }} />);
+    const given = captured.props!.stocks as { symbol: string; name: string; logo?: string }[];
+    expect(given.map((s) => [s.symbol, s.name, s.logo])).toEqual([
+      ["AAPLt", "Apple", "/logos/apple.svg"],
+      ["NVDAt", "NVIDIA", "/logos/nvidia.svg"],
+      ["CRMt", "Salesforce", "/logos/salesforce.svg"],
+    ]);
+  });
+});

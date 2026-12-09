@@ -6,9 +6,90 @@
   "names": "0xa0F8Cf19Ee3568FB738C310f699c04226e72b3bb",
   "namesStartBlock": 68506284,
   "nft": "0x95549db5d189C629D3Bb85f15633F76290d6F8dD",
+  "quoter": "0xd57A5748999B1490d611172A0Ba05c7CbcF44Be1",
   "startBlock": 65422775,
   "stock": "0x132E7Db4957174270A4f6f3201cB5857B085970A",
-  "swapRouter": "0xf0fB7d5D29D8c9adA8fcC997C1BD62768A8A1940",
+  "stocks": [
+    {
+      "address": "0x132E7Db4957174270A4f6f3201cB5857B085970A",
+      "feed": "0x6a26d9b72cf953598676e548CD26F1c8342cd934",
+      "name": "Apple · Test",
+      "symbol": "AAPLt"
+    },
+    {
+      "address": "0x6e3f38ebB1fe9b6BA8acbF5EAe92Bc5DafC4ABE9",
+      "feed": "0xf8e05EBbB6C0977dC2174e0C7E721dB63B0d93B0",
+      "name": "Mock NVIDIA",
+      "symbol": "NVDAt"
+    },
+    {
+      "address": "0x12300354962071C664E0ed2DcbAE348Aab1b1b07",
+      "feed": "0x848781361162386988612eFD11fA8Ce7a64a420C",
+      "name": "Mock Microsoft",
+      "symbol": "MSFTt"
+    },
+    {
+      "address": "0xE94cE33284291DdDd349aAf8B331f03318229F53",
+      "feed": "0x84A0B7E4E81429C8cE9A863BdcF84F537b3B9e9e",
+      "name": "Mock Alphabet",
+      "symbol": "GOOGLt"
+    },
+    {
+      "address": "0x36AF29f93Ac5aeF2a6a6BEaA911610Feb2eDAAAe",
+      "feed": "0xA1970b2701AD5Eb56830C3f4AD1cf20eAA4c3C07",
+      "name": "Mock Meta",
+      "symbol": "METAt"
+    },
+    {
+      "address": "0x8699EEB39F3629ad648126674f215250c594937d",
+      "feed": "0xDD66e632c94eDe1b5b6E4E230beA780e1A6B678E",
+      "name": "Mock Netflix",
+      "symbol": "NFLXt"
+    },
+    {
+      "address": "0x74D2E76DCebb9efc7136364330FEe4b8Df8b8235",
+      "feed": "0x3cCe6d1E1d757150c5452BbBb8a11596e880953d",
+      "name": "Mock Coinbase",
+      "symbol": "COINt"
+    },
+    {
+      "address": "0xEC0136cbDF55C79eCE0c93060BA9D6Bbd801a890",
+      "feed": "0x4322d870cA61213b2fE5932d5Ce541b999dc0394",
+      "name": "Mock PayPal",
+      "symbol": "PYPLt"
+    },
+    {
+      "address": "0xFFc456818AC51691fc82Eb56fdAfE9Eae8a506cE",
+      "feed": "0x0aBacc89179EF62a13915F9e9F8e71C6279ea533",
+      "name": "Mock Spotify",
+      "symbol": "SPOTt"
+    },
+    {
+      "address": "0xE342EBd7FF517EC41935b51d167d2c1bf7E96c52",
+      "feed": "0x05E052B64a11e2b05bB514ba7Bedb958b4988EF5",
+      "name": "Mock Shopify",
+      "symbol": "SHOPt"
+    },
+    {
+      "address": "0x7175406D291737A42483f459eC23FFC6d90eA4cb",
+      "feed": "0xc2E8e035C988a760221976c2A5807038a8E1a51d",
+      "name": "Mock Airbnb",
+      "symbol": "ABNBt"
+    },
+    {
+      "address": "0x7855432459F33dFb27D239924B4f0EBb9065Cdbf",
+      "feed": "0x63E6AeDD6A620C842aCbdCf3718C0bE719fC3426",
+      "name": "Mock Adobe",
+      "symbol": "ADBEt"
+    },
+    {
+      "address": "0xDDe5DFC2c2707BbB193B2c513e8C202480cffFe9",
+      "feed": "0x9Ed3715F1EBDc5C999016632AB0eEeD01de04064",
+      "name": "Mock Salesforce",
+      "symbol": "CRMt"
+    }
+  ],
+  "swapRouter": "0xd57A5748999B1490d611172A0Ba05c7CbcF44Be1",
   "trustedSigner": "0xd0589Ed7E32C045eD599A92b00057A096b96935a",
   "usdc": "0xddBEDD17760745C709085F97d3F3240531AD187a"
 }

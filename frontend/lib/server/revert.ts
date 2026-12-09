@@ -19,7 +19,12 @@ const relayErrorsAbi = parseAbi([
   "error RecipientNotAuthorized(address account)",
   "error TokenNotApproved()",
   "error PotNotPending()",
+  // swap slippage: the escrow's own floor, and the priced mock router's
+  "error SwapOutputTooLow(uint256 received, uint256 minStockOut)",
+  "error TooLittleReceived(uint256 received, uint256 minimum)",
 ]);
+
+const SLIPPAGE_MESSAGE = "the price moved — try again with a fresh quote";
 
 const REVERT_MESSAGES: Record<string, string> = {
   NameInvalid: "invalid username",
@@ -35,6 +40,8 @@ const REVERT_MESSAGES: Record<string, string> = {
   RecipientNotAuthorized: "that account is not authorized to receive this gift",
   TokenNotApproved: "that token is not approved for gifts",
   PotNotPending: "this pot is already settled",
+  SwapOutputTooLow: SLIPPAGE_MESSAGE,
+  TooLittleReceived: SLIPPAGE_MESSAGE,
 };
 
 export const SIGNATURE_EXPIRED_MESSAGE = REVERT_MESSAGES.SignatureExpired;

@@ -2,14 +2,94 @@
   "deployed": true,
   "chainId": 84532,
   "startBlock": 65422775,
-  "mockSwapRate": "1",
+  "stocks": [
+    {
+      "symbol": "AAPLt",
+      "name": "Apple · Test",
+      "address": "0x132E7Db4957174270A4f6f3201cB5857B085970A",
+      "feed": "0x6a26d9b72cf953598676e548CD26F1c8342cd934"
+    },
+    {
+      "symbol": "NVDAt",
+      "name": "Mock NVIDIA",
+      "address": "0x6e3f38ebB1fe9b6BA8acbF5EAe92Bc5DafC4ABE9",
+      "feed": "0xf8e05EBbB6C0977dC2174e0C7E721dB63B0d93B0"
+    },
+    {
+      "symbol": "MSFTt",
+      "name": "Mock Microsoft",
+      "address": "0x12300354962071C664E0ed2DcbAE348Aab1b1b07",
+      "feed": "0x848781361162386988612eFD11fA8Ce7a64a420C"
+    },
+    {
+      "symbol": "GOOGLt",
+      "name": "Mock Alphabet",
+      "address": "0xE94cE33284291DdDd349aAf8B331f03318229F53",
+      "feed": "0x84A0B7E4E81429C8cE9A863BdcF84F537b3B9e9e"
+    },
+    {
+      "symbol": "METAt",
+      "name": "Mock Meta",
+      "address": "0x36AF29f93Ac5aeF2a6a6BEaA911610Feb2eDAAAe",
+      "feed": "0xA1970b2701AD5Eb56830C3f4AD1cf20eAA4c3C07"
+    },
+    {
+      "symbol": "NFLXt",
+      "name": "Mock Netflix",
+      "address": "0x8699EEB39F3629ad648126674f215250c594937d",
+      "feed": "0xDD66e632c94eDe1b5b6E4E230beA780e1A6B678E"
+    },
+    {
+      "symbol": "COINt",
+      "name": "Mock Coinbase",
+      "address": "0x74D2E76DCebb9efc7136364330FEe4b8Df8b8235",
+      "feed": "0x3cCe6d1E1d757150c5452BbBb8a11596e880953d"
+    },
+    {
+      "symbol": "PYPLt",
+      "name": "Mock PayPal",
+      "address": "0xEC0136cbDF55C79eCE0c93060BA9D6Bbd801a890",
+      "feed": "0x4322d870cA61213b2fE5932d5Ce541b999dc0394"
+    },
+    {
+      "symbol": "SPOTt",
+      "name": "Mock Spotify",
+      "address": "0xFFc456818AC51691fc82Eb56fdAfE9Eae8a506cE",
+      "feed": "0x0aBacc89179EF62a13915F9e9F8e71C6279ea533"
+    },
+    {
+      "symbol": "SHOPt",
+      "name": "Mock Shopify",
+      "address": "0xE342EBd7FF517EC41935b51d167d2c1bf7E96c52",
+      "feed": "0x05E052B64a11e2b05bB514ba7Bedb958b4988EF5"
+    },
+    {
+      "symbol": "ABNBt",
+      "name": "Mock Airbnb",
+      "address": "0x7175406D291737A42483f459eC23FFC6d90eA4cb",
+      "feed": "0xc2E8e035C988a760221976c2A5807038a8E1a51d"
+    },
+    {
+      "symbol": "ADBEt",
+      "name": "Mock Adobe",
+      "address": "0x7855432459F33dFb27D239924B4f0EBb9065Cdbf",
+      "feed": "0x63E6AeDD6A620C842aCbdCf3718C0bE719fC3426"
+    },
+    {
+      "symbol": "CRMt",
+      "name": "Mock Salesforce",
+      "address": "0xDDe5DFC2c2707BbB193B2c513e8C202480cffFe9",
+      "feed": "0x9Ed3715F1EBDc5C999016632AB0eEeD01de04064"
+    }
+  ],
   "contracts": {
     "escrow": "0xa5ED6FfB2AE590368D2B0bEF6560a83066A3CC0F",
     "nft": "0x95549db5d189C629D3Bb85f15633F76290d6F8dD",
     "stock": "0x132E7Db4957174270A4f6f3201cB5857B085970A",
     "feed": "0x6a26d9b72cf953598676e548CD26F1c8342cd934",
     "usdc": "0xddBEDD17760745C709085F97d3F3240531AD187a",
-    "swapRouter": "0xf0fB7d5D29D8c9adA8fcC997C1BD62768A8A1940",
+    "swapRouter": "0xd57A5748999B1490d611172A0Ba05c7CbcF44Be1",
+    "quoter": "0xd57A5748999B1490d611172A0Ba05c7CbcF44Be1",
     "names": "0xa0F8Cf19Ee3568FB738C310f699c04226e72b3bb"
   }
 }

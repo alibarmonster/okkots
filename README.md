@@ -96,6 +96,27 @@ enabled pay token, the router matches, the signer matches — exiting non-zero o
 A USDC-paid gift through the router then costs the sender exactly what the receipt shows, while the
 plain stock-paid route keeps quoting the feed.
 
+### Mock stocks
+
+Base Sepolia carries 13 mock B20 stocks: the original `AAPLt` plus `NVDAt`, `MSFTt`, `GOOGLt`, `METAt`,
+`NFLXt`, `COINt`, `PYPLt`, `SPOTt`, `SHOPt`, `ABNBt`, `ADBEt` and `CRMt`, each a `MockB20` with its own
+8-decimal `MockAggregator` feed. `./scripts/deploy-stocks.sh` (run by the escrow owner) deploys the twelve
+new ones, approves them on the escrow, and swaps in `MockPricedSwapRouter`: one contract that is both the
+router and the QuoterV2 stand-in (`setSwapRouter(router, router)`), pricing every USDC to stock swap from
+that stock's own feed and decimals instead of the old single fixed rate. It funds the router with
+1,000,000 of each stock, re-prices `AAPLt` to $231.36, and writes a `stocks` array plus the new
+`swapRouter`/`quoter` into `deployments/base-sepolia.json`; `sync-deployment.mjs` carries them to the
+frontend, which then offers every stock with its logo and quotes through the quoter.
+
+Mock feeds never update themselves, so run `./scripts/bump-feeds.sh` now and then: it sets `updatedAt` on every
+feed in the sheet to the latest block time. A stale feed blocks only stock-paid gifts and pot contributions; USDC
+gifts use the pay amount as cost basis. The live `maxPriceAge` is 14 days (the contract default is 24 hours).
+
+`deploy-stocks.sh` refuses to run again once the sheet has `stocks` (set `FORCE_STOCKS=true` to override), writes
+the sheet only after a real broadcast, and uses `--slow`; if a broadcast stops part-way, recover it with
+`forge script script/DeployStocks.s.sol --rpc-url "$BASE_SEPOLIA_RPC_URL" --resume` from `contracts/`, then
+`bun run sync:deployment`. To top up the router's inventory, the deployer calls `MockB20.mint(router, amount)`.
+
 ## Status
 
 Contracts, indexer and web implemented. See [`MAINNET.md`](MAINNET.md) and
