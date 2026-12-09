@@ -3,6 +3,7 @@
 import { useId, type ComponentProps } from "react";
 import { hexToRgb } from "@/lib/color";
 import { cn } from "@/lib/utils";
+import { COIN_MOODS, COIN_PALETTE, CoinFaceArt, faceInk, shade } from "@/components/brand/coin-face";
 
 /**
  * Generated avatars for tokens, chains and accounts. No third-party logos are bundled:
@@ -101,29 +102,26 @@ export interface AddressAvatarProps extends Omit<ComponentProps<"svg">, "childre
   size?: number;
 }
 
-/** A deterministic gradient avatar for an address: same address, same avatar, on every device. */
+/** A deterministic okkots coin for an address: byte 0 picks the colour, byte 1 the mood. Same address, same coin. */
 export function AddressAvatar({ address, size = 24, className, ...props }: AddressAvatarProps) {
   const id = useId();
   const hex = address.toLowerCase().replace(/^0x/, "").padEnd(40, "0");
   const byte = (i: number) => Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16) || 0;
-  const hue = Math.round((byte(0) / 255) * 360);
-  const hue2 = (hue + 40 + Math.round((byte(1) / 255) * 120)) % 360;
-  const angle = Math.round((byte(2) / 255) * 360);
+  const color = COIN_PALETTE[byte(0) % COIN_PALETTE.length];
+  const mood = COIN_MOODS[byte(1) % COIN_MOODS.length];
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className={cn("shrink-0 rounded-full", className)} {...props}>
+    <svg width={size} height={size} viewBox="-50 -50 100 100" aria-hidden="true" className={cn("shrink-0 rounded-full", className)} {...props}>
       <defs>
-        <linearGradient id={`${id}g`} gradientTransform={`rotate(${angle} 0.5 0.5)`}>
-          <stop offset="0" stopColor={`hsl(${hue} 85% 64%)`} />
-          <stop offset="1" stopColor={`hsl(${hue2} 80% 52%)`} />
-        </linearGradient>
         <clipPath id={`${id}c`}>
-          <circle cx="16" cy="16" r="16" />
+          <circle r="50" />
         </clipPath>
       </defs>
       <g clipPath={`url(#${id}c)`}>
-        <rect width="32" height="32" fill={`url(#${id}g)`} />
-        <circle cx={6 + (byte(3) % 20)} cy={6 + (byte(4) % 20)} r={6 + (byte(5) % 6)} fill="#fff" opacity="0.32" />
-        <circle cx={6 + (byte(6) % 20)} cy={6 + (byte(7) % 20)} r={3 + (byte(8) % 5)} fill="#fff" opacity="0.22" />
+        <circle r="50" fill={shade(color, 0.68)} />
+        <circle r="46" fill={color} />
+        <g transform="scale(0.92)">
+          <CoinFaceArt mood={mood} ink={faceInk(color)} />
+        </g>
       </g>
     </svg>
   );

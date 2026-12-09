@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Gift,
   LayoutDashboard,
@@ -69,8 +70,8 @@ export interface StudioShellProps {
   children: ReactNode;
 }
 
-const BASE_SEPOLIA: Chain = { id: 84532, name: "Base Sepolia", shortName: "Base Sepolia", explorerUrl: "https://sepolia.basescan.org" };
-const BASE: Chain = { id: 8453, name: "Base", shortName: "Base", explorerUrl: "https://basescan.org" };
+const BASE_SEPOLIA: Chain = { id: 84532, name: "Base Sepolia", shortName: "Base Sepolia", explorerUrl: "https://sepolia.basescan.org", iconUrl: "/logos/base.svg" };
+const BASE: Chain = { id: 8453, name: "Base", shortName: "Base", explorerUrl: "https://basescan.org", iconUrl: "/logos/base.svg" };
 
 function chainFor(id: number): Chain | undefined {
   if (id === 84532) return BASE_SEPOLIA;
@@ -182,6 +183,7 @@ export function StudioShell({
   wallet,
   children,
 }: StudioShellProps) {
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const { balance, loading: balanceLoading, failed: balanceFailed } = useUsdBalance(wallet);
   const username = session.user?.username;
@@ -189,6 +191,17 @@ export function StudioShell({
   const displayHandle = handle || "creator";
   const initial = displayHandle.slice(0, 1).toUpperCase();
   const profileLink = creatorHref ?? (handle ? `/${handle}` : "/");
+
+  /** Sign out, then leave the studio. `replace` so Back can't land on the dashboard again. */
+  async function disconnect() {
+    try {
+      await session.logout();
+    } catch (err) {
+      console.error("sign out failed", err);
+      return;
+    }
+    router.replace("/");
+  }
 
   function selectTab(tab: StudioTab) {
     onTabChange(tab);
@@ -228,7 +241,7 @@ export function StudioShell({
       </aside>
 
       <div className="min-w-0 bg-paper-2">
-        <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line bg-paper/90 px-4 backdrop-blur-md md:px-6">
+        <header className="sticky top-0 z-30 flex h-12 min-w-0 items-center gap-2 sm:gap-3 border-b border-line bg-paper/90 px-4 backdrop-blur-md md:px-6">
           <button
             type="button"
             className="inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-ink hover:bg-paper-2 md:hidden"
@@ -239,15 +252,15 @@ export function StudioShell({
             {mobileOpen ? <X className="size-4" aria-hidden="true" /> : <Menu className="size-4" aria-hidden="true" />}
           </button>
 
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm">
-            <span className="text-muted-foreground">Studio</span>
-            <span className="text-muted-foreground" aria-hidden="true">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
+            <span className="hidden text-muted-foreground sm:inline">Studio</span>
+            <span className="hidden text-muted-foreground sm:inline" aria-hidden="true">
               /
             </span>
-            <span className="font-medium text-ink">{TAB_LABELS[activeTab]}</span>
+            <span className="truncate font-medium whitespace-nowrap text-ink">{TAB_LABELS[activeTab]}</span>
           </nav>
 
-          <div className="ml-auto flex items-center gap-2.5">
+          <div className="ml-auto flex min-w-0 items-center gap-2.5">
             {wallet && (
               <AccountDropdown
                 address={wallet}
@@ -256,19 +269,13 @@ export function StudioShell({
                 loading={balanceLoading}
                 showBalance={!balanceFailed}
                 chain={chain}
-                onDisconnect={session.mode === "privy" ? () => void session.logout() : undefined}
-                className="hidden sm:inline-flex"
+                onDisconnect={session.mode === "privy" ? () => void disconnect() : undefined}
+                className="min-w-0"
               />
             )}
             {session.mode === "privy" ? (
               session.authenticated ? (
-                <button
-                  type="button"
-                  onClick={() => void session.logout()}
-                  className="inline-flex h-8 cursor-pointer items-center rounded-md border border-line bg-paper px-3 font-mono text-xs text-ink transition-colors hover:bg-paper-2"
-                >
-                  Sign out
-                </button>
+                null
               ) : (
                 <button
                   type="button"

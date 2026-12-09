@@ -70,7 +70,7 @@ export function AccountDropdown({
     <div className={cn("inline-flex", className)} {...props}>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger
-          className="group inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-border bg-background pr-3 pl-1 text-sm font-medium text-foreground shadow-xs outline-none transition-colors select-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="group inline-flex h-10 min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-full border border-border bg-background pr-3 pl-1 text-sm font-medium text-foreground shadow-xs outline-none transition-colors select-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <AddressAvatar address={checksummed} size={30} />
           <span className="sr-only">Account </span>
@@ -79,7 +79,7 @@ export function AccountDropdown({
               {loading || total === undefined ? skeleton("w-14") : <RollingValue value={total} trend={balance} />}
             </span>
           ) : null}
-          <span className={cn(name ? "" : "font-mono tabular-nums")}>{name ?? short}</span>
+          <span className={cn("min-w-0 max-w-[8rem] truncate sm:max-w-[14rem]", name ? "" : "font-mono tabular-nums")}>{name ?? short}</span>
           <ChevronDown className="size-4 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180" aria-hidden="true" />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>

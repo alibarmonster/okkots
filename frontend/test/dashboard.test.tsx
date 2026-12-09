@@ -8,9 +8,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAddress } from "viem";
 
-const nav = vi.hoisted(() => ({ params: {} as Record<string, string | null> }));
+const nav = vi.hoisted(() => ({ params: {} as Record<string, string | null>, replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => ({ get: (key: string) => nav.params[key] ?? null }),
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace }),
 }));
 
 vi.mock("../lib/escrow", async (orig) => {
@@ -358,6 +359,14 @@ describe("dashboard (privy)", () => {
     expect(loginMock).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("navigation", { name: "Studio" })).toBeNull();
     expect(readPortfolio).not.toHaveBeenCalled();
+  });
+
+  it("lets a user stuck in account setup sign out, then goes home", async () => {
+    const session = privySession({ wallet: false });
+    renderWith(session);
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/"));
+    expect(nav.replace).toHaveBeenCalledTimes(1);
   });
 
   it("shows account setup while the wallet or username is pending", () => {

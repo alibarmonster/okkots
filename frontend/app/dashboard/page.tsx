@@ -3,7 +3,7 @@
 // streamlined for tokenized stock gifting without guilds, quests, battles,
 // or treasury mechanics.
 import { Suspense, useEffect, useState, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getAddress } from "viem";
 
 import {
@@ -213,6 +213,36 @@ function Notice({ children }: { children: ReactNode }) {
   return <main className="px-6 pt-28 pb-16 font-semibold text-text-secondary">{children}</main>;
 }
 
+/** Setup notice with an escape hatch: a signed-in user with no studio header yet can still sign out. */
+function SetupNotice({ session }: { session: Session }) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  async function signOut() {
+    if (pending) return;
+    setPending(true);
+    try {
+      await session.logout();
+      router.replace("/");
+    } catch (err) {
+      console.error("sign out failed", err);
+      setPending(false);
+    }
+  }
+  return (
+    <Notice>
+      <p>Setting up your account…</p>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => void signOut()}
+        className="mt-4 inline-flex h-8 cursor-pointer items-center rounded-md border border-line bg-paper px-3 font-mono text-xs font-normal text-ink transition-colors hover:bg-paper-2 disabled:opacity-50"
+      >
+        Sign out
+      </button>
+    </Notice>
+  );
+}
+
 /** Gates on the session, then hands a settled identity to the studio. */
 function Dashboard() {
   const searchParams = useSearchParams();
@@ -239,7 +269,7 @@ function Dashboard() {
   }
   // The username lookup is still pending, or the embedded wallet is still
   // being created: neither is "no username yet".
-  if (!session.user || !session.usernameReady) return <Notice>Setting up your account…</Notice>;
+  if (!session.user || !session.usernameReady) return <SetupNotice session={session} />;
   return <Studio key={session.user.username ?? ""} session={session} username={session.user.username} />;
 }
 
