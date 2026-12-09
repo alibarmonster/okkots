@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
 import {
   Gift,
@@ -12,7 +12,11 @@ import {
   X,
 } from "lucide-react";
 
-import type { Address } from "../../lib/chain";
+import { getChainId, type Address } from "../../lib/chain";
+import { readAccountBalances } from "../../lib/balances";
+import { BALANCES_CHANGED_EVENT } from "../../lib/faucet";
+import type { Chain } from "../../lib/web3/types";
+import { AccountDropdown } from "../ui/account-dropdown/account-dropdown";
 import type { Session } from "../../lib/session";
 
 export type StudioTab = "overview" | "gifts" | "overlay" | "positions" | "profile";
@@ -65,8 +69,34 @@ export interface StudioShellProps {
   children: ReactNode;
 }
 
-function shortAddress(address: Address): string {
-  return `${address.slice(0, 6)}…${address.slice(-4)}`;
+const BASE_SEPOLIA: Chain = { id: 84532, name: "Base Sepolia", shortName: "Base Sepolia", explorerUrl: "https://sepolia.basescan.org" };
+const BASE: Chain = { id: 8453, name: "Base", shortName: "Base", explorerUrl: "https://basescan.org" };
+
+/** mockUSDC (6 decimals) as the dropdown's 8-decimal USD; reloads when balances change. */
+function useUsdBalance(wallet: Address | undefined): { balance?: bigint; loading: boolean } {
+  const [balance, setBalance] = useState<bigint>();
+  const [loading, setLoading] = useState(Boolean(wallet));
+  useEffect(() => {
+    if (!wallet) return;
+    let live = true;
+    const load = () => {
+      readAccountBalances(wallet)
+        .then((b) => {
+          if (live) setBalance(b.usdc * 100n);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (live) setLoading(false);
+        });
+    };
+    load();
+    window.addEventListener(BALANCES_CHANGED_EVENT, load);
+    return () => {
+      live = false;
+      window.removeEventListener(BALANCES_CHANGED_EVENT, load);
+    };
+  }, [wallet]);
+  return { balance, loading };
 }
 
 function NavList({
@@ -139,6 +169,9 @@ export function StudioShell({
   children,
 }: StudioShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { balance, loading: balanceLoading } = useUsdBalance(wallet);
+  const username = session.user?.username;
+  const chain = getChainId() === 84532 ? BASE_SEPOLIA : BASE;
   const displayHandle = handle || "creator";
   const initial = displayHandle.slice(0, 1).toUpperCase();
   const profileLink = creatorHref ?? (handle ? `/${handle}` : "/");
@@ -202,9 +235,15 @@ export function StudioShell({
 
           <div className="ml-auto flex items-center gap-2.5">
             {wallet && (
-              <span className="hidden rounded-full border border-line bg-paper-2 px-2.5 py-0.5 font-mono text-[11px] text-text-secondary sm:inline-flex">
-                {shortAddress(wallet)}
-              </span>
+              <AccountDropdown
+                address={wallet}
+                name={username ? `@${username}` : undefined}
+                balance={balance}
+                loading={balanceLoading}
+                chain={chain}
+                onDisconnect={() => void session.logout()}
+                className="hidden sm:inline-flex"
+              />
             )}
             {session.mode === "privy" ? (
               session.authenticated ? (
