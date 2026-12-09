@@ -360,6 +360,11 @@ the chosen stock, so the streamer always receives tokenized equity.
   reference, guard-model verification summary, and fork test command.
 - `frontend/lib/registry.ts`: `AAPLc` preset updated to the real Base mainnet
   address (`0xb200000000000000000000C2e324d24d7eEcd1fb`).
+- Testnet stand-in: 13 mock B20 stocks on Base Sepolia (`AAPLt` plus twelve
+  more, each with its own feed), deployed by `scripts/deploy-stocks.sh`.
+  `MockPricedSwapRouter` acts as router and quoter and prices each USDC swap
+  from the stock's feed; `scripts/bump-feeds.sh` keeps the feeds inside the
+  escrow's price-age window.
 
 ### F8. Sponsored claims out of stub — **IMPLEMENTED (offline + client ERC-7677)**
 
