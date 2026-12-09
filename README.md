@@ -108,8 +108,14 @@ that stock's own feed and decimals instead of the old single fixed rate. It fund
 `swapRouter`/`quoter` into `deployments/base-sepolia.json`; `sync-deployment.mjs` carries them to the
 frontend, which then offers every stock with its logo and quotes through the quoter.
 
-The escrow rejects prices older than `maxPriceAge` (14 days), and mock feeds never update themselves, so run
-`./scripts/bump-feeds.sh` now and then: it sets `updatedAt` on every feed in the sheet to the latest block time.
+Mock feeds never update themselves, so run `./scripts/bump-feeds.sh` now and then: it sets `updatedAt` on every
+feed in the sheet to the latest block time. A stale feed blocks only stock-paid gifts and pot contributions; USDC
+gifts use the pay amount as cost basis. The live `maxPriceAge` is 14 days (the contract default is 24 hours).
+
+`deploy-stocks.sh` refuses to run again once the sheet has `stocks` (set `FORCE_STOCKS=true` to override), writes
+the sheet only after a real broadcast, and uses `--slow`; if a broadcast stops part-way, recover it with
+`forge script script/DeployStocks.s.sol --rpc-url "$BASE_SEPOLIA_RPC_URL" --resume` from `contracts/`, then
+`bun run sync:deployment`. To top up the router's inventory, the deployer calls `MockB20.mint(router, amount)`.
 
 ## Status
 

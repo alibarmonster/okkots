@@ -70,5 +70,30 @@ else
   echo "skip  names (not in sheet)"
 fi
 
+# mock stocks (only when the sheet lists them)
+STOCK_ROWS=$(python3 -c 'import json,sys
+for x in json.load(open(sys.argv[1])).get("stocks", []): print(x["symbol"], x["address"], x["feed"])' "$JSON")
+if [ -n "$STOCK_ROWS" ]; then
+  QUOTER_ON_CHAIN=$(lower "$(call "$ESCROW" 'swapQuoter()(address)')")
+  if [ "$QUOTER_ON_CHAIN" = "$ROUTER_ON_CHAIN" ] && [ "$ROUTER_ON_CHAIN" = "$(lower "$ROUTER")" ]; then
+    ok "swapQuoter == swapRouter == sheet router ($ROUTER)"
+  else
+    bad "quoter/router mismatch (quoter $QUOTER_ON_CHAIN, router $ROUTER_ON_CHAIN, sheet $ROUTER)"
+  fi
+  while read -r SYM TOKEN FEED; do
+    [ -n "$SYM" ] || continue
+    ROW=$(call "$ESCROW" 'approvedToken(address)(bool,uint64,address,bytes32,uint8)' "$TOKEN" || true)
+    if [ "$(printf '%s\n' "$ROW" | awk 'NR==1 {print $1}')" = true ]; then ok "$SYM approved ($TOKEN)"; else bad "$SYM not approved ($TOKEN)"; fi
+    ESCROW_FEED=$(lower "$(printf '%s\n' "$ROW" | awk 'NR==3 {print $1}')")
+    if [ "$ESCROW_FEED" = "$(lower "$FEED")" ]; then ok "$SYM escrow feed matches sheet"; else bad "$SYM escrow feed mismatch (chain $ESCROW_FEED, sheet $FEED)"; fi
+    ROUTER_FEED=$(lower "$(call "$ROUTER" 'feeds(address)(address)' "$TOKEN" || echo none)")
+    if [ "$ROUTER_FEED" = "$(lower "$FEED")" ]; then ok "$SYM router feed set"; else bad "$SYM router feed mismatch (chain $ROUTER_FEED, sheet $FEED)"; fi
+    BAL=$(call "$TOKEN" 'balanceOf(address)(uint256)' "$ROUTER" | awk '{print $1}')
+    if [ -n "$BAL" ] && [ "$BAL" != 0 ]; then ok "$SYM router inventory positive"; else bad "$SYM router holds none"; fi
+  done <<< "$STOCK_ROWS"
+else
+  echo "skip  stocks (not in sheet)"
+fi
+
 [ "$failures" -eq 0 ] || exit 1
 echo "all checks passed against $RPC"

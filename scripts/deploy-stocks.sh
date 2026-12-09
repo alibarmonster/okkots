@@ -7,6 +7,10 @@
 # Reads .env for DEPLOYER_PK and BASE_SEPOLIA_RPC_URL (the deployer must be
 # the escrow owner), and refuses to broadcast while the deployer is
 # unfunded. DEPLOYMENT_FILE (default base-sepolia.json) picks the sheet.
+# Refuses to run twice (the sheet already has `stocks`) unless FORCE_STOCKS=true,
+# and writes the sheet only after a real broadcast. A broadcast that stops
+# part-way is recovered with `forge script script/DeployStocks.s.sol --rpc-url
+# "$BASE_SEPOLIA_RPC_URL" --resume` from contracts/, then re-run the sync.
 # Run ./scripts/bump-feeds.sh afterwards (and every few days) so the new
 # feeds stay inside the escrow's price-age window.
 set -euo pipefail
@@ -32,6 +36,7 @@ FUNDED=$(awk -v b="$BALANCE" 'BEGIN { print (b + 0 >= 0.003) ? "yes" : "no" }')
 (cd "$ROOT/contracts" && forge script script/DeployStocks.s.sol \
   --rpc-url "$BASE_SEPOLIA_RPC_URL" \
   --broadcast \
+  --slow \
   -vvv)
 
 echo "address sheet: $ROOT/deployments/$DEPLOYMENT_FILE"
