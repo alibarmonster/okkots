@@ -194,6 +194,33 @@ describe("names registry sync", () => {
   });
 });
 
+describe("stocks sync", () => {
+  const stocks = [
+    { symbol: "AAPLt", name: "Apple · Test", address: "0x4567890123456789012345678901234567890123", feed: "0x5678901234567890123456789012345678901234" },
+    { symbol: "NVDAt", name: "Mock NVIDIA", address: "0x9012345678901234567890123456789012345678", feed: "0x0123456789012345678901234567890123456789" },
+  ];
+  const quoter = "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd";
+
+  it("carries stocks into the frontend sheet and the quoter/router into .env", () => {
+    const out = syncFixture({ stocks, quoter });
+    expect(out.sheet.stocks).toEqual(stocks);
+    expect(out.sheet.contracts.stock).toBe(stocks[0].address);
+    expect(out.sheet.contracts.quoter).toBe(quoter);
+    expect(out.sheet.mockSwapRate).toBeUndefined();
+    expect(out.env).toContain(`NEXT_PUBLIC_QUOTER_ADDRESS=${quoter}`);
+    expect(out.env).toMatch(/^NEXT_PUBLIC_MOCK_SWAP_RATE=$/m);
+  });
+
+  it("omits stocks from the frontend sheet when the sheet has none", () => {
+    const out = syncFixture({});
+    expect(out.sheet.stocks).toBeUndefined();
+  });
+
+  it("rejects a stock with a malformed address", () => {
+    expect(() => syncFixture({ stocks: [{ ...stocks[0], address: "0x123" }] })).toThrow();
+  });
+});
+
 describe("findNamesAddress", () => {
   const sheet: DeploymentSheet = {
     deployed: true,

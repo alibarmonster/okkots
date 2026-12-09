@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { DeploymentSheet } from "../lib/chain";
@@ -5,6 +7,7 @@ import {
   FEATURED_STOCKS,
   RESERVED_USERNAMES,
   getFeaturedStocks,
+  stockLogo,
   validateProfile,
   validateUsername,
 } from "../lib/registry";
@@ -31,6 +34,32 @@ describe("getFeaturedStocks", () => {
   it("falls back when the sheet is undeployed or has no stock", () => {
     expect(getFeaturedStocks({ ...sheet, deployed: false })).toEqual(FEATURED_STOCKS);
     expect(getFeaturedStocks({ ...sheet, contracts: {} })).toEqual(FEATURED_STOCKS);
+  });
+
+  it("returns every sheet stock in order when the sheet lists stocks", () => {
+    const stocks = [
+      { symbol: "AAPLt", name: "Apple · Test", address: STOCK, feed: "0x1111111111111111111111111111111111111111" },
+      { symbol: "NVDAt", name: "Mock NVIDIA", address: "0x2222222222222222222222222222222222222222", feed: "0x3333333333333333333333333333333333333333" },
+    ] as const;
+    const list = getFeaturedStocks({ ...sheet, stocks: stocks.map((s) => ({ ...s })) });
+    expect(list).toEqual([
+      { symbol: "AAPLt", name: "Apple · Test", address: STOCK },
+      { symbol: "NVDAt", name: "Mock NVIDIA", address: "0x2222222222222222222222222222222222222222" },
+    ]);
+  });
+
+  it("keeps the single-stock behaviour for an empty stocks array", () => {
+    expect(getFeaturedStocks({ ...sheet, stocks: [] })).toEqual([
+      { symbol: "AAPLt", name: "Apple · Test", address: STOCK },
+    ]);
+  });
+
+  it("is referentially stable per stocks list", () => {
+    const mk = () => ({
+      ...sheet,
+      stocks: [{ symbol: "NVDAt", name: "Mock NVIDIA", address: "0x2222222222222222222222222222222222222222" as const }],
+    });
+    expect(getFeaturedStocks(mk())).toBe(getFeaturedStocks(mk()));
   });
 
   it("returns the identical array for equivalent sheets (stable reference)", () => {
@@ -81,5 +110,20 @@ describe("validateProfile", () => {
     expect(validateProfile({ displayName: "é".repeat(25), bio: "" })).toBe(
       "Display name is too long (48 bytes max).",
     );
+  });
+});
+
+describe("stockLogo", () => {
+  it("maps every mock stock symbol to a logo file", () => {
+    const expected: Record<string, string> = {
+      AAPLt: "apple", NVDAt: "nvidia", MSFTt: "microsoft", GOOGLt: "google", METAt: "meta",
+      NFLXt: "netflix", COINt: "coinbase", PYPLt: "paypal", SPOTt: "spotify", SHOPt: "shopify",
+      ABNBt: "airbnb", ADBEt: "adobe", CRMt: "salesforce",
+    };
+    for (const [symbol, brand] of Object.entries(expected)) {
+      expect(stockLogo(symbol)).toBe(`/logos/${brand}.svg`);
+      expect(existsSync(path.join(process.cwd(), "public/logos", `${brand}.svg`))).toBe(true);
+    }
+    expect(stockLogo("NOPE")).toBeUndefined();
   });
 });

@@ -9,11 +9,21 @@ import deploymentJson from "./deployment.json";
 
 export type { Address };
 
+/** One tokenized stock on the deployment sheet; `feed` is its price aggregator. */
+export interface DeployedStock {
+  symbol: string;
+  name: string;
+  address: Address;
+  feed?: Address;
+}
+
 export interface DeploymentSheet {
   deployed: boolean;
   chainId: number;
   startBlock: number;
   mockSwapRate?: string;
+  /** Every approved stock, AAPLt first; absent on single-stock deployments. */
+  stocks?: DeployedStock[];
   contracts: Partial<
     Record<"escrow" | "nft" | "stock" | "feed" | "usdc" | "swapRouter" | "quoter" | "names", Address>
   >;

@@ -16,17 +16,57 @@ export const FEATURED_STOCKS: FeaturedStock[] = [
   { symbol: "COINc", name: "Coinbase · Tokenized", address: "0x5555555555555555555555555555555555555555" },
 ];
 
+/** Logo files under public/logos, by ticker. */
+const STOCK_LOGOS: Record<string, string> = {
+  AAPLc: "/logos/apple.svg",
+  AAPLt: "/logos/apple.svg",
+  NVDAc: "/logos/nvidia.svg",
+  NVDAt: "/logos/nvidia.svg",
+  MSFTc: "/logos/microsoft.svg",
+  MSFTt: "/logos/microsoft.svg",
+  GOOGLc: "/logos/google.svg",
+  GOOGLt: "/logos/google.svg",
+  COINc: "/logos/coinbase.svg",
+  COINt: "/logos/coinbase.svg",
+  METAc: "/logos/meta.svg",
+  METAt: "/logos/meta.svg",
+  NFLXc: "/logos/netflix.svg",
+  NFLXt: "/logos/netflix.svg",
+  PYPLt: "/logos/paypal.svg",
+  SPOTt: "/logos/spotify.svg",
+  SHOPt: "/logos/shopify.svg",
+  ABNBt: "/logos/airbnb.svg",
+  ADBEt: "/logos/adobe.svg",
+  CRMt: "/logos/salesforce.svg",
+};
+
+/** Logo URL for a stock ticker, or undefined when there is none. */
+export function stockLogo(symbol: string): string | undefined {
+  return STOCK_LOGOS[symbol];
+}
+
 /**
  * Stocks offered in gift UIs. With an active deployment sheet that lists
- * `contracts.stock`, only that approved stock is offered (the demo list's
- * addresses are not approved on the deployed escrow); otherwise the default list.
+ * `stocks`, all of them are offered in sheet order; failing that, only
+ * `contracts.stock` (the demo list's addresses are not approved on the
+ * deployed escrow); otherwise the default list.
  */
 export function getFeaturedStocks(sheet?: DeploymentSheet): FeaturedStock[] {
   const dep = resolveDeployment(sheet);
-  const stock = dep.deployed ? dep.contracts.stock : undefined;
-  if (!stock) return FEATURED_STOCKS;
-  // Referentially stable per address: consumers memoize on this list and the
+  if (!dep.deployed) return FEATURED_STOCKS;
+  // Referentially stable per content: consumers memoize on this list and the
   // gift widget refetches the price whenever the stock object identity changes.
+  if (dep.stocks?.length) {
+    const key = dep.stocks.map((s) => `${s.symbol}|${s.name}|${s.address}`).join(",");
+    let list = deployedStockCache.get(key);
+    if (!list) {
+      list = dep.stocks.map(({ symbol, name, address }) => ({ symbol, name, address }));
+      deployedStockCache.set(key, list);
+    }
+    return list;
+  }
+  const stock = dep.contracts.stock;
+  if (!stock) return FEATURED_STOCKS;
   let list = deployedStockCache.get(stock);
   if (!list) {
     list = [{ symbol: "AAPLt", name: "Apple · Test", address: stock }];

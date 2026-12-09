@@ -97,6 +97,22 @@ describe("quoteUsdcToStock", () => {
     expect(q.mock).toBe(false);
   });
 
+  it("asks the quoter about the chosen stock, so each stock is priced on its own", async () => {
+    const quoter = `0x${"5".repeat(40)}` as `0x${string}`;
+    process.env.NEXT_PUBLIC_QUOTER_ADDRESS = quoter;
+    process.env.NEXT_PUBLIC_MOCK_SWAP_RATE = "9"; // ignored once a quoter is set
+    const client = stubClient({ approvedToken: APPROVED_8, quoteExactInputSingle: 7n });
+    const q = await quoteUsdcToStock({ tokenIn: USDC, tokenOut: STOCK, amountIn: 5_000_000n }, client);
+    expect(q).toMatchObject({ amountOut: 7n, mock: false });
+    expect(client.readContract).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: quoter,
+        functionName: "quoteExactInputSingle",
+        args: [[USDC, STOCK, 5_000_000n, 3000, 0n]],
+      }),
+    );
+  });
+
   it("falls back to the labelled mock rate at the stock's own decimals", async () => {
     process.env.NEXT_PUBLIC_MOCK_SWAP_RATE = "2.5";
     const client = stubClient({ approvedToken: APPROVED_8 });

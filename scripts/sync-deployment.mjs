@@ -127,6 +127,27 @@ if (raw.names !== undefined) {
 }
 assertAddress(source, "trustedSigner", raw.trustedSigner);
 
+// optional multi-stock list; AAPLt (contracts.stock) stays first for older readers
+let stocks;
+if (raw.stocks !== undefined) {
+  if (!Array.isArray(raw.stocks)) throw new Error(`${source}: stocks must be an array`);
+  stocks = raw.stocks.map((entry, i) => {
+    const label = `stocks[${i}]`;
+    if (!entry || typeof entry.symbol !== "string" || !entry.symbol || typeof entry.name !== "string" || !entry.name) {
+      throw new Error(`${source}: ${label} needs a symbol and a name`);
+    }
+    return {
+      symbol: entry.symbol,
+      name: entry.name,
+      address: assertAddress(source, `${label}.address`, entry.address),
+      feed: assertAddress(source, `${label}.feed`, entry.feed),
+    };
+  });
+  if (stocks.length && stocks[0].address.toLowerCase() !== contracts.stock.toLowerCase()) {
+    throw new Error(`${source}: stocks[0] must be the sheet's stock (${contracts.stock})`);
+  }
+}
+
 const namesStartBlock =
   Number.isInteger(Number(raw.namesStartBlock)) && Number(raw.namesStartBlock) >= 0 && raw.namesStartBlock !== null
     ? Number(raw.namesStartBlock)
@@ -140,6 +161,7 @@ const frontendSheet = {
   chainId,
   startBlock,
   ...(mockSwapRate ? { mockSwapRate } : {}),
+  ...(stocks?.length ? { stocks } : {}),
   contracts,
 };
 const frontendDeploymentPath = join(root, "frontend/lib/deployment.json");
