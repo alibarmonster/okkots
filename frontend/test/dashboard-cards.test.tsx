@@ -297,8 +297,7 @@ describe("WishlistCard", () => {
     render(<WishlistCard session={named()} />);
     const save = screen.getByRole("button", { name: "Save wishlist" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
-    const { getFeaturedStocks: stocks } = await import("../lib/registry");
-    await waitFor(() => expect(picker().getAttribute("aria-label")).toBe(`Stock you'd like: ${stocks()[0].symbol}`));
+    await waitFor(() => expect(picker().getAttribute("aria-label")).toBe(`Stock you'd like: ${getFeaturedStocks()[0].symbol}`));
     expect(save.disabled).toBe(true); // untouched: nothing to save
   });
 
@@ -311,8 +310,7 @@ describe("WishlistCard", () => {
     vi.mocked(readWishlist).mockResolvedValueOnce(flipped as `0x${string}`);
     render(<WishlistCard session={named()} />);
     const save = screen.getByRole("button", { name: "Save wishlist" }) as HTMLButtonElement;
-    const { getFeaturedStocks: stocks } = await import("../lib/registry");
-    await waitFor(() => expect(picker().getAttribute("aria-label")).toBe(`Stock you'd like: ${stocks()[0].symbol}`));
+    await waitFor(() => expect(picker().getAttribute("aria-label")).toBe(`Stock you'd like: ${getFeaturedStocks()[0].symbol}`));
     expect(save.disabled).toBe(true);
   });
 
@@ -335,6 +333,42 @@ describe("WishlistCard", () => {
     fireEvent.click(save);
     expect(await screen.findByText("Wishlist saved")).toBeTruthy();
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ token: stock });
+  });
+
+  it("keeps Save disabled when the loaded item is re-selected or picked and then restored", async () => {
+    const { getFeaturedStocks } = await import("../lib/registry");
+    const [first, second] = getFeaturedStocks();
+    vi.mocked(readWishlist).mockResolvedValueOnce(first.address);
+    render(<WishlistCard session={named()} />);
+    const save = screen.getByRole("button", { name: "Save wishlist" }) as HTMLButtonElement;
+    await waitFor(() => expect(picker().getAttribute("aria-label")).toBe(`Stock you'd like: ${first.symbol}`));
+    open();
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: new RegExp(`^${first.symbol}`) }));
+    expect(save.disabled).toBe(true);
+    await waitFor(() => expect(screen.queryByRole("menuitemradio")).toBeNull());
+    open();
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: new RegExp(`^${second.symbol}`) }));
+    expect(save.disabled).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("menuitemradio")).toBeNull());
+    open();
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: new RegExp(`^${first.symbol}`) }));
+    expect(save.disabled).toBe(true);
+    fireEvent.submit(save.closest("form")!);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("saves the zero address when No preference is picked from a stored stock", async () => {
+    const { getFeaturedStocks } = await import("../lib/registry");
+    const first = getFeaturedStocks()[0];
+    vi.mocked(readWishlist).mockResolvedValueOnce(first.address);
+    fetchMock.mockResolvedValue(reply(200, { txHash: "0x1" }));
+    render(<WishlistCard session={named()} />);
+    await waitFor(() => expect(picker().getAttribute("aria-label")).toBe(`Stock you'd like: ${first.symbol}`));
+    open();
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /^No preference/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save wishlist" }));
+    expect(await screen.findByText("Wishlist saved")).toBeTruthy();
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ token: "0x0000000000000000000000000000000000000000" });
   });
 
   it("renders each stock option with its logo", async () => {

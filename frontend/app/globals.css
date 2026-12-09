@@ -58,6 +58,11 @@
   --color-secondary: #26172e;
   --color-ring: #e0115f;
   --color-input: #26172e;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #26172e;
+  --color-surface: #fde7c4;
+  --color-accent: #fff3df;
+  --color-muted: #ecd9bd;
 
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;

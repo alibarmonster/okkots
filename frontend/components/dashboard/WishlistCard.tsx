@@ -32,9 +32,10 @@ export function WishlistCard({ session }: { session: Session }) {
   // A stored token the featured list no longer offers; kept as an option so
   // the form shows the truth and an untouched form never sends anything.
   const [unlisted, setUnlisted] = useState<string>();
-  const [dirty, setDirty] = useState(false);
+  const [loadedToken, setLoadedToken] = useState<string>(zeroAddress);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const dirty = token.toLowerCase() !== loadedToken.toLowerCase();
   const username = session.user?.username;
 
   // Preselect the current choice; Save stays disabled until it is known so
@@ -52,8 +53,9 @@ export function WishlistCard({ session }: { session: Session }) {
         const match = stocks.find((st) => st.address.toLowerCase() === current?.toLowerCase());
         const orphan = !match && current && current.toLowerCase() !== zeroAddress ? current : undefined;
         setUnlisted(orphan);
-        setToken(match?.address ?? orphan ?? zeroAddress);
-        setDirty(false);
+        const initial = match?.address ?? orphan ?? zeroAddress;
+        setToken(initial);
+        setLoadedToken(initial);
         setLoaded(true);
       })
       .catch(() => {
@@ -140,7 +142,6 @@ export function WishlistCard({ session }: { session: Session }) {
               options={options}
               onValueChange={(next) => {
                 setToken(next);
-                setDirty(true);
                 setSaved(false);
               }}
               className="min-w-64"

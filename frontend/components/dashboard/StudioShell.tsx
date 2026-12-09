@@ -12,8 +12,8 @@ import {
   X,
 } from "lucide-react";
 
-import { getChainId, type Address } from "../../lib/chain";
-import { readAccountBalances } from "../../lib/balances";
+import { getChainId, getPayTokenAddress, type Address } from "../../lib/chain";
+import { readStockBalance } from "../../lib/swap";
 import { BALANCES_CHANGED_EVENT } from "../../lib/faucet";
 import type { Chain } from "../../lib/web3/types";
 import { AccountDropdown } from "../ui/account-dropdown/account-dropdown";
@@ -72,21 +72,35 @@ export interface StudioShellProps {
 const BASE_SEPOLIA: Chain = { id: 84532, name: "Base Sepolia", shortName: "Base Sepolia", explorerUrl: "https://sepolia.basescan.org" };
 const BASE: Chain = { id: 8453, name: "Base", shortName: "Base", explorerUrl: "https://basescan.org" };
 
+function chainFor(id: number): Chain | undefined {
+  if (id === 84532) return BASE_SEPOLIA;
+  if (id === 8453) return BASE;
+  return undefined;
+}
+
 /** mockUSDC (6 decimals) as the dropdown's 8-decimal USD; reloads when balances change. */
-function useUsdBalance(wallet: Address | undefined): { balance?: bigint; loading: boolean } {
-  const [balance, setBalance] = useState<bigint>();
-  const [loading, setLoading] = useState(Boolean(wallet));
+function useUsdBalance(wallet: Address | undefined): { balance?: bigint; loading: boolean; failed: boolean } {
+  const [state, setState] = useState<{ balance?: bigint; loading: boolean; failed: boolean }>({
+    loading: Boolean(wallet),
+    failed: false,
+  });
   useEffect(() => {
-    if (!wallet) return;
+    if (!wallet) {
+      setState({ loading: false, failed: false });
+      return;
+    }
     let live = true;
+    let latest = 0;
+    setState({ loading: true, failed: false });
     const load = () => {
-      readAccountBalances(wallet)
-        .then((b) => {
-          if (live) setBalance(b.usdc * 100n);
+      const id = ++latest;
+      const payToken = getPayTokenAddress();
+      (payToken ? readStockBalance(payToken, wallet) : Promise.resolve(0n))
+        .then((usdc) => {
+          if (live && id === latest) setState({ balance: usdc * 100n, loading: false, failed: false });
         })
-        .catch(() => {})
-        .finally(() => {
-          if (live) setLoading(false);
+        .catch(() => {
+          if (live && id === latest) setState({ loading: false, failed: true });
         });
     };
     load();
@@ -96,7 +110,7 @@ function useUsdBalance(wallet: Address | undefined): { balance?: bigint; loading
       window.removeEventListener(BALANCES_CHANGED_EVENT, load);
     };
   }, [wallet]);
-  return { balance, loading };
+  return state;
 }
 
 function NavList({
@@ -169,9 +183,9 @@ export function StudioShell({
   children,
 }: StudioShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { balance, loading: balanceLoading } = useUsdBalance(wallet);
+  const { balance, loading: balanceLoading, failed: balanceFailed } = useUsdBalance(wallet);
   const username = session.user?.username;
-  const chain = getChainId() === 84532 ? BASE_SEPOLIA : BASE;
+  const chain = chainFor(getChainId());
   const displayHandle = handle || "creator";
   const initial = displayHandle.slice(0, 1).toUpperCase();
   const profileLink = creatorHref ?? (handle ? `/${handle}` : "/");
@@ -240,8 +254,9 @@ export function StudioShell({
                 name={username ? `@${username}` : undefined}
                 balance={balance}
                 loading={balanceLoading}
+                showBalance={!balanceFailed}
                 chain={chain}
-                onDisconnect={() => void session.logout()}
+                onDisconnect={session.mode === "privy" ? () => void session.logout() : undefined}
                 className="hidden sm:inline-flex"
               />
             )}
