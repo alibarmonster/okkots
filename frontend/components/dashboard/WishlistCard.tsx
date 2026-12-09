@@ -112,6 +112,8 @@ export function WishlistCard({ session }: { session: Session }) {
         return;
       }
       setSaved(true);
+      setLoadedToken(token);
+      if (unlisted && token.toLowerCase() !== unlisted.toLowerCase()) setUnlisted(undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : "could not save");
     } finally {
