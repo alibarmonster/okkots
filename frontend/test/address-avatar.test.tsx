@@ -20,10 +20,16 @@ describe("AddressAvatar coin", () => {
   });
 
   it("derives colour from byte 0 and mood from byte 1", () => {
-    const { container } = render(<AddressAvatar address={`0x${"0d".repeat(20)}`} />);
-    const colour = COIN_PALETTE[0x0d % COIN_PALETTE.length];
-    expect(container.innerHTML.toLowerCase()).toContain(colour.toLowerCase());
-    expect(COIN_MOODS.length).toBeGreaterThan(0);
+    // byte0 0x0d -> palette[5]; byte1 0x03 -> COIN_MOODS[3] = sleepy (closed-eye arcs, no googly whites)
+    const { container } = render(<AddressAvatar address={`0x0d03${"00".repeat(18)}`} />);
+    const html = container.innerHTML.toLowerCase();
+    expect(COIN_MOODS[3]).toBe("sleepy");
+    expect(html).toContain(COIN_PALETTE[0x0d % COIN_PALETTE.length].toLowerCase());
+    expect(html).toContain("m-19 0q6 5 12 0");
+    expect(html).not.toContain('r="10.5"');
+    // byte1 0x00 -> happy (googly eyes)
+    const { container: c2 } = render(<AddressAvatar address={`0x0d00${"00".repeat(18)}`} />);
+    expect(c2.innerHTML).toContain('r="10.5"');
   });
 
   it("gives different addresses a different colour or mood", () => {
