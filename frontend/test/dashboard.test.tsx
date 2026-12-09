@@ -11,6 +11,7 @@ import { getAddress } from "viem";
 const nav = vi.hoisted(() => ({ params: {} as Record<string, string | null> }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => ({ get: (key: string) => nav.params[key] ?? null }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
 vi.mock("../lib/escrow", async (orig) => {

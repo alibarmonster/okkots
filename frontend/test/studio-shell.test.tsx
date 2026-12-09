@@ -3,6 +3,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => nav }));
 vi.mock("../lib/swap", async (orig) => ({ ...(await orig<typeof import("../lib/swap")>()), readStockBalance: vi.fn() }));
 
 import { StudioShell } from "../components/dashboard/StudioShell";
@@ -38,6 +40,8 @@ function shell(session: Session, handle?: string) {
 
 let saved: Record<string, string | undefined>;
 beforeEach(() => {
+  nav.push.mockReset();
+  nav.replace.mockReset();
   saved = { c: process.env.NEXT_PUBLIC_CHAIN_ID, p: process.env.NEXT_PUBLIC_PAY_TOKEN_ADDRESS };
   process.env.NEXT_PUBLIC_CHAIN_ID = "84532";
   process.env.NEXT_PUBLIC_PAY_TOKEN_ADDRESS = `0x${"c".repeat(40)}`;
@@ -57,7 +61,8 @@ describe("StudioShell account dropdown", () => {
     shell(makeSession());
     const trigger = screen.getByRole("button", { name: /Account/ });
     expect(trigger.textContent).toContain("0xaAaA…aaAa");
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    expect(trigger.parentElement!.className).not.toMatch(/\bhidden\b|sm:inline-flex/);
     await waitFor(() => expect(trigger.textContent).toContain("$50"));
   });
 
@@ -77,6 +82,8 @@ describe("StudioShell account dropdown", () => {
     shell(makeSession());
     fireEvent.keyDown(screen.getByRole("button", { name: /Account/ }), { key: "Enter" });
     expect(await screen.findByText("Base Sepolia")).toBeTruthy();
+    const badge = document.querySelector('img[src="/logos/base.svg"]');
+    expect(badge).toBeTruthy();
     const link = screen.getByRole("menuitem", { name: /View on explorer/ }) as HTMLAnchorElement;
     expect(link.href).toMatch(/^https:\/\/sepolia\.basescan\.org\/address\/0x/);
   });
@@ -90,11 +97,26 @@ describe("StudioShell account dropdown", () => {
     expect(trigger.textContent).not.toContain("$");
   });
 
-  it("Disconnect signs out", async () => {
+  it("Disconnect signs out, then goes home", async () => {
     const session = makeSession();
     shell(session);
     fireEvent.keyDown(screen.getByRole("button", { name: /Account/ }), { key: "Enter" });
     fireEvent.click(await screen.findByRole("menuitem", { name: /Disconnect/ }));
+    expect(session.logout).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(nav.replace).toHaveBeenCalledWith("/"));
+    const logoutOrder = vi.mocked(session.logout).mock.invocationCallOrder[0];
+    expect(logoutOrder).toBeLessThan(nav.replace.mock.invocationCallOrder[0]);
+  });
+
+  it("keeps a Sign out button while the wallet is still being set up", () => {
+    const session = makeSession({ user: null } as Partial<Session>);
+    render(
+      <StudioShell activeTab="overview" onTabChange={() => {}} session={session}>
+        <p>body</p>
+      </StudioShell>,
+    );
+    expect(screen.queryByRole("button", { name: /Account/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(session.logout).toHaveBeenCalledTimes(1);
   });
 });

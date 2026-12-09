@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Gift,
   LayoutDashboard,
@@ -69,8 +70,8 @@ export interface StudioShellProps {
   children: ReactNode;
 }
 
-const BASE_SEPOLIA: Chain = { id: 84532, name: "Base Sepolia", shortName: "Base Sepolia", explorerUrl: "https://sepolia.basescan.org" };
-const BASE: Chain = { id: 8453, name: "Base", shortName: "Base", explorerUrl: "https://basescan.org" };
+const BASE_SEPOLIA: Chain = { id: 84532, name: "Base Sepolia", shortName: "Base Sepolia", explorerUrl: "https://sepolia.basescan.org", iconUrl: "/logos/base.svg" };
+const BASE: Chain = { id: 8453, name: "Base", shortName: "Base", explorerUrl: "https://basescan.org", iconUrl: "/logos/base.svg" };
 
 function chainFor(id: number): Chain | undefined {
   if (id === 84532) return BASE_SEPOLIA;
@@ -182,6 +183,7 @@ export function StudioShell({
   wallet,
   children,
 }: StudioShellProps) {
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const { balance, loading: balanceLoading, failed: balanceFailed } = useUsdBalance(wallet);
   const username = session.user?.username;
@@ -189,6 +191,12 @@ export function StudioShell({
   const displayHandle = handle || "creator";
   const initial = displayHandle.slice(0, 1).toUpperCase();
   const profileLink = creatorHref ?? (handle ? `/${handle}` : "/");
+
+  /** Sign out, then leave the studio. `replace` so Back can't land on the dashboard again. */
+  async function disconnect() {
+    await session.logout();
+    router.replace("/");
+  }
 
   function selectTab(tab: StudioTab) {
     onTabChange(tab);
@@ -256,19 +264,21 @@ export function StudioShell({
                 loading={balanceLoading}
                 showBalance={!balanceFailed}
                 chain={chain}
-                onDisconnect={session.mode === "privy" ? () => void session.logout() : undefined}
-                className="hidden sm:inline-flex"
+                onDisconnect={session.mode === "privy" ? () => void disconnect() : undefined}
               />
             )}
             {session.mode === "privy" ? (
               session.authenticated ? (
-                <button
-                  type="button"
-                  onClick={() => void session.logout()}
-                  className="inline-flex h-8 cursor-pointer items-center rounded-md border border-line bg-paper px-3 font-mono text-xs text-ink transition-colors hover:bg-paper-2"
-                >
-                  Sign out
-                </button>
+                // With a wallet the dropdown's Disconnect signs out; keep a fallback while it's still being set up.
+                wallet ? null : (
+                  <button
+                    type="button"
+                    onClick={() => void disconnect()}
+                    className="inline-flex h-8 cursor-pointer items-center rounded-md border border-line bg-paper px-3 font-mono text-xs text-ink transition-colors hover:bg-paper-2"
+                  >
+                    Sign out
+                  </button>
+                )
               ) : (
                 <button
                   type="button"
