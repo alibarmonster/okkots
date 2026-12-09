@@ -267,16 +267,21 @@ describe("WalletCard", () => {
 
 describe("WishlistCard", () => {
   const named = () => makeSession({ user: { wallet: W, username: "kaito" } });
+  const picker = () => screen.getByRole("button", { name: /^Stock you'd like/ });
+  const open = () => fireEvent.keyDown(picker(), { key: "Enter" });
 
   it("saves the wishlist token", async () => {
     fetchMock.mockResolvedValue(reply(200, { txHash: "0x1" }));
     render(<WishlistCard session={named()} />);
     await act(async () => {}); // let the wishlist load settle
-    const select = screen.getByLabelText("Stock you'd like") as HTMLSelectElement;
-    expect(select.options[0].textContent).toBe("No preference");
-    expect(select.options.length).toBeGreaterThan(1);
-    const token = select.options[1].value;
-    fireEvent.change(select, { target: { value: token } });
+    expect(picker().getAttribute("aria-label")).toBe("Stock you'd like: No preference");
+    open();
+    const items = await screen.findAllByRole("menuitemradio");
+    expect(items[0].textContent).toContain("No preference");
+    expect(items.length).toBeGreaterThan(1);
+    const { getFeaturedStocks } = await import("../lib/registry");
+    const token = getFeaturedStocks()[0].address;
+    fireEvent.click(items[1]);
     fireEvent.click(screen.getByRole("button", { name: "Save wishlist" }));
     expect(await screen.findByText("Wishlist saved")).toBeTruthy();
     const [url, init] = fetchMock.mock.calls[0];
@@ -292,8 +297,8 @@ describe("WishlistCard", () => {
     render(<WishlistCard session={named()} />);
     const save = screen.getByRole("button", { name: "Save wishlist" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
-    const select = screen.getByLabelText("Stock you'd like") as HTMLSelectElement;
-    await waitFor(() => expect(select.value).toBe(current));
+    const { getFeaturedStocks: stocks } = await import("../lib/registry");
+    await waitFor(() => expect(picker().getAttribute("aria-label")).toBe(`Stock you'd like: ${stocks()[0].symbol}`));
     expect(save.disabled).toBe(true); // untouched: nothing to save
   });
 
@@ -306,9 +311,8 @@ describe("WishlistCard", () => {
     vi.mocked(readWishlist).mockResolvedValueOnce(flipped as `0x${string}`);
     render(<WishlistCard session={named()} />);
     const save = screen.getByRole("button", { name: "Save wishlist" }) as HTMLButtonElement;
-    await waitFor(() =>
-      expect((screen.getByLabelText("Stock you'd like") as HTMLSelectElement).value).toBe(option),
-    );
+    const { getFeaturedStocks: stocks } = await import("../lib/registry");
+    await waitFor(() => expect(picker().getAttribute("aria-label")).toBe(`Stock you'd like: ${stocks()[0].symbol}`));
     expect(save.disabled).toBe(true);
   });
 
@@ -318,19 +322,34 @@ describe("WishlistCard", () => {
     vi.mocked(readWishlist).mockResolvedValueOnce(unlisted);
     fetchMock.mockResolvedValue(reply(200, { txHash: "0x1" }));
     render(<WishlistCard session={named()} />);
-    const select = screen.getByLabelText("Stock you'd like") as HTMLSelectElement;
-    await waitFor(() => expect(select.value).toBe(unlisted));
-    expect(select.options[select.selectedIndex].textContent).toBe("Current: 0x1212…1212 (no longer offered)");
+    const currentLabel = "Current: 0x1212…1212 (no longer offered)";
+    await waitFor(() => expect(picker().getAttribute("aria-label")).toBe(`Stock you'd like: ${currentLabel}`));
     const save = screen.getByRole("button", { name: "Save wishlist" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     fireEvent.submit(save.closest("form")!);
     expect(fetchMock).not.toHaveBeenCalled();
     const stock = getFeaturedStocks()[0].address;
-    fireEvent.change(select, { target: { value: stock } });
+    open();
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: new RegExp(`^${getFeaturedStocks()[0].symbol}`) }));
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
     expect(await screen.findByText("Wishlist saved")).toBeTruthy();
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ token: stock });
+  });
+
+  it("renders each stock option with its logo", async () => {
+    const { getFeaturedStocks, stockLogo } = await import("../lib/registry");
+    render(<WishlistCard session={named()} />);
+    await act(async () => {});
+    open();
+    const items = await screen.findAllByRole("menuitemradio");
+    expect(items).toHaveLength(getFeaturedStocks().length + 1);
+    const withLogo = getFeaturedStocks().filter((s) => stockLogo(s.symbol));
+    expect(withLogo.length).toBeGreaterThan(0);
+    for (const s of withLogo) {
+      const item = items.find((el) => el.textContent?.startsWith(s.symbol))!;
+      expect(item.querySelector(`img[src="${stockLogo(s.symbol)}"]`)).not.toBeNull();
+    }
   });
 
   it("shows a setting-up notice while the wallet is being created", () => {
