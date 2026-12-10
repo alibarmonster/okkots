@@ -6,6 +6,8 @@ import type { DeploymentSheet } from "../lib/chain";
 import {
   FEATURED_STOCKS,
   RESERVED_USERNAMES,
+  cleanStockName,
+  findStockByAddress,
   getFeaturedStocks,
   stockLogo,
   validateProfile,
@@ -114,7 +116,7 @@ describe("validateProfile", () => {
 });
 
 describe("stockLogo", () => {
-  it("maps every mock stock symbol to a logo file", () => {
+  it("maps every mock stock symbol and usdc to a logo file", () => {
     const expected: Record<string, string> = {
       AAPLt: "apple", NVDAt: "nvidia", MSFTt: "microsoft", GOOGLt: "google", METAt: "meta",
       NFLXt: "netflix", COINt: "coinbase", PYPLt: "paypal", SPOTt: "spotify", SHOPt: "shopify",
@@ -124,6 +126,35 @@ describe("stockLogo", () => {
       expect(stockLogo(symbol)).toBe(`/logos/${brand}.svg`);
       expect(existsSync(path.join(process.cwd(), "public/logos", `${brand}.svg`))).toBe(true);
     }
+    expect(existsSync(path.join(process.cwd(), "public/logos/usdc.svg"))).toBe(true);
     expect(stockLogo("NOPE")).toBeUndefined();
+  });
+});
+
+describe("cleanStockName and findStockByAddress", () => {
+  it("strips Mock prefixes and Tokenized/Test suffixes", () => {
+    expect(cleanStockName("Mock Coinbase")).toBe("Coinbase");
+    expect(cleanStockName("Apple · Test")).toBe("Apple");
+    expect(cleanStockName("NVIDIA · Tokenized")).toBe("NVIDIA");
+  });
+
+  it("resolves deployed tokenized stocks case-insensitively with clean names and logos", () => {
+    const coinAddr = "0x74D2E76DCebb9efc7136364330FEe4b8Df8b8235" as const;
+    const customSheet: DeploymentSheet = {
+      ...sheet,
+      stocks: [
+        { symbol: "AAPLt", name: "Apple · Test", address: STOCK },
+        { symbol: "COINt", name: "Mock Coinbase", address: coinAddr },
+      ],
+    };
+    const resolved = findStockByAddress(coinAddr.toLowerCase(), customSheet);
+    expect(resolved).toEqual({
+      symbol: "COINt",
+      name: "Mock Coinbase",
+      cleanName: "Coinbase",
+      address: coinAddr,
+      logo: "/logos/coinbase.svg",
+    });
+    expect(findStockByAddress("0x9999999999999999999999999999999999999999", customSheet)).toBeUndefined();
   });
 });

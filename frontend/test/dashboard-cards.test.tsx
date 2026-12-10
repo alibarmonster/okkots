@@ -209,16 +209,67 @@ describe("ProfileCard loading", () => {
 });
 
 describe("WalletCard", () => {
-  it("shows balances and grants the faucet", async () => {
-    vi.mocked(readAccountBalances).mockResolvedValue({ usdc: 12_500_000n, stock: 0n });
+  it("renders TokenBalanceList with matching token logos and grants the faucet", async () => {
+    vi.mocked(readAccountBalances).mockResolvedValue({
+      usdc: 12_500_000n,
+      stock: 43_200_000_000_000_000n,
+      stocks: [
+        {
+          symbol: "AAPLt",
+          name: "Apple · Test",
+          address: `0x${"3".repeat(40)}`,
+          decimals: 18,
+          balance: 43_200_000_000_000_000n,
+          price: 23_136_000_000n,
+        },
+        {
+          symbol: "COINt",
+          name: "Mock Coinbase",
+          address: `0x${"4".repeat(40)}`,
+          decimals: 18,
+          balance: 0n,
+        },
+      ],
+    });
     fetchMock.mockResolvedValue(reply(200, { txHash: `0x${"2".repeat(64)}` }));
-    render(<WalletCard session={makeSession()} />);
-    expect(await screen.findByText(/\$12\.50/)).toBeTruthy();
+    const { container } = render(<WalletCard session={makeSession()} />);
+    expect((await screen.findAllByText(/\$12\.50/)).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Test USDC")).toBeTruthy();
+    expect(screen.getByText("Apple")).toBeTruthy();
+    expect(screen.getByText("0.0432 AAPLt")).toBeTruthy();
+    // Zero-balance stocks stay out of the wallet list.
+    expect(screen.queryByText("Coinbase")).toBeNull();
+    expect(container.querySelector('img[src="/logos/usdc.svg"]')).not.toBeNull();
+    expect(container.querySelector('img[src="/logos/apple.svg"]')).not.toBeNull();
+    expect(screen.getByRole("switch", { name: /Hide small balances/ })).toBeTruthy();
+
     fireEvent.click(screen.getByRole("button", { name: "Get 50 test USDC" }));
     expect(await screen.findByText("Sent 50 test USDC to your account.")).toBeTruthy();
     expect(fetchMock.mock.calls[0][0]).toBe("/api/faucet");
     // Initial load plus the balances-changed event the faucet client fires.
     await waitFor(() => expect(readAccountBalances).toHaveBeenCalledTimes(2));
+  });
+
+  it("hides dust holdings under $1 when Hide small balances is toggled", async () => {
+    vi.mocked(readAccountBalances).mockResolvedValue({
+      usdc: 40_000_000n,
+      stock: 0n,
+      stocks: [
+        {
+          symbol: "NVDAt",
+          name: "Mock NVIDIA",
+          address: `0x${"5".repeat(40)}`,
+          decimals: 18,
+          balance: 2_000_000_000_000_000n, // 0.002 NVDAt @ $144.28 ≈ $0.28
+          price: 14_428_000_000n,
+        },
+      ],
+    });
+    render(<WalletCard session={makeSession()} />);
+    expect(await screen.findByText("NVIDIA")).toBeTruthy();
+    fireEvent.click(screen.getByRole("switch", { name: /Hide small balances/ }));
+    await waitFor(() => expect(screen.queryByText("NVIDIA")).toBeNull());
+    expect(screen.getByText("Test USDC")).toBeTruthy();
   });
 
   it("says when the faucet was already used", async () => {
@@ -242,11 +293,11 @@ describe("WalletCard", () => {
       .mockResolvedValueOnce({ usdc: 1_000_000n, stock: 0n })
       .mockResolvedValue({ usdc: 51_000_000n, stock: 0n });
     render(<WalletCard session={makeSession()} />);
-    expect(await screen.findByText(/\$1\.00/)).toBeTruthy();
+    expect((await screen.findAllByText(/\$1\.00/)).length).toBeGreaterThanOrEqual(1);
     act(() => {
       window.dispatchEvent(new Event(BALANCES_CHANGED_EVENT));
     });
-    expect(await screen.findByText(/\$51\.00/)).toBeTruthy();
+    expect((await screen.findAllByText(/\$51\.00/)).length).toBeGreaterThanOrEqual(1);
   });
 
   it("surfaces a throwing faucet call and releases the button", async () => {

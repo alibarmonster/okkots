@@ -14,7 +14,7 @@ import type { SignTypedData } from "../lib/typed-data";
 import { findEscrowAddress, getChainId, getEscrowAddress, getPayTokenAddress, type Address } from "../lib/chain";
 import { encodeDepositGift, readFeedPrice } from "../lib/escrow";
 import { buildDepositParams, connectWallet, sendTransaction } from "../lib/gift";
-import { stockLogo } from "../lib/registry";
+import { cleanStockName, stockLogo } from "../lib/registry";
 import {
   DEFAULT_POOL_FEE,
   SWAP_DEADLINE_SECONDS,
@@ -47,7 +47,7 @@ export default function CreatorGiftWidget({ platform, handle, stocks, quickAmoun
   const payToken = getPayTokenAddress();
   const escrowConfigured = Boolean(findEscrowAddress());
   const giftStocks: GiftStock[] = useMemo(
-    () => stocks.map((s) => ({ ...s, name: s.name.replace(/ · (Tokenized|Test)$/, "").replace(/^Mock /, ""), logo: stockLogo(s.symbol) })),
+    () => stocks.map((s) => ({ ...s, name: cleanStockName(s.name), logo: stockLogo(s.symbol) })),
     [stocks],
   );
 

@@ -45,6 +45,35 @@ export function stockLogo(symbol: string): string | undefined {
   return STOCK_LOGOS[symbol];
 }
 
+/** Strips deployment suffixes (" · Tokenized", " · Test") and "Mock " prefixes for display. */
+export function cleanStockName(name: string): string {
+  return name.replace(/ · (Tokenized|Test)$/, "").replace(/^Mock /, "");
+}
+
+export interface ResolvedStock extends FeaturedStock {
+  cleanName: string;
+  logo?: string;
+}
+
+/**
+ * Resolves a token contract address against the active deployment's stocks
+ * (falling back to the featured list), case-insensitively. Returns undefined
+ * for unknown / unlisted token addresses.
+ */
+export function findStockByAddress(address: string, sheet?: DeploymentSheet): ResolvedStock | undefined {
+  const target = address.toLowerCase();
+  const active = getFeaturedStocks(sheet);
+  const match =
+    active.find((s) => s.address.toLowerCase() === target) ??
+    FEATURED_STOCKS.find((s) => s.address.toLowerCase() === target);
+  if (!match) return undefined;
+  return {
+    ...match,
+    cleanName: cleanStockName(match.name),
+    logo: stockLogo(match.symbol),
+  };
+}
+
 /**
  * Stocks offered in gift UIs. With an active deployment sheet that lists
  * `stocks`, all of them are offered in sheet order; failing that, only

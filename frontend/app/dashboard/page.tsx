@@ -64,13 +64,28 @@ function revertReason(e: unknown): string {
 
 /** Sent gifts and contributions of one wallet, across every handle. */
 interface PositionsQueryResult {
-  giftsSent: { id: string; status: "PENDING" | "CLAIMED" | "REFUNDED"; token: string; rawAmount: string | number; costBasisUSD: string | number; expiryTimestamp: string | number }[];
-  contributions: { id: string; potId: string; amount: string | number; costBasisUSD: string | number; refunded: boolean }[];
+  giftsSent: {
+    id: string;
+    status: "PENDING" | "CLAIMED" | "REFUNDED";
+    token: string;
+    tokenDecimals?: number;
+    rawAmount: string | number;
+    costBasisUSD: string | number;
+    expiryTimestamp: string | number;
+  }[];
+  contributions: {
+    id: string;
+    potId: string;
+    tokenDecimals?: number;
+    amount: string | number;
+    costBasisUSD: string | number;
+    refunded: boolean;
+  }[];
 }
 
 /** Pots the wallet contributed to; `numeric` fields arrive as strings or numbers. */
 interface PotsQueryResult {
-  pots: { id: string; expiry: string | number; token: string }[];
+  pots: { id: string; expiry: string | number; token: string; tokenDecimals?: number }[];
 }
 
 /** Incoming gift rows; `numeric` fields arrive as strings or numbers. */
@@ -96,10 +111,10 @@ const INCOMING_GIFTS_LIMIT = 100;
 const POSITIONS_QUERY = `
   query Positions($sender: String!) {
     giftsSent: GiftEntity(where: { sender: { _eq: $sender } }) {
-      id status token rawAmount costBasisUSD expiryTimestamp
+      id status token tokenDecimals rawAmount costBasisUSD expiryTimestamp
     }
     contributions: ContributionEntity(where: { contributor: { _eq: $sender } }) {
-      id potId amount costBasisUSD refunded
+      id potId tokenDecimals amount costBasisUSD refunded
     }
   }
 `;
@@ -107,7 +122,7 @@ const POSITIONS_QUERY = `
 const POTS_QUERY = `
   query PositionPots($ids: [String!]!) {
     pots: PotEntity(where: { id: { _in: $ids } }) {
-      id expiry token
+      id expiry token tokenDecimals
     }
   }
 `;
@@ -143,6 +158,7 @@ async function fetchPositions(sender: Address): Promise<{ positions: Position[];
       id: g.id,
       kind: "gift" as const,
       token: g.token as Address,
+      tokenDecimals: typeof g.tokenDecimals === "number" ? g.tokenDecimals : undefined,
       rawAmount: toBigInt(g.rawAmount),
       costBasisUSD: toBigInt(g.costBasisUSD),
       status: g.status === "CLAIMED" ? ("CLAIMED" as const) : ("PENDING" as const),
@@ -157,11 +173,18 @@ async function fetchPositions(sender: Address): Promise<{ positions: Position[];
     .filter((c) => !c.refunded && potById.has(c.potId))
     .map((c) => {
       const pot = potById.get(c.potId)!;
+      const decimals =
+        typeof c.tokenDecimals === "number"
+          ? c.tokenDecimals
+          : typeof pot.tokenDecimals === "number"
+            ? pot.tokenDecimals
+            : undefined;
       return {
         id: c.id,
         potId: c.potId,
         kind: "pot" as const,
         token: pot.token as Address,
+        tokenDecimals: decimals,
         rawAmount: toBigInt(c.amount),
         costBasisUSD: toBigInt(c.costBasisUSD),
         status: "PENDING" as const,

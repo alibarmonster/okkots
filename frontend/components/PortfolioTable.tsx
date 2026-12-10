@@ -9,8 +9,11 @@
 // page, where the milestone badge and the lifecycle buttons live.
 import Link from "next/link";
 
-import { type Address } from "../lib/chain";
+import { type Address, type DeploymentSheet } from "../lib/chain";
 import { formatUSD } from "../lib/format";
+import { findStockByAddress, type ResolvedStock } from "../lib/registry";
+import { checksumAddress, formatAmount, truncateAddress } from "../lib/web3/format";
+import { TokenIcon } from "../lib/web3/icons";
 
 /** What a row is: one sent gift or one pot contribution of the wallet. */
 export interface Position {
@@ -20,6 +23,8 @@ export interface Position {
   /** Pot the contribution sits in; required to refund a pot position. */
   potId?: string;
   token: Address;
+  /** Token decimals from the escrow/indexer registry; formats rawAmount into shares when known. */
+  tokenDecimals?: number;
   rawAmount: bigint;
   /** Raw 8-decimal deposit cost basis. */
   costBasisUSD: bigint;
@@ -34,6 +39,8 @@ export interface PortfolioTableProps {
   positions: Position[];
   /** Called with the row when its refund button is pressed; omit to hide refunds. */
   onRefund?: (position: Position) => void;
+  /** Optional deployment sheet override for resolving tokenized stocks in tests. */
+  sheet?: DeploymentSheet;
 }
 
 /** Raw 8-decimal cost basis → USD number. */
@@ -46,6 +53,31 @@ function refundable(position: Position, now: number): boolean {
   return position.status === "PENDING" && now >= Number(position.expiry);
 }
 
+function TokenLabel({ token, stock }: { token: Address; stock?: ResolvedStock }) {
+  const full = checksumAddress(token);
+  if (stock) {
+    return (
+      <span className="inline-flex items-center gap-2.5" title={full}>
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white ring-2 ring-ink">
+          <TokenIcon token={{ symbol: stock.symbol, iconUrl: stock.logo }} size={18} />
+        </span>
+        <span className="flex flex-col leading-tight">
+          <span className="font-sans text-[13.5px] font-bold text-ink">{stock.cleanName}</span>
+          <span className="font-mono text-[11.5px] font-medium text-muted-foreground">{stock.symbol}</span>
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-2" title={full}>
+      <span className="grid size-7 shrink-0 place-items-center rounded-full ring-2 ring-ink">
+        <TokenIcon token={{ symbol: token.slice(2, 4).toUpperCase() || "?" }} size={28} />
+      </span>
+      <span className="font-mono text-[12.5px]">{truncateAddress(full)}</span>
+    </span>
+  );
+}
+
 /**
  * The dashboard's positions table with its totals row.
  * @param now Current wall-clock seconds; refund actions compare against it.
@@ -54,7 +86,7 @@ function refundable(position: Position, now: number): boolean {
  * @param onRefund Wallet-callback firing `refundExpiredGift` or
  *        `refundContribution` for the pressed row.
  */
-export default function PortfolioTable({ now, positions, onRefund }: PortfolioTableProps) {
+export default function PortfolioTable({ now, positions, onRefund, sheet }: PortfolioTableProps) {
   const total = positions.reduce((sum, p) => sum + p.costBasisUSD, 0n);
   return (
     <table className="w-full min-w-[40rem] border-separate border-spacing-y-1.5 text-left text-[14px]">
@@ -70,39 +102,46 @@ export default function PortfolioTable({ now, positions, onRefund }: PortfolioTa
         </tr>
       </thead>
       <tbody>
-        {positions.map((p) => (
-          <tr key={p.id} className="bg-paper [&>td]:px-3 [&>td]:py-3 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
-            <td>
-              <span className={p.kind === "pot" ? "rounded-full bg-lilac px-2.5 py-1 text-[12px] font-bold" : "rounded-full bg-pink-50 px-2.5 py-1 text-[12px] font-bold text-pink-700"}>
-                {p.kind}
-              </span>
-            </td>
-            <td className="font-mono text-[12.5px] whitespace-nowrap">
-              {p.kind === "pot" && p.potId ? (
-                <Link href={`/claim/pot/${p.potId}`} className="font-semibold text-pink-700 underline decoration-2 underline-offset-2">
-                  {p.token}
-                </Link>
-              ) : (
-                p.token
-              )}
-            </td>
-            <td className="font-mono tabular">{p.rawAmount.toString()}</td>
-            <td className="display text-[17px] tabular">{formatUSD(usd(p.costBasisUSD))}</td>
-            <td>
-              <span className={p.status === "CLAIMED" ? "rounded-full bg-gain-50 px-2.5 py-1 text-[12px] font-bold text-gain" : "rounded-full bg-yellow-200 px-2.5 py-1 text-[12px] font-bold"}>
-                {p.status.toLowerCase()}
-              </span>
-            </td>
-            <td className="font-mono text-[12.5px]">{new Date(Number(p.expiry) * 1000).toISOString().slice(0, 10)}</td>
-            <td>
-              {onRefund && refundable(p, now) && (
-                <button type="button" className="cursor-pointer rounded-full bg-orange px-4 py-1.5 text-[13px] font-bold text-ink transition-transform active:scale-[0.97]" onClick={() => onRefund(p)}>
-                  Refund
-                </button>
-              )}
-            </td>
-          </tr>
-        ))}
+        {positions.map((p) => {
+          const stock = findStockByAddress(p.token, sheet);
+          const amountText =
+            p.tokenDecimals !== undefined
+              ? `${formatAmount(p.rawAmount, p.tokenDecimals)}${stock ? ` ${stock.symbol}` : ""}`
+              : p.rawAmount.toString();
+          return (
+            <tr key={p.id} className="bg-paper [&>td]:px-3 [&>td]:py-3 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
+              <td>
+                <span className={p.kind === "pot" ? "rounded-full bg-lilac px-2.5 py-1 text-[12px] font-bold" : "rounded-full bg-pink-50 px-2.5 py-1 text-[12px] font-bold text-pink-700"}>
+                  {p.kind}
+                </span>
+              </td>
+              <td className="whitespace-nowrap">
+                {p.kind === "pot" && p.potId ? (
+                  <Link href={`/claim/pot/${p.potId}`} className="inline-flex items-center font-semibold text-pink-700 underline decoration-2 underline-offset-2">
+                    <TokenLabel token={p.token} stock={stock} />
+                  </Link>
+                ) : (
+                  <TokenLabel token={p.token} stock={stock} />
+                )}
+              </td>
+              <td className="font-mono text-[13px] whitespace-nowrap tabular">{amountText}</td>
+              <td className="display text-[17px] tabular">{formatUSD(usd(p.costBasisUSD))}</td>
+              <td>
+                <span className={p.status === "CLAIMED" ? "rounded-full bg-gain-50 px-2.5 py-1 text-[12px] font-bold text-gain" : "rounded-full bg-yellow-200 px-2.5 py-1 text-[12px] font-bold"}>
+                  {p.status.toLowerCase()}
+                </span>
+              </td>
+              <td className="font-mono text-[12.5px]">{new Date(Number(p.expiry) * 1000).toISOString().slice(0, 10)}</td>
+              <td>
+                {onRefund && refundable(p, now) && (
+                  <button type="button" className="cursor-pointer rounded-full bg-orange px-4 py-1.5 text-[13px] font-bold text-ink transition-transform active:scale-[0.97]" onClick={() => onRefund(p)}>
+                    Refund
+                  </button>
+                )}
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
       <tfoot>
         <tr className="bg-ink text-paper [&>td]:px-3 [&>td]:py-3.5 [&>td:first-child]:rounded-l-2xl [&>td:last-child]:rounded-r-2xl">
