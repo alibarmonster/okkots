@@ -23,7 +23,9 @@ vi.mock("../lib/escrow", async (orig) => {
 });
 
 import PotClaimPage from "../app/claim/pot/[potId]/page";
-import { type PotMilestoneRow, type PotRow, readPot } from "../lib/escrow";
+import { OKKOTS_BUILDER_SUFFIX, type PotMilestoneRow, type PotRow, readPot } from "../lib/escrow";
+
+const SUFFIX = OKKOTS_BUILDER_SUFFIX.slice(2);
 
 const POT_ID = "0x0000000000000000000000000000000000000000000000000000000000000b17";
 const ESCROW = `0x${"1".repeat(40)}`;
@@ -114,10 +116,11 @@ describe("PotClaimPage", () => {
     expect(send).toBeDefined();
     const tx = (send![0] as RequestArgs).params![0] as { to: string; data: string };
     expect(tx.to.toLowerCase()).toBe(ESCROW);
-    // finalizePotMilestone(bytes32) selector + the pot id
+    // finalizePotMilestone(bytes32) selector + the pot id + the Builder Code suffix
     expect(tx.data.startsWith("0x")).toBe(true);
-    expect(tx.data.length).toBe(10 + 64);
-    expect(tx.data.slice(-64)).toBe(POT_ID.slice(2));
+    expect(tx.data.length).toBe(10 + 64 + SUFFIX.length);
+    expect(tx.data.endsWith(SUFFIX)).toBe(true);
+    expect(tx.data.slice(10, 74)).toBe(POT_ID.slice(2));
   });
 
   it("shows the disputed badge and never offers a claim", async () => {
@@ -142,9 +145,11 @@ describe("PotClaimPage", () => {
     expect(send).toBeDefined();
     const tx = (send![0] as RequestArgs).params![0] as { to: string; data: string };
     expect(tx.to.toLowerCase()).toBe(ESCROW);
-    // claimResolvedPot(bytes32) selector + the pot id
-    expect(tx.data.length).toBe(10 + 64);
-    expect(tx.data.slice(-64)).toBe(POT_ID.slice(2));
+    // claimResolvedPot(bytes32) selector + the pot id + the Builder Code suffix
+    expect(tx.data.startsWith("0x")).toBe(true);
+    expect(tx.data.length).toBe(10 + 64 + SUFFIX.length);
+    expect(tx.data.endsWith(SUFFIX)).toBe(true);
+    expect(tx.data.slice(10, 74)).toBe(POT_ID.slice(2));
   });
 
   it("shows the rejected badge with the refund hint and no buttons", async () => {

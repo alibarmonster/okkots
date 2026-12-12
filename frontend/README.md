@@ -40,7 +40,7 @@ in the UI instead of silently pretending.
 | --- | --- | --- |
 | `NEXT_PUBLIC_RPC_URL` | all chain reads/writes | falls back to the public Base RPC; reads may be slower |
 | `NEXT_PUBLIC_ESCROW_ADDRESS` | gift, claim, dashboard | gift form shows "chain not wired", claim and chain reads throw — deposits and claims cannot work |
-| `NEXT_PUBLIC_BUILDER_CODE` | gift | deposit call data is sent unsuffixed |
+| `NEXT_PUBLIC_BUILDER_CODE` | every escrow, registry and faucet transaction | the okkots Builder Code `bc_oj9xu8fw` is appended (`OKKOTS_BUILDER_SUFFIX` in `lib/escrow.ts`); set a hex ERC-8021 suffix to credit another code |
 | `NEXT_PUBLIC_PAY_TOKEN_ADDRESS` | gift | USDC pay option stays off, the form names this var |
 | `NEXT_PUBLIC_SWAP_ROUTER_ADDRESS` | gift | "swap, then gift" route is off; the atomic route still works |
 | `NEXT_PUBLIC_QUOTER_ADDRESS` | gift | quotes use the labelled mock rate (`NEXT_PUBLIC_MOCK_SWAP_RATE`, stock units per whole USD) |

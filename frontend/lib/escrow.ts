@@ -675,15 +675,21 @@ export async function readPot(potId: `0x${string}`): Promise<{ pot: PotRow; mile
 }
 
 /**
- * Appends the configured Builder Code suffix to a transaction's call data.
- * An unset NEXT_PUBLIC_BUILDER_CODE returns the transaction unchanged:
- * attribution is optional, not a stubbed integration, so nothing is faked.
+ * okkots's Base Builder Code (`bc_oj9xu8fw`) as an ERC-8021 data suffix.
+ * Contracts ignore trailing call data; Base indexers read it to credit the
+ * transaction to okkots.
+ */
+export const OKKOTS_BUILDER_SUFFIX = "0x62635f6f6a3978753866770b0080218021802180218021802180218021";
+
+/**
+ * Appends the Builder Code suffix to a transaction's call data.
+ * NEXT_PUBLIC_BUILDER_CODE overrides the suffix; unset or empty uses
+ * {@link OKKOTS_BUILDER_SUFFIX}, so every deploy is attributed without extra setup.
  * @param tx Transaction request carrying optional call data.
  * @returns The same transaction with the suffix appended to `data`.
  */
 export function withBuilderCode<T extends { data?: `0x${string}` }>(tx: T): T {
-  const suffix = process.env.NEXT_PUBLIC_BUILDER_CODE;
-  if (!suffix) return tx;
+  const suffix = process.env.NEXT_PUBLIC_BUILDER_CODE || OKKOTS_BUILDER_SUFFIX;
   const hex = suffix.startsWith("0x") ? suffix.slice(2) : suffix;
   return { ...tx, data: `${tx.data ?? "0x"}${hex}` };
 }

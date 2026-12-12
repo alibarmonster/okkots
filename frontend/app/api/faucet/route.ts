@@ -7,6 +7,7 @@
 import { encodeFunctionData, parseAbi, type Hex } from "viem";
 
 import { getPayTokenAddress } from "../../../lib/chain";
+import { withBuilderCode } from "../../../lib/escrow";
 import { FAUCET_AMOUNT, FAUCET_FLAG } from "../../../lib/faucet";
 import { setAccountMetadata, verifyAccount } from "../../../lib/server/privy-account";
 import { requireRelayer } from "../../../lib/server/relayer";
@@ -43,10 +44,12 @@ export async function POST(request: Request): Promise<Response> {
 
     let txHash: Hex | undefined;
     try {
-      txHash = await relayer.send({
-        to: payToken,
-        data: encodeFunctionData({ abi: mintAbi, functionName: "mint", args: [wallet, FAUCET_AMOUNT] }),
-      });
+      txHash = await relayer.send(
+        withBuilderCode({
+          to: payToken,
+          data: encodeFunctionData({ abi: mintAbi, functionName: "mint", args: [wallet, FAUCET_AMOUNT] }),
+        }),
+      );
       await relayer.waitForSuccess(txHash);
       return json(200, { txHash, amount: FAUCET_AMOUNT.toString() });
     } catch (e) {

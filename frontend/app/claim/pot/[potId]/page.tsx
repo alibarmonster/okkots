@@ -19,6 +19,7 @@ import {
   encodeClaimResolvedPot,
   encodeFinalizePotMilestone,
   readPot,
+  withBuilderCode,
 } from "../../../../lib/escrow";
 import { formatUSD } from "../../../../lib/format";
 import { useSession } from "../../../../lib/session";
@@ -143,7 +144,7 @@ export default function PotClaimPage() {
       const accounts = (await window.ethereum.request({ method: "eth_requestAccounts" })) as Address[];
       const hash = (await window.ethereum.request({
         method: "eth_sendTransaction",
-        params: [{ from: accounts[0], to: getEscrowAddress(), data }],
+        params: [withBuilderCode({ from: accounts[0], to: getEscrowAddress(), data })],
       })) as `0x${string}`;
       setNotice(`${label} sent`);
       setTxHash(hash);

@@ -6,6 +6,7 @@
 import { recoverAddress } from "viem";
 
 import { findNamesAddress, getChainId } from "../../../lib/chain";
+import { withBuilderCode } from "../../../lib/escrow";
 import { encodeSetProfileFor, namesDomain, readNameOf, readNamesNonce, setProfileDigest } from "../../../lib/names";
 import { validateProfile } from "../../../lib/registry";
 import { requireRelayer } from "../../../lib/server/relayer";
@@ -81,10 +82,12 @@ export async function POST(request: Request): Promise<Response> {
   if (relayer instanceof Response) return relayer;
 
   try {
-    const txHash = await relayer.send({
-      to: names,
-      data: encodeSetProfileFor({ name, displayName, bio, deadline }, signature),
-    });
+    const txHash = await relayer.send(
+      withBuilderCode({
+        to: names,
+        data: encodeSetProfileFor({ name, displayName, bio, deadline }, signature),
+      }),
+    );
     await relayer.waitForSuccess(txHash);
     return json(200, { txHash });
   } catch (e) {

@@ -27,6 +27,7 @@ import {
   encodeRefundContribution,
   encodeRefundExpiredGift,
   readPortfolio,
+  withBuilderCode,
 } from "../../lib/escrow";
 import { indexerQuery, toBigInt } from "../../lib/indexer";
 import { OKKOTS_PLATFORM } from "../../lib/registry";
@@ -400,7 +401,7 @@ function Studio({ session, username }: { session: Session; username?: string }) 
           : encodeRefundContribution(position.potId as `0x${string}`, wallet);
       const hashResult = (await window.ethereum.request({
         method: "eth_sendTransaction",
-        params: [{ from: wallet, to: getEscrowAddress(), data }],
+        params: [withBuilderCode({ from: wallet, to: getEscrowAddress(), data })],
       })) as `0x${string}`;
       setTxHash(hashResult);
     } catch (e) {

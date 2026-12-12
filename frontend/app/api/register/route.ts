@@ -6,6 +6,7 @@
 import { recoverAddress } from "viem";
 
 import { findNamesAddress, getChainId } from "../../../lib/chain";
+import { withBuilderCode } from "../../../lib/escrow";
 import {
   encodeRegisterFor,
   namesDomain,
@@ -106,10 +107,12 @@ export async function POST(request: Request): Promise<Response> {
   if (relayer instanceof Response) return relayer;
 
   try {
-    const txHash = await relayer.send({
-      to: names,
-      data: encodeRegisterFor({ name, owner: account.wallet, displayName, bio, deadline }, signature),
-    });
+    const txHash = await relayer.send(
+      withBuilderCode({
+        to: names,
+        data: encodeRegisterFor({ name, owner: account.wallet, displayName, bio, deadline }, signature),
+      }),
+    );
     await relayer.waitForSuccess(txHash);
     return json(200, { txHash, name });
   } catch (e) {

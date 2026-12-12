@@ -113,6 +113,10 @@ The escrow checks B20 decimals, transfer policies and exact balance deltas on ev
 - The overlay and the dashboard total show the **deposit cost basis**, not live market value.
 - Refunds need the sender to send a transaction, so they show for injected wallets only. Email accounts
   hold no ETH.
+- Every okkots transaction (gifts, claims, refunds, pots, username registration, profile, faucet, wishlist)
+  carries the Base Builder Code `bc_oj9xu8fw` as an ERC-8021 calldata suffix, so the activity is credited
+  to okkots. Contracts ignore the suffix. Token approvals and swaps sent straight to the token or router
+  stay plain.
 - Claims are relayed by the okkots server. Claims through a CDP paymaster are supported but need a CDP key.
 - Without credentials the app says what is missing (for example "indexer not configured") instead of
   showing zeros.
