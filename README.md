@@ -1,46 +1,126 @@
 # okkots
 
-Infrastructure for gifting tokenized equities to live-stream creators on Base.
+**Gift a stock. Not a tip.** okkots lets a live-stream viewer send a creator a fractional tokenized stock
+on Base instead of a tip that is spent and forgotten.
 
-A viewer sends a fractional share (`dNVDA`, `dAAPL`, `SPY.d`, `USFR.d`) to a streamer by
-okkots username. The gift is held in an escrow vault as a programmable card — message, theme, cost basis and
-unlock condition — and on claim it releases the shares and mints a collectible receipt. Everything the
-audience has gifted aggregates into a live portfolio rendered as a stream overlay.
+- **Live app:** <https://okkots.alibar.xyz> (Base Sepolia testnet)
+- **Demo video (about 1 minute):** <https://youtu.be/RcnPoaFJOXc>
+- **Track:** Base Stocks Maxxing Season, *Meme and Community Economies*
 
-## Components
+[![okkots demo video](https://img.youtube.com/vi/RcnPoaFJOXc/hqdefault.jpg)](https://youtu.be/RcnPoaFJOXc)
+
+## The idea in 30 seconds
+
+Leo tips Mia $5 on stream. The alert lasts ten seconds, the platform keeps up to 30% (YouTube Super Chat
+pays creators 70%), and the rest becomes a burrito. The end.
+
+With okkots, Leo picks a stock (say `AAPLt`), an amount, a message and a meme card theme. The gift is
+held in an escrow contract on Base. Mia claims it with her email account and pays no gas. The gift pops
+up on her stream overlay, adds to "chat's portfolio", and leaves her a collectible on-chain receipt. The
+contract takes no cut, and if Mia never claims, Leo can take the gift back after it expires.
+
+## Try it yourself (about 5 minutes)
+
+Everything runs on Base Sepolia with mock stocks and test USDC. You need an email address, nothing else:
+no wallet, no ETH.
+
+1. Open <https://okkots.alibar.xyz/dashboard> and sign in with your email. An embedded wallet is created
+   for you.
+2. Press **Get 50 test USDC** in the wallet card (once per account).
+3. Register a username. It is written to the on-chain `OkkotsNames` registry; the relayer pays the gas.
+4. Open `https://okkots.alibar.xyz/<username>`, your gift page. Pick one of the 13 stocks, an amount, a card
+   theme and a message, then send. You can gift your own username, or use a second email in another
+   browser to play the viewer.
+5. Open `https://okkots.alibar.xyz/overlay/okkots/<username>` in a tab first if you want to see the live
+   alert land. This is the page a streamer adds to OBS as a browser source.
+6. Back on the dashboard, the gift appears under **Incoming gifts**. Press **Claim** and confirm on the
+   claim page: the shares move to your wallet with no gas, and a receipt NFT is minted. The gift row then
+   links to its **Receipt** share page.
+
+## From the video to the code
+
+Each scene of the demo maps to working code in this repo.
+
+| In the video | What runs | Where |
+| --- | --- | --- |
+| Leo picks `AAPLt`, `$5` and a message on Mia's page | Gift page with stock picker, wishlist preselect, meme themes, live quote | `frontend/app/[handle]`, `frontend/components/ui/gift-widget/` |
+| He pays in USDC | Gasless EIP-2612 permit relayed by the server, USDC swapped to the stock inside the escrow | `POST /api/gift`, `createGiftWithSwapPermit` in `contracts/src/StonkGiftEscrow.sol` |
+| The coin hops into the vault | Escrow holds the shares with message, theme, cost basis (priced from a Chainlink-style feed) and unlock condition | `depositGift`, `createGiftWithSwap` |
+| Mia claims with her email, "no gas fees" | Privy email account, server-signed EIP-712 voucher, relayed claim | `/claim/[giftId]`, `POST /api/claim`, `claimGift` |
+| The alert slams onto the stream, "chat's portfolio" grows | Envio indexer streams escrow events over GraphQL WebSocket to a transparent OBS overlay | `backend/`, `/overlay/okkots/[handle]`, `frontend/components/OverlayFeed.tsx` |
+| "0% contract cut" | The escrow charges no platform fee | `contracts/src/StonkGiftEscrow.sol` |
+| The coin boomerangs back to Leo | Sender refund after expiry | `refundExpiredGift` |
+| Mia pins the receipt to her wall | Soulbound on-chain SVG receipt, share page with OG image, X and Farcaster share links | `contracts/src/StonkGiftNFT.sol`, `/receipt/[tokenId]` |
+
+Built but not in the video:
+
+- **Shared pots with community resolution.** Up to 8 viewers co-fund one milestone gift. Anyone can propose
+  that the milestone was met; contributors can dispute it with a bond during a challenge window; an
+  undisputed proposal pays out without a signer. See `createPot`, `proposePotMilestone`,
+  `disputePotMilestone` and the `/claim/pot/[potId]` page. The app has no screen to create a pot yet.
+- **Top gifters leaderboard** on the gift page and the overlay.
+- **Stock wishlist:** the creator names the stock they want and the gift page preselects it.
+- **Meme card themes** ("diamond hands", "to the moon", or your own) that colour the receipt.
+- **Timelocked signer rotation**, so the trusted signer cannot be swapped instantly.
+
+[`FEATURES.md`](FEATURES.md) has the design and test notes for each of these.
+
+## How it works
+
+```mermaid
+flowchart LR
+  V[Viewer] -->|email sign-in, pays USDC or stock| W[Web app<br/>Next.js on Base Sepolia]
+  W -->|relayed permit + swap| E[StonkGiftEscrow]
+  E -->|GiftCreated, GiftClaimed ...| I[Envio indexer]
+  I -->|GraphQL WebSocket| O[OBS overlay]
+  I --> D[Creator dashboard]
+  C[Creator] -->|email sign-in, claim| W
+  W -->|signed voucher, relayed| E
+  E -->|shares| C
+  E -->|mint| N[StonkGiftNFT receipt]
+```
 
 | Path | Purpose |
 | --- | --- |
-| `contracts/` | Escrow vault, memorabilia token, Foundry tests |
-| `backend/` | Event indexer feeding the overlay in real time |
-| `frontend/` | Viewer app, creator dashboard, OBS browser source |
+| `contracts/` | Escrow vault, receipt NFT, `OkkotsNames` username registry, mock stocks, feeds and swap router, Foundry tests |
+| `backend/` | Envio HyperIndex indexer feeding the dashboard, leaderboard and overlay |
+| `frontend/` | Gift page, claim flow, creator dashboard, OBS overlay, relayer API routes |
 
-The Stocks Maxxing feature plan — optimistic milestone resolution, the
-meme/community surfaces and their implementation notes — lives in
-[`FEATURES.md`](FEATURES.md).
+## Deployed on Base Sepolia (chain id 84532)
 
-## Surfaces
+| Contract | Address |
+| --- | --- |
+| `StonkGiftEscrow` | [`0xa5ED6FfB2AE590368D2B0bEF6560a83066A3CC0F`](https://sepolia.basescan.org/address/0xa5ED6FfB2AE590368D2B0bEF6560a83066A3CC0F) |
+| `StonkGiftNFT` (receipts) | [`0x95549db5d189C629D3Bb85f15633F76290d6F8dD`](https://sepolia.basescan.org/address/0x95549db5d189C629D3Bb85f15633F76290d6F8dD) |
+| `OkkotsNames` (usernames) | [`0xa0F8Cf19Ee3568FB738C310f699c04226e72b3bb`](https://sepolia.basescan.org/address/0xa0F8Cf19Ee3568FB738C310f699c04226e72b3bb) |
+| `MockUSDC` (pay token) | [`0xddBEDD17760745C709085F97d3F3240531AD187a`](https://sepolia.basescan.org/address/0xddBEDD17760745C709085F97d3F3240531AD187a) |
+| `MockPricedSwapRouter` (router and quoter) | [`0xd57A5748999B1490d611172A0Ba05c7CbcF44Be1`](https://sepolia.basescan.org/address/0xd57A5748999B1490d611172A0Ba05c7CbcF44Be1) |
+| `AAPLt` (first mock stock) | [`0x132E7Db4957174270A4f6f3201cB5857B085970A`](https://sepolia.basescan.org/address/0x132E7Db4957174270A4f6f3201cB5857B085970A) |
 
-The web app serves the surfaces below; see `frontend/README.md` for routes, scripts and env vars.
+All 13 mock stocks (`AAPLt`, `NVDAt`, `MSFTt`, `GOOGLt`, `METAt`, `NFLXt`, `COINt`, `PYPLt`, `SPOTt`, `SHOPt`,
+`ABNBt`, `ADBEt`, `CRMt`) and their price feeds are listed in
+[`deployments/base-sepolia.json`](deployments/base-sepolia.json).
 
-- Accounts are email sign-ins (Privy) with an embedded wallet; there is no X or Twitch login.
-- Usernames live on chain in `OkkotsNames` (Base Sepolia:
-  `0xa0F8Cf19Ee3568FB738C310f699c04226e72b3bb`). Registration and gift claims are gasless for the
-  user: the relayer submits them (`/api/register`, `/api/claim`).
-- New accounts can get $50 of test mockUSDC once from the faucet (`/api/faucet`).
-- `/[username]` — the creator's gift page. A signed-in viewer pays from their account; a signed-out
-  viewer pays by QR code or wallet deep links. USDC gifts go through the swap route or the gasless
-  EIP-2612 permit relay (`POST /api/gift`).
-- `/dashboard` — creator studio: register a username, profile, incoming gifts.
-- `/claim/[giftId]` — the creator claims through a signed voucher, relayed gaslessly. Only the
-  owner of the gift's username can claim it.
-- `/receipt/[tokenId]` — shareable on-chain SVG receipt with OG preview,
-  Farcaster `fc:frame` embed metadata, and X + Farcaster share links.
-- `/overlay/okkots/[username]` — a transparent OBS browser source with the live portfolio,
-  pending and claimed counted separately. Other platforms 404.
+For Base mainnet, [`MAINNET.md`](MAINNET.md) lists the real Coinbase tokenized stock (B20), Chainlink, USDC
+and Uniswap v3 addresses the escrow is built against, and `contracts/script/DeployMainnet.s.sol` wires them.
+The escrow checks B20 decimals, transfer policies and exact balance deltas on every transfer.
 
-Without credentials the app stays honest: unsigned claims refuse with a 503 and a missing indexer
-surfaces its own notice instead of zeros.
+## Honest notes
+
+- Testnet only: the stocks are mocks with mock price feeds. Nothing here is investment advice, and
+  receipts state cost basis and shares only, never a claim on the company.
+- "No cut" means the contract charges no fee. The USDC route on mainnet would still pay the Uniswap pool fee.
+- The overlay and the dashboard total show the **deposit cost basis**, not live market value.
+- Refunds need the sender to send a transaction, so they show for injected wallets only. Email accounts
+  hold no ETH.
+- Claims are relayed by the okkots server. Claims through a CDP paymaster are supported but need a CDP key.
+- Without credentials the app says what is missing (for example "indexer not configured") instead of
+  showing zeros.
+
+## Built during the quest
+
+All of this repo was written during the quest period: the first commit is on 2026-11-19, and the git
+history shows every step.
 
 ## Run it locally
 
@@ -58,71 +138,53 @@ contract to a local chain with id 84532, writes `frontend/.env.local`, and start
 the funded test account and the `cast` line that mints test stock to any address.
 
 Wallet setup for the local chain: RPC `http://127.0.0.1:8545`, chain id `84532`. The script prints a
-public anvil private key — test-only, never use it on a real network.
+public anvil private key: test-only, never use it on a real network.
 
 The local stack has no Privy and no `OkkotsNames` contract, so email sign-in and `/<username>`
-registration only work on Base Sepolia (for example a preview deploy). Locally you can open
-`/claim/<giftId>` and use `/overlay/okkots/<username>` as an OBS browser source. Gas sponsorship stays off until
-`CDP_PAYMASTER_URL` is set (the claim page says so), and the overlay reports a missing indexer instead
-of showing zeros.
+registration only work on Base Sepolia (use the live app). Locally you can open `/claim/<giftId>` and use
+`/overlay/okkots/<username>` as an OBS browser source. Gas sponsorship stays off until `CDP_PAYMASTER_URL`
+is set (the claim page says so), and the overlay reports a missing indexer instead of showing zeros.
 
-Verification:
+Tests:
 
 ```bash
-cd contracts && forge test          # 139 passing, 2 opt-in skips
+cd contracts && forge test          # 170 passing, 2 opt-in skips (mainnet fork probe)
 cd backend  && bun run test         # indexer handlers and schema
-cd frontend && bun run test         # money formatting, voucher, overlay
+cd frontend && bun run test         # 376 tests: money formatting, vouchers, gift widget, overlay, dashboard
 ```
 
-## Testnet
+`frontend/README.md` lists every route, script and environment variable.
 
-The mock stack can also run for real on Base Sepolia: `contracts/script/DeployTestnet.s.sol` deploys
-the 18-dec mock stock, a $100.00 feed, `MockUSDC`, the fixed-rate `MockSwapRouter` (one stock unit per
-dollar), the escrow and the receipt NFT, wires the approved stock, the USDC pay token, the router and
-the trusted signer, funds the router's stock inventory, and writes every address plus the chain id to
-`deployments/base-sepolia.json`. The script is pinned to chain id 84532, so a mistaken RPC can never
-land the mock stack on Base mainnet.
+## Deploying to Base Sepolia
 
-Run it with `./scripts/deploy-testnet.sh` (or `./scripts/deploy-mainnet.sh` for Base mainnet). It reads `DEPLOYER_PK`, `SIGNER_PK` and
-`BASE_SEPOLIA_RPC_URL` from `.env`, refuses to broadcast while the deployer holds under 0.001 ETH
-with `deployer needs sepolia eth: fund <address>`, records every address plus `startBlock` and `chainId` to
-`deployments/base-sepolia.json`, and immediately runs `scripts/sync-deployment.mjs` to update `.env`
-(preserving secrets), `frontend/lib/deployment.json`, `backend/config.yaml`, and `backend/config.hosted.yaml`.
-Re-running `bun run sync:deployment` from `frontend/` or `backend/` re-syncs from that deployment sheet anytime.
+`./scripts/deploy-testnet.sh` runs `contracts/script/DeployTestnet.s.sol`: the mock stock, a feed, `MockUSDC`,
+the swap router, the escrow and the receipt NFT, wired together. It reads `DEPLOYER_PK`, `SIGNER_PK` and
+`BASE_SEPOLIA_RPC_URL` from `.env`, refuses to broadcast while the deployer holds under 0.001 ETH, and is
+pinned to chain id 84532 so it can never land on Base mainnet. It writes every address plus `startBlock` and
+`chainId` to `deployments/base-sepolia.json`, then runs `scripts/sync-deployment.mjs` to update `.env`
+(secrets kept), `frontend/lib/deployment.json`, `backend/config.yaml` and `backend/config.hosted.yaml`.
+`bun run sync:deployment` from `frontend/` or `backend/` re-syncs from the sheet at any time.
 
-After deploying, verify the wiring with `./scripts/check-testnet.sh`: it reads the JSON sheet and
-prints one line per on-chain assertion — the escrow has code, the stock is approved, USDC is an
-enabled pay token, the router matches, the signer matches — exiting non-zero on the first mismatch.
-A USDC-paid gift through the router then costs the sender exactly what the receipt shows, while the
-plain stock-paid route keeps quoting the feed.
+`./scripts/check-testnet.sh` then checks the wiring on chain, one line per assertion (escrow has code, stock
+approved, USDC enabled as pay token, router and signer match), and exits non-zero on the first mismatch.
 
 ### Mock stocks
 
-Base Sepolia carries 13 mock B20 stocks: the original `AAPLt` plus `NVDAt`, `MSFTt`, `GOOGLt`, `METAt`,
-`NFLXt`, `COINt`, `PYPLt`, `SPOTt`, `SHOPt`, `ABNBt`, `ADBEt` and `CRMt`, each a `MockB20` with its own
-8-decimal `MockAggregator` feed. `./scripts/deploy-stocks.sh` (run by the escrow owner) deploys the twelve
-new ones, approves them on the escrow, and swaps in `MockPricedSwapRouter`: one contract that is both the
-router and the QuoterV2 stand-in (`setSwapRouter(router, router)`), pricing every USDC to stock swap from
-that stock's own feed and decimals instead of the old single fixed rate. It funds the router with
-1,000,000 of each stock, re-prices `AAPLt` to $231.36, and writes a `stocks` array plus the new
-`swapRouter`/`quoter` into `deployments/base-sepolia.json`; `sync-deployment.mjs` carries them to the
-frontend, which then offers every stock with its logo and quotes through the quoter.
+`./scripts/deploy-stocks.sh` (run by the escrow owner) deploys the twelve stocks after `AAPLt`, each a
+`MockB20` with its own 8-decimal `MockAggregator` feed, approves them on the escrow, and swaps in
+`MockPricedSwapRouter`: one contract that is both the router and the QuoterV2 stand-in, pricing every USDC to
+stock swap from that stock's own feed and decimals. It funds the router with 1,000,000 of each stock,
+re-prices `AAPLt` to $231.36, and writes a `stocks` array plus the new `swapRouter` and `quoter` into the
+deployment sheet.
 
-Mock feeds never update themselves, so run `./scripts/bump-feeds.sh` now and then: it sets `updatedAt` on every
-feed in the sheet to the latest block time. A stale feed blocks only stock-paid gifts and pot contributions; USDC
+Mock feeds never update themselves, so run `./scripts/bump-feeds.sh` now and then: it sets `updatedAt` on
+every feed to the latest block time. A stale feed blocks only stock-paid gifts and pot contributions; USDC
 gifts use the pay amount as cost basis. The live `maxPriceAge` is 14 days (the contract default is 24 hours).
 
-`deploy-stocks.sh` refuses to run again once the sheet has `stocks` (set `FORCE_STOCKS=true` to override), writes
-the sheet only after a real broadcast, and uses `--slow`; if a broadcast stops part-way, recover it with
+`deploy-stocks.sh` refuses to run again once the sheet has `stocks` (set `FORCE_STOCKS=true` to override),
+writes the sheet only after a real broadcast, and uses `--slow`. If a broadcast stops part-way, resume it with
 `forge script script/DeployStocks.s.sol --rpc-url "$BASE_SEPOLIA_RPC_URL" --resume` from `contracts/`, then
 `bun run sync:deployment`. To top up the router's inventory, the deployer calls `MockB20.mint(router, amount)`.
-
-## Status
-
-Contracts, indexer and web implemented. See [`MAINNET.md`](MAINNET.md) and
-`contracts/script/DeployMainnet.s.sol` for Base mainnet (`8453`) tokenized
-stock addresses and guard-model verification. Identity is email sign-in through Privy; live CDP Sepolia sponsorship and
-Privy/Envio cloud deployment require production credentials.
 
 ## Conventions
 
